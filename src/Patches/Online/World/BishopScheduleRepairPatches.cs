@@ -68,6 +68,7 @@ namespace GraveyardKeeperCoop.Patches
         private static float nextLateLegacyScanAt;
         private static float nextCandidateDiagnosticAt;
         private static float nextWaitDiagnosticAt;
+        private static float nextScheduleDiagnosticAt;
         private static bool repairQueued;
         private static bool ambiguityLogged;
         private static bool driverStartedLogged;
@@ -178,7 +179,8 @@ namespace GraveyardKeeperCoop.Patches
         internal static void ConfirmStockPlacement(
             WorldGameObject candidate)
         {
-            if (!IsBishop(candidate))
+            // Host-only: the schedule marker is campaign state.
+            if (!IsHostSessionActive() || !IsBishop(candidate))
                 return;
 
             bool repaired =
@@ -318,7 +320,19 @@ namespace GraveyardKeeperCoop.Patches
             }
 
             if (now + ClockEpsilon < target)
+            {
+                // A long real-time session can still be before the in-game
+                // departure boundary while dialogue/cinematics pause the clock.
+                // Report that distinction without moving the actor early.
+                if (realtime >= nextScheduleDiagnosticAt)
+                {
+                    nextScheduleDiagnosticAt = realtime + CandidateDiagnosticIntervalSeconds;
+                    CoopMod.Logger.LogInfo(
+                        "[BishopScheduleRepair] Tutorial departure not due: " +
+                        $"game_time={now:F3}, departure_at={target:F3}, uid={bishop.unique_id}");
+                }
                 return;
+            }
 
             if (HasMissedTutorialArrivalIdentity(bishop))
             {
@@ -343,15 +357,33 @@ namespace GraveyardKeeperCoop.Patches
             long uniqueId,
             int generation)
         {
+            // Host-only: this coroutine moves the actor and writes the schedule.
+            if (!IsHostSessionActive())
+                yield break;
             int actorInstanceId = 0;
             bool completed = false;
+            // A world that only may not be mutated right now (pause, inventory,
+            // build mode, dialogue, sleep, a save freeze) holds the repair at
+            // its gates instead of ending it. heldSince is the real time at
+            // which the current hold began, or negative; holdRanOut records
+            // that the attempt ended only because that hold reached its bound.
+            float heldSince = -1f;
+            bool holdRanOut = false;
+            bool hold;
+            // StartCoroutine runs this to its first yield synchronously, so the
+            // host-issued world generation is pinned in the frame that queued
+            // the repair. A later activation, retirement or replacement of the
+            // world retires the repair even if the save reference is unchanged.
+            ulong worldGeneration =
+                SyncBehaviour.CapturedWorldGenerationId(
+                    SteamP2PManager.Instance);
             yield return new WaitForSecondsRealtime(NativeSettleSeconds);
 
             try
             {
                 WorldGameObject bishop = initialBishop;
                 float readinessStartedAt = Time.realtimeSinceStartup;
-                while (IsSameSession(generation))
+                while (IsSameSession(generation, worldGeneration))
                 {
                     if (Time.realtimeSinceStartup - readinessStartedAt >=
                         ReadinessTimeoutSeconds)
@@ -393,9 +425,18 @@ namespace GraveyardKeeperCoop.Patches
                         bishop,
                         "scheduled departure readiness");
 
+                    // A Bishop still registered to this session's repair is
+                    // one whose started departure an earlier attempt left
+                    // only because its hold ran out. He may be anywhere on
+                    // the way, with or without a route, so no other exit
+                    // would take him: resume the supervision.
                     if (IsRepairReadyAtOrigin(bishop) ||
                         HasNativeDepartureStartedAtOrigin(bishop) ||
-                        IsExactDepartureRoute(bishop.components?.character))
+                        IsExactDepartureRoute(bishop.components?.character) ||
+                        (RepairActorGenerations.TryGetValue(
+                             bishop.GetInstanceID(),
+                             out int resumableGeneration) &&
+                         resumableGeneration == generation))
                     {
                         break;
                     }
@@ -403,15 +444,22 @@ namespace GraveyardKeeperCoop.Patches
                     yield return null;
                 }
 
-                if (!IsSameSession(generation) || bishop == null)
+                if (!IsSameSession(generation, worldGeneration) ||
+                    bishop == null)
                     yield break;
 
                 bool exactNativeRoute =
                     IsExactDepartureRoute(bishop.components?.character);
                 bool nativeDepartureStarted =
                     HasNativeDepartureStartedAtOrigin(bishop);
+                bool heldDeparture =
+                    RepairActorGenerations.TryGetValue(
+                        bishop.GetInstanceID(),
+                        out int heldGeneration) &&
+                    heldGeneration == generation;
                 if (!exactNativeRoute &&
                     !nativeDepartureStarted &&
+                    !heldDeparture &&
                     !IsRepairReadyAtOrigin(bishop))
                 {
                     yield break;
@@ -420,8 +468,11 @@ namespace GraveyardKeeperCoop.Patches
                 actorInstanceId = bishop.GetInstanceID();
                 RepairActorGenerations[actorInstanceId] = generation;
 
+                // A held departure has already had its going_home event; it
+                // goes straight to the route supervision and its fallback.
                 bool departureAlreadyStarted =
-                    nativeDepartureStarted || exactNativeRoute;
+                    nativeDepartureStarted || exactNativeRoute ||
+                    heldDeparture;
                 if (!departureAlreadyStarted)
                 {
                     bishop.SetParam(OnTheWayParam, 1f);
@@ -435,6 +486,29 @@ namespace GraveyardKeeperCoop.Patches
                         "departure through Bishop's native going_home event");
                     yield return new WaitForSecondsRealtime(
                         NativeSettleSeconds);
+                }
+
+                // The native going_home event and the settle wait can run game
+                // callbacks and yield: recheck the session, the live world and
+                // the Bishop's identity before any write that follows them.
+                // A changed session, world generation or Bishop stops the
+                // attempt; a world that only may not be mutated holds it here.
+                while (!TryRevalidateDeparture(
+                           generation,
+                           worldGeneration,
+                           uniqueId,
+                           ref bishop,
+                           "after the going_home settle",
+                           ref heldSince,
+                           out hold))
+                {
+                    if (!hold)
+                    {
+                        holdRanOut = heldSince >= 0f;
+                        yield break;
+                    }
+
+                    yield return null;
                 }
 
                 if (IsAtStock(bishop))
@@ -458,14 +532,48 @@ namespace GraveyardKeeperCoop.Patches
                 float findingStartedAt = -1f;
                 Vector2 lastPosition = bishop.transform.position;
                 bool routeRetried = false;
+                float previousPassAt = startedAt;
 
-                while (IsSameSession(generation) &&
+                while (IsSameSession(generation, worldGeneration) &&
                        Time.realtimeSinceStartup - startedAt <
                        DepartureTimeoutSeconds)
                 {
+                    float passAt = Time.realtimeSinceStartup;
+                    float sincePreviousPass = passAt - previousPassAt;
+                    previousPassAt = passAt;
+
                     bishop = ResolveRepairBishop(bishop, uniqueId);
                     if (bishop == null)
                     {
+                        yield return null;
+                        continue;
+                    }
+
+                    // Every pass follows a yield; the stock confirmation and
+                    // the stop_walk_and_go_home retries below are writes.
+                    if (!TryRevalidateDeparture(
+                            generation,
+                            worldGeneration,
+                            uniqueId,
+                            ref bishop,
+                            "during the departure route",
+                            ref heldSince,
+                            out hold))
+                    {
+                        if (!hold)
+                        {
+                            holdRanOut = heldSince >= 0f;
+                            yield break;
+                        }
+
+                        // A held pass is not route time: move the route's
+                        // clocks forward so a pause is neither a stall nor
+                        // part of the departure timeout.
+                        startedAt += sincePreviousPass;
+                        routeMissingSince += sincePreviousPass;
+                        lastProgressAt += sincePreviousPass;
+                        if (findingStartedAt >= 0f)
+                            findingStartedAt += sincePreviousPass;
                         yield return null;
                         continue;
                     }
@@ -546,18 +654,63 @@ namespace GraveyardKeeperCoop.Patches
                     yield return null;
                 }
 
-                if (!IsSameSession(generation) || bishop == null)
-                    yield break;
+                // The route's time is up (or it stalled twice): the forced
+                // fallback below is a write, so it waits for the same gate.
+                while (!TryRevalidateDeparture(
+                           generation,
+                           worldGeneration,
+                           uniqueId,
+                           ref bishop,
+                           "before the on_back_to_start fallback",
+                           ref heldSince,
+                           out hold))
+                {
+                    if (!hold)
+                    {
+                        holdRanOut = heldSince >= 0f;
+                        yield break;
+                    }
 
-                CutsceneNpcPathRecovery recovery =
-                    bishop.GetComponent<CutsceneNpcPathRecovery>();
-                recovery?.Cancel();
-                bishop.components?.character?.StopMovement();
-                bishop.FireEvent(BackToStartEvent);
-                CoopMod.Logger.LogWarning(
-                    "[BishopScheduleRepair] Bishop exit did not finish in " +
-                    "time; invoked native on_back_to_start fallback");
-                yield return new WaitForSecondsRealtime(1f);
+                    yield return null;
+                }
+
+                // The gate may have held for a while, and the native route
+                // can finish in that time: a Bishop who is already at stock
+                // is not forced, only confirmed below.
+                if (!IsAtStock(bishop))
+                {
+                    CutsceneNpcPathRecovery recovery =
+                        bishop.GetComponent<CutsceneNpcPathRecovery>();
+                    recovery?.Cancel();
+                    bishop.components?.character?.StopMovement();
+                    bishop.FireEvent(BackToStartEvent);
+                    CoopMod.Logger.LogWarning(
+                        "[BishopScheduleRepair] Bishop exit did not finish " +
+                        "in time; invoked native on_back_to_start fallback");
+                    yield return new WaitForSecondsRealtime(1f);
+
+                    // The native on_back_to_start event and the wait can run
+                    // game callbacks and yield: recheck before the stock
+                    // confirmation or the semantic placement fallback writes
+                    // anything.
+                    while (!TryRevalidateDeparture(
+                               generation,
+                               worldGeneration,
+                               uniqueId,
+                               ref bishop,
+                               "after the on_back_to_start settle",
+                               ref heldSince,
+                               out hold))
+                    {
+                        if (!hold)
+                        {
+                            holdRanOut = heldSince >= 0f;
+                            yield break;
+                        }
+
+                        yield return null;
+                    }
+                }
 
                 if (!IsAtStock(bishop))
                 {
@@ -578,7 +731,12 @@ namespace GraveyardKeeperCoop.Patches
             }
             finally
             {
-                if (actorInstanceId != 0 &&
+                // An attempt that ended only because its hold ran out keeps
+                // the Bishop registered: a failed route is still recovered
+                // while nobody supervises it, and the next attempt can resume
+                // this departure wherever he stands.
+                if (!holdRanOut &&
+                    actorInstanceId != 0 &&
                     RepairActorGenerations.TryGetValue(
                         actorInstanceId,
                         out int actorGeneration) &&
@@ -598,7 +756,8 @@ namespace GraveyardKeeperCoop.Patches
 
         private static bool PlaceAtStock(WorldGameObject bishop)
         {
-            if (!IsBishop(bishop) || bishop.is_removed)
+            // Host-only: this places the actor and writes its schedule params.
+            if (!IsHostSessionActive() || !IsBishop(bishop) || bishop.is_removed)
                 return false;
 
             GDPoint stock =
@@ -611,6 +770,8 @@ namespace GraveyardKeeperCoop.Patches
             }
 
             MovementComponent movement = bishop.components?.character;
+            // A story walk of the bishop ends before the placement moves him, so no guest keeps walking under its lease (d-npc2).
+            GraveyardKeeperCoop.Multiplayer.SpawnSync.Instance?.EndStoryWalkForPlacement(bishop, stock.transform.position);
             movement?.StopMovement();
             bishop.SetParam(BishopInGraveyardParam, 0f);
             bishop.SetParam(OnTheWayParam, 1f);
@@ -666,6 +827,9 @@ namespace GraveyardKeeperCoop.Patches
         private static WorldGameObject TryAdoptLegacyTutorialBishop(
             float now)
         {
+            // Host-only: adoption writes the persisted departure marker.
+            if (!IsHostSessionActive())
+                return null;
             bool allowCanonicalArrival =
                 now + ClockEpsilon < FirstRegularSpawnTime;
             float realtime = Time.realtimeSinceStartup;
@@ -841,6 +1005,9 @@ namespace GraveyardKeeperCoop.Patches
             WorldGameObject bishop,
             string source)
         {
+            // Host-only: normalization writes the schedule params.
+            if (!IsHostSessionActive())
+                return false;
             if (IsCanonicalTutorialArrival(bishop))
                 return true;
             if (!IsMissedTutorialArrival(bishop) ||
@@ -1181,11 +1348,96 @@ namespace GraveyardKeeperCoop.Patches
                    MainGame.me.player != null;
         }
 
-        private static bool IsSameSession(int generation)
+        private static bool IsSameSession(
+            int generation,
+            ulong worldGeneration)
         {
             return generation == sessionGeneration &&
                    IsHostSessionActive() &&
-                   ReferenceEquals(observedSave, MainGame.me.save);
+                   ReferenceEquals(observedSave, MainGame.me.save) &&
+                   SyncBehaviour.IsCapturedWorldGenerationCurrent(
+                       SteamP2PManager.Instance,
+                       worldGeneration);
+        }
+
+        /// <summary>
+        /// The departure route's gate after a yield or a native callback,
+        /// before the writes that follow it. It has three answers.
+        /// Proceed (true): the same session and host-issued world generation,
+        /// a Bishop that still resolves (the held reference while it is still
+        /// the live Bishop, else the object with that unique id, else the one
+        /// Bishop carrying the pending marker; never a destroyed Unity
+        /// object) and a world that may be mutated.
+        /// Stop (false, hold false): the session, the world generation or the
+        /// Bishop changed. The caller ends the attempt and the finally block
+        /// queues a later one.
+        /// Hold (false, hold true): only the world may not be mutated right
+        /// now. Nothing is written and nothing is given up; the caller yields
+        /// a frame and asks again. A hold is bounded like the readiness wait:
+        /// after ReadinessTimeoutSeconds it becomes a stop that leaves
+        /// heldSince set, which tells the caller to keep the Bishop
+        /// registered so the next attempt resumes this departure.
+        /// </summary>
+        private static bool TryRevalidateDeparture(
+            int generation,
+            ulong worldGeneration,
+            long uniqueId,
+            ref WorldGameObject bishop,
+            string step,
+            ref float heldSince,
+            out bool hold)
+        {
+            hold = false;
+            if (!IsSameSession(generation, worldGeneration))
+            {
+                heldSince = -1f;
+                CoopMod.Logger.LogWarning(
+                    "[BishopScheduleRepair] Stopped the repair " + step +
+                    ": the session or the world generation changed; it " +
+                    "will be retried");
+                return false;
+            }
+
+            // WorldGameObject is a Unity object: the null comparison also
+            // rejects an instance destroyed while the coroutine was waiting.
+            WorldGameObject current =
+                ResolveRepairBishop(bishop, uniqueId);
+            if (current == null || current.is_removed || !IsBishop(current))
+            {
+                heldSince = -1f;
+                CoopMod.Logger.LogWarning(
+                    "[BishopScheduleRepair] Stopped the repair " + step +
+                    ": the Bishop is no longer resolvable; it will be " +
+                    "retried");
+                return false;
+            }
+
+            bishop = current;
+            if (CanMutateWorld())
+            {
+                heldSince = -1f;
+                return true;
+            }
+
+            float realtime = Time.realtimeSinceStartup;
+            if (heldSince < 0f)
+                heldSince = realtime;
+            if (realtime - heldSince >= ReadinessTimeoutSeconds)
+            {
+                CoopMod.Logger.LogWarning(
+                    "[BishopScheduleRepair] Stopped the repair " + step +
+                    ": the world could not be changed for " +
+                    $"{ReadinessTimeoutSeconds:F0} s; the departure stays " +
+                    "registered and will be resumed");
+                return false;
+            }
+
+            hold = true;
+            LogRepairWait(
+                bishop,
+                GetRepairWaitReason(bishop),
+                MainGame.game_time);
+            return false;
         }
 
         private static bool CanMutateWorld()
@@ -1304,6 +1556,9 @@ namespace GraveyardKeeperCoop.Patches
         private static void ClearPersistentMarker(
             WorldGameObject bishop)
         {
+            // Host-only: clearing the persisted departure marker is a campaign write.
+            if (!IsHostSessionActive())
+                return;
             bishop.SetParam(PendingParam, 0f);
             bishop.SetParam(DepartureAtParam, 0f);
         }
@@ -1325,6 +1580,7 @@ namespace GraveyardKeeperCoop.Patches
             nextLateLegacyScanAt = 0f;
             nextCandidateDiagnosticAt = 0f;
             nextWaitDiagnosticAt = 0f;
+            nextScheduleDiagnosticAt = 0f;
             repairQueued = false;
             ambiguityLogged = false;
             driverStartedLogged = false;

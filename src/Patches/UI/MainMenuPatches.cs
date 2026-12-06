@@ -58,6 +58,20 @@ namespace GraveyardKeeperCoop.Patches
                 1f,
                 new Vector3(0f, 30f, 0f),
                 0.76f),
+            // 720p windows (and the second-instance test window): the default layout cuts off the top
+            // of the logo and the last buttons.
+            new MainMenuResolutionLayout(
+                "1280x720",
+                1280,
+                720,
+                130,
+                6f,
+                0f,
+                1,
+                new Vector3(0f, 60f, 0f),
+                0.92f,
+                new Vector3(0f, 44f, 0f),
+                0.6f),
             new MainMenuResolutionLayout(
                 "1366x768",
                 1366,
@@ -370,6 +384,18 @@ namespace GraveyardKeeperCoop.Patches
         /// </summary>
         public static bool CanLocalPlayerOpenLoadMenu()
         {
+            // Hosts may choose the initial campaign, including in a solo lobby.
+            // Replacing a running campaign in place awaits the generation/ack
+            // barrier. The host of a running party may instead load another
+            // save for everyone: that ends the session and starts a new one
+            // (PartyReload, user decision 2026-12-03).
+            if (SaveSystemPatches.HasActiveOnlineCampaign() &&
+                !GraveyardKeeperCoop.Multiplayer.Ownership.StateOwnershipPolicy
+                    .CanReplaceCampaignWhileOnline())
+            {
+                return GraveyardKeeperCoop.Network.PartyReload.CanHostOfferInGameLoad();
+            }
+
             var lobby = GraveyardKeeperCoop.Network.SteamLobbyManager.Instance;
             if (lobby != null && lobby.IsInLobby)
                 return lobby.IsHost;
@@ -427,22 +453,10 @@ namespace GraveyardKeeperCoop.Patches
                 
                 // CoopMod.Logger.LogInfo("[INIT] Proceeding with button creation...");
                 
-                // Create MultiplayerSubMenuGUI, JoinGameGUI, and LobbyGUI_v2 early so they're ready when needed
-                if (MultiplayerSubMenuGUI.Instance == null)
-                {
-                    CoopMod.Logger.LogInfo("Creating MultiplayerSubMenuGUI");
-                    MultiplayerSubMenuGUI.Create(__instance);
-                }
-                
-                if (JoinGameGUI.Instance == null)
-                {
-                    CoopMod.Logger.LogInfo("Creating JoinGameGUI");
-                    JoinGameGUI.Create();
-                }
-                
-                // NOTE: Don't pre-create LobbyGUI here - it will be created when needed
-                // Pre-creating causes issues because DontDestroyOnLoad doesn't work on
-                // child objects, and the lobby gets destroyed on scene changes
+                // The multiplayer screens are built by MultiplayerMenuWarmup
+                // after the menu is open, one per frame, so main-menu init and
+                // the first section click do not pay for their construction.
+                // An on-demand Create remains in each section as a fallback.
                 
                 // Chat button overlay (InGameChatOverlay) has been retired in favour of the
                 // GYK-style ChatOverlay (src/UI/Chat/ChatOverlay.cs), which is created by
@@ -793,11 +807,10 @@ namespace GraveyardKeeperCoop.Patches
                 label.effectColor = new Color(0f, 0f, 0f, 0.8f); // Dark outline
                 label.effectDistance = new Vector2(1f, 1f);
                 
-                // Use UIAnchor to position relative to screen corner (resolution-independent)
-                var anchor = versionLabel.AddComponent<UIAnchor>();
-                anchor.side = UIAnchor.Side.BottomLeft;
-                anchor.pixelOffset = new Vector2(10f, 18f); // Keep clear of the bottom edge at 1080p
-                
+                // Bottom-left corner, moved above the game's own GYK2 banner when the two would overlap.
+                var placer = versionLabel.AddComponent<VersionLabelPlacer>();
+                placer.Menu = menu;
+
                 CoopMod.Logger.LogInfo($"[VERSION] Created version label: {label.text}");
             }
             catch (System.Exception ex)
@@ -990,6 +1003,8 @@ namespace GraveyardKeeperCoop.Patches
 
                 EnsureDlcCaptionLogo(__instance);
                 ApplyMainMenuResolutionLayout(__instance);
+                if (!MainGame.game_started)
+                    MultiplayerMenuWarmup.Kick(__instance);
             }
             catch (System.Exception ex)
             {
@@ -1384,6 +1399,107 @@ namespace GraveyardKeeperCoop.Patches
             {
                 CoopMod.Logger.LogError($"[MainMenu] Error reinitializing gamepad navigation: {ex.Message}");
             }
+        }
+    }
+
+    /// <summary>
+    /// Keeps the mod version label in the bottom-left corner of the main menu, lifted just above the game's
+    /// own GYK2 banner when the banner covers that corner (it does at smaller resolutions).
+    /// Re-places the label whenever the screen size or the visible banner changes.
+    /// </summary>
+    internal sealed class VersionLabelPlacer : MonoBehaviour
+    {
+        private const float CornerOffsetX = 10f; // screen pixels
+        private const float CornerOffsetY = 18f; // screen pixels; keeps clear of the bottom edge at 1080p
+        private const float BannerGapPixels = 4f;
+        private const int SettleFrames = 5; // label and banner sizes are only final after NGUI has drawn them
+
+        internal MainMenuGUI Menu;
+
+        private int lastWidth = -1;
+        private int lastHeight = -1;
+        private GameObject lastBanner;
+        private int settleFramesLeft;
+
+        private void OnEnable()
+        {
+            settleFramesLeft = SettleFrames;
+        }
+
+        private void LateUpdate()
+        {
+            if (Menu == null)
+                return;
+
+            GameObject banner = ActiveBanner();
+            if (settleFramesLeft == 0 && Screen.width == lastWidth && Screen.height == lastHeight && banner == lastBanner)
+                return;
+
+            if (settleFramesLeft > 0)
+                settleFramesLeft--;
+            else
+                settleFramesLeft = SettleFrames;
+            lastWidth = Screen.width;
+            lastHeight = Screen.height;
+            lastBanner = banner;
+            Place(banner);
+        }
+
+        // Read by reflection: older game builds, including the reference assembly the mod compiles against,
+        // have no GYK2 banners.
+        private static readonly System.Reflection.FieldInfo[] BannerFields =
+        {
+            AccessTools.Field(typeof(MainMenuGUI), "pc2AvailableBanner"),
+            AccessTools.Field(typeof(MainMenuGUI), "pc2PreorderBanner"),
+        };
+
+        private GameObject ActiveBanner()
+        {
+            foreach (System.Reflection.FieldInfo field in BannerFields)
+            {
+                GameObject banner = field?.GetValue(Menu) as GameObject;
+                if (banner != null && banner.activeInHierarchy)
+                    return banner;
+            }
+            return null;
+        }
+
+        private void Place(GameObject banner)
+        {
+            Transform parent = transform.parent;
+            Camera uiCamera = NGUITools.FindCameraForLayer(gameObject.layer);
+            if (parent == null || uiCamera == null)
+                return;
+
+            Vector3 position = ScreenToParent(uiCamera, parent, CornerOffsetX, CornerOffsetY);
+            transform.localPosition = position;
+            if (banner == null)
+                return;
+
+            Bounds label = NGUIMath.CalculateRelativeWidgetBounds(parent, transform);
+            Bounds bannerBounds = NGUIMath.CalculateRelativeWidgetBounds(parent, banner.transform);
+            bool overlaps = label.size.x > 0f && bannerBounds.size.x > 0f &&
+                label.min.x < bannerBounds.max.x && label.max.x > bannerBounds.min.x &&
+                label.min.y < bannerBounds.max.y && label.max.y > bannerBounds.min.y;
+            if (!overlaps)
+                return;
+
+            float unitsPerPixel = ScreenToParent(uiCamera, parent, 0f, 1f).y - ScreenToParent(uiCamera, parent, 0f, 0f).y;
+            position.y = bannerBounds.max.y + BannerGapPixels * unitsPerPixel;
+            transform.localPosition = position;
+            if (settleFramesLeft == 0)
+            {
+                CoopMod.Logger.LogInfo(
+                    $"[VERSION] Label moved above the {banner.name} banner at {Screen.width}x{Screen.height} " +
+                    $"(banner {bannerBounds.min} to {bannerBounds.max})");
+            }
+        }
+
+        private static Vector3 ScreenToParent(Camera uiCamera, Transform parent, float x, float y)
+        {
+            Vector3 local = parent.InverseTransformPoint(uiCamera.ScreenToWorldPoint(new Vector3(x, y, 0f)));
+            local.z = 0f;
+            return local;
         }
     }
 }

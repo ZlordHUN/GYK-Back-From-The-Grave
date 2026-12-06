@@ -1,8 +1,11 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.donkey-revolution-supplies",
   "campaign": "GameOfCrone",
   "chapter": "RevolutionSuppliesThroughD17Finale",
+  "playerParameters": [
+
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_d16",
@@ -129,9 +132,8 @@
         "dlc_refugees_d10"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d11_paint_deposit",
-        "gykmp_story_dispatch_game_of_crone_d11_paint_callback",
-        "gykmp_story_dispatch_game_of_crone_d11_paint_collection"
+        "on_event_d11_items_sent",
+        "check_contraband_box"
       ],
       "actors": [
         "initiating_player",
@@ -155,7 +157,77 @@
         "journal_both_removals_before_clearing_get_items_d11_setting_transient_contraband_one_applying_Donkey_relation_plus-ten_and_recording_one_D16_counter-delta_receipt",
         "commit_the_D11-fulfillment_phase_after_its_own_removal_latch_relation-and-counter_receipts_without_waiting_for_D12_D15_or_D16",
         "hand_off_any_third-distinct-receipt_case_to_gykmp_story_dispatch_game_of_crone_d16_supply_convergence_and_stop_before_unlock_event_d16_delivery"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_fulfill_donkeys_paint_request",
+        "triggers": [
+          {"trigger": "on_event_d11_items_sent", "route": "open"},
+          {"trigger": "check_contraband_box", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "unresolved",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveItemFromInventory",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [
+          "trigger check_contraband_box names 8 cutscenes"
+        ],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_contraband_box",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "on_event_d11_items_sent",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_fulfill_donkeys_power_jelly_request",
@@ -163,9 +235,8 @@
         "dlc_refugees_d10"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d12_power_jelly_deposit",
-        "gykmp_story_dispatch_game_of_crone_d12_power_jelly_callback",
-        "gykmp_story_dispatch_game_of_crone_d12_power_jelly_collection"
+        "on_event_d12_items_sent",
+        "check_contraband_box"
       ],
       "actors": [
         "initiating_player",
@@ -189,7 +260,78 @@
         "journal_the_removal_before_clearing_get_items_d12_setting_transient_contraband_one_applying_Donkey_relation_plus-ten_and_recording_one_D16_counter-delta_receipt",
         "commit_the_D12-fulfillment_phase_after_its_own_removal_latch_relation-and-counter_receipts_without_waiting_for_D11_D15_or_D16",
         "hand_off_any_third-distinct-receipt_case_to_gykmp_story_dispatch_game_of_crone_d16_supply_convergence_and_stop_before_unlock_event_d16_delivery"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_fulfill_donkeys_power_jelly_request",
+        "triggers": [
+          {"trigger": "on_event_d12_items_sent", "route": "open"},
+          {"trigger": "check_contraband_box", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "unresolved",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_LockCraft",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveItemFromInventory",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [
+          "trigger check_contraband_box names 8 cutscenes"
+        ],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_contraband_box",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "on_event_d12_items_sent",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_fulfill_donkeys_revolutionary_banner_request",
@@ -197,9 +339,8 @@
         "dlc_refugees_d10"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d15_revolutionary_banner_deposit",
-        "gykmp_story_dispatch_game_of_crone_d15_revolutionary_banner_callback",
-        "gykmp_story_dispatch_game_of_crone_d15_revolutionary_banner_collection"
+        "on_event_d15_items_sent",
+        "check_contraband_box"
       ],
       "actors": [
         "initiating_player",
@@ -223,7 +364,78 @@
         "journal_the_removal_before_clearing_get_items_d15_setting_transient_contraband_one_applying_Donkey_relation_plus-ten_and_recording_one_D16_counter-delta_receipt",
         "commit_the_D15-fulfillment_phase_after_its_own_removal_latch_relation-and-counter_receipts_without_waiting_for_D11_D12_or_D16",
         "hand_off_any_third-distinct-receipt_case_to_gykmp_story_dispatch_game_of_crone_d16_supply_convergence_and_stop_before_unlock_event_d16_delivery"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_fulfill_donkeys_revolutionary_banner_request",
+        "triggers": [
+          {"trigger": "on_event_d15_items_sent", "route": "open"},
+          {"trigger": "check_contraband_box", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "unresolved",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_LockCraft",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveItemFromInventory",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [
+          "trigger check_contraband_box names 8 cutscenes"
+        ],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_contraband_box",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "on_event_d15_items_sent",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_schedule_donkeys_d16_handoff",
@@ -231,7 +443,7 @@
         "dlc_refugees_d16"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d16_supply_convergence"
+        "npc_donkey:unlock_event_d16"
       ],
       "actors": [
         "donkey"
@@ -251,7 +463,86 @@
         "never_reschedule_from_the_raw_greater-than-three_branch_after_the_shared_convergence_receipt_exists",
         "commit_the_terminal_convergence_phase_only_after_all_three_branch_receipts_and_both_durable_timer_registrations",
         "stop_before_delivering_unlock_event_d16_or_executing_its_zone-spawn_suffix"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_donkey:unlock_event_d16", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "unresolved",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_ClearWGOInventory",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropBody",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveItemFromInventory",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [
+          "trigger npc_donkey:unlock_event_d16 names 2 cutscenes"
+        ],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_carrot_box",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_contraband_box",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_donkey",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "skull_talk_after_donkey",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_complete_donkeys_revolution",
@@ -259,9 +550,11 @@
         "dlc_refugees_d16"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d16_unlock_delivery",
-        "gykmp_story_dispatch_game_of_crone_d16_donkey_ready",
-        "gykmp_story_dispatch_game_of_crone_d16_scene"
+        "npc_donkey:unlock_event_d16",
+        "refugee_ev_d16_E",
+        "refugee_ev_d16_N",
+        "refugee_ev_d16_W",
+        "refugee_ev_d16"
       ],
       "actors": [
         "initiating_player",
@@ -303,15 +596,107 @@
         "restore_the_initiators_camera_cinematic-control_facing-and-movement_baseline_on_success_disconnect_cancellation_timeout_scene-change_or_recovery_without_enabling_between_wrapper-and-core",
         "commit_the_terminal_D16-phase_only_after_the_ice-axe_source-and-entitlements_going-home-intent_completion-flag_D17-timer_optional-Carl-branch_relation_achievement_and_presentation-cleanup_receipts_are_all_durable",
         "stop_before_delivery_of_event_unlock_d17_or_any_D17_zone-spawn_ready-state_directional-wrapper_dialogue_music_or-final-cleanup"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_complete_donkeys_revolution",
+        "triggers": [
+          {"trigger": "npc_donkey:unlock_event_d16", "route": "open"},
+          {"trigger": "refugee_ev_d16_E", "route": "named"},
+          {"trigger": "refugee_ev_d16_N", "route": "named"},
+          {"trigger": "refugee_ev_d16_W", "route": "named"},
+          {"trigger": "refugee_ev_d16", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "unresolved",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_ClearWGOInventory",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropBody",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveItemFromInventory",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [
+          "trigger npc_donkey:unlock_event_d16 names 2 cutscenes"
+        ],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_carrot_box",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_contraband_box",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_donkey",
+          "on_refugee_tent_build",
+          "refugee_ev_d16",
+          "refugee_ev_d16_E",
+          "refugee_ev_d16_N",
+          "refugee_ev_d16_W",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "skull_talk_after_donkey",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_complete_donkeys_d17_failed_revolution",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d17_unlock_delivery",
-        "gykmp_story_dispatch_game_of_crone_d17_donkey_ready",
-        "gykmp_story_dispatch_game_of_crone_d17_scene"
+        "npc_donkey:event_unlock_d17",
+        "refugee_ev_d17_E",
+        "refugee_ev_d17_N",
+        "refugee_ev_d17_W",
+        "refugee_ev_d17"
       ],
       "actors": [
         "initiating_player",
@@ -355,7 +740,94 @@
         "use_the_synthetic_D17-terminal-phase_as_the_only_completion-evidence_because_beyond_the_generic-going-home_intent_the_source_writes_no_task_quest_achievement_item_relation_recipe_completion-flag_or_downstream-story-successor-timer",
         "leave_any_parallel_S22_S30_or_S31_Carl_state_to_its_own_catalogue_and_allow_ordinary_Donkey_corpse-carrot-contraband_behaviour_to_continue_after_this_terminal_revolution-branch",
         "do_not_recheck_dlc_refugees_d16_or_repeat_its_achievement_ice-axe_relation_or_D17-timer_effects_during_this_epilogue"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_complete_donkeys_d17_failed_revolution",
+        "triggers": [
+          {"trigger": "npc_donkey:event_unlock_d17", "route": "open"},
+          {"trigger": "refugee_ev_d17_E", "route": "named"},
+          {"trigger": "refugee_ev_d17_N", "route": "named"},
+          {"trigger": "refugee_ev_d17_W", "route": "named"},
+          {"trigger": "refugee_ev_d17", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_ClearWGOInventory",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropBody",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveItemFromInventory",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_carrot_box",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_contraband_box",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_donkey",
+          "on_refugee_tent_build",
+          "refugee_ev_d17",
+          "refugee_ev_d17_E",
+          "refugee_ev_d17_N",
+          "refugee_ev_d17_W",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "skull_talk_after_donkey",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -369,8 +841,7 @@
         "game_of_crone_donkey_paint_fulfilled"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d11_paint_deposit",
-        "gykmp_story_dispatch_game_of_crone_d11_paint_callback"
+        "on_event_d11_items_sent"
       ],
       "triggerKeys": [
         "d11_send_items",
@@ -471,7 +942,7 @@
         "game_of_crone_donkey_paint_fulfilled"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d11_paint_collection"
+        "check_contraband_box"
       ],
       "triggerKeys": [
         "check_contraband_box",
@@ -557,8 +1028,7 @@
         "game_of_crone_donkey_power_jelly_fulfilled"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d12_power_jelly_deposit",
-        "gykmp_story_dispatch_game_of_crone_d12_power_jelly_callback"
+        "on_event_d12_items_sent"
       ],
       "triggerKeys": [
         "jelly_splinter",
@@ -673,7 +1143,7 @@
         "game_of_crone_donkey_power_jelly_fulfilled"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d12_power_jelly_collection"
+        "check_contraband_box"
       ],
       "triggerKeys": [
         "check_contraband_box",
@@ -757,8 +1227,7 @@
         "game_of_crone_donkey_revolutionary_banner_fulfilled"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d15_revolutionary_banner_deposit",
-        "gykmp_story_dispatch_game_of_crone_d15_revolutionary_banner_callback"
+        "on_event_d15_items_sent"
       ],
       "triggerKeys": [
         "revolutionary_banner",
@@ -865,7 +1334,7 @@
         "game_of_crone_donkey_revolutionary_banner_fulfilled"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d15_revolutionary_banner_collection"
+        "check_contraband_box"
       ],
       "triggerKeys": [
         "check_contraband_box",
@@ -962,7 +1431,7 @@
         "game_of_crone_donkey_revolutionary_banner_fulfilled"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d16_supply_convergence"
+        "npc_donkey:unlock_event_d16"
       ],
       "triggerKeys": [
         "check_ev_d16_start",
@@ -1048,8 +1517,7 @@
       ],
       "linkedTaskMilestoneIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d16_unlock_delivery",
-        "gykmp_story_dispatch_game_of_crone_d16_donkey_ready"
+        "npc_donkey:unlock_event_d16"
       ],
       "triggerKeys": [
         "gykmp_story_phase_game_of_crone_d16_supply_convergence_complete",
@@ -1151,7 +1619,10 @@
       ],
       "linkedTaskMilestoneIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d16_scene"
+        "refugee_ev_d16_E",
+        "refugee_ev_d16_N",
+        "refugee_ev_d16_W",
+        "refugee_ev_d16"
       ],
       "triggerKeys": [
         "on_enter_gd_zone_s22_E",
@@ -1455,8 +1926,7 @@
       ],
       "linkedTaskMilestoneIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d17_unlock_delivery",
-        "gykmp_story_dispatch_game_of_crone_d17_donkey_ready"
+        "npc_donkey:event_unlock_d17"
       ],
       "triggerKeys": [
         "gykmp_story_phase_game_of_crone_d16_revolution_complete",
@@ -1564,7 +2034,10 @@
       ],
       "linkedTaskMilestoneIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d17_scene"
+        "refugee_ev_d17_E",
+        "refugee_ev_d17_N",
+        "refugee_ev_d17_W",
+        "refugee_ev_d17"
       ],
       "triggerKeys": [
         "on_enter_gd_zone_s22_E",

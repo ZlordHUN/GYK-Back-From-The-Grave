@@ -4,6 +4,7 @@ using HarmonyLib;
 using Steamworks;
 using UnityEngine;
 using GraveyardKeeperCoop.Multiplayer;
+using GraveyardKeeperCoop.Multiplayer.Characters;
 using GraveyardKeeperCoop.Network;
 
 namespace GraveyardKeeperCoop.Patches
@@ -25,20 +26,33 @@ namespace GraveyardKeeperCoop.Patches
     /// visual sync without running a second copy against the wrong player context.
     /// </summary>
     [HarmonyPatch]
-    public static class NpcInteractionSyncPatches
+    public static partial class NpcInteractionSyncPatches
     {
-        /// <summary>Guard against re-broadcasting an interaction we just received.</summary>
-        private static bool isProcessingRemote = false;
+        private const float ApprovedDonkeyStartupRetrySeconds = 0.5f;
+        private const int MaxConcurrentInteractionDiagnostics = 16;
+        private const int MaxDeferredDialogueOps = 64;
+        private static ApprovedDonkeyInteractionToken approvedDonkeyInteractionToken;
         private static bool isLocalNpcInteractionActive;
+        private static CharacterActorContext localNpcInteractionActor;
         private static float localNpcInteractionStartedAt;
         private static string localNpcInteractionTag = "";
         private static string localNpcInteractionObjId = "";
+        // The one selected observed interaction (P2). It is the only
+        // remote owner that holds the native presentation. Every other remote
+        // owner keeps a RetainedNpcObservationRecord (Retention.cs), and departure
+        // and session boundaries release those records through the peer hub.
         private static CSteamID observedNpcInteractionSender = CSteamID.Nil;
+        private static CharacterActorContext observedNpcInteractionActor;
         private static float observedNpcInteractionStartedAt;
         private static string observedNpcInteractionTag = "";
         private static string observedNpcInteractionObjId = "";
         private static bool observedNpcInteractionParticipating;
         private static bool observedNpcInteractionMirrorsLocalExecution;
+        private static object observedNpcPresentationIdentity;
+        private static ObservedMovementPresentation observedNpcMovementPresentation;
+        private static object observedNpcMovementPresentationIdentity;
+        private static CutsceneSyncPatches.ObservedControlLease
+            observedNpcInteractionControlLease;
         private const float NpcInteractionActivationDistance = 350f;
         private const float PendingNpcInteractionTimeout = 20f;
         private const float DeferredFastForwardStepTimeout = 2f;
@@ -47,6 +61,7 @@ namespace GraveyardKeeperCoop.Patches
         private const float NpcAnimationWindowTimeout = 120f;
         private const float CompletionSettleSeconds = 0.35f;
         private const float CompletionMaxWaitSeconds = 20f;
+        private const float MovingActorReleaseSeconds = 3f;
         private const string FirstDonkeyQuestId = "go_to_talk_with_donkey_first_time";
         private const string FirstDonkeyIntroEvent = "intro";
         private const string MetDonkeyPlayerParam = "met_donkey";
@@ -76,8 +91,18 @@ namespace GraveyardKeeperCoop.Patches
         private static PendingRemoteNpcInteraction pendingRemoteNpcInteraction;
         private static bool clientDonkeyRequestPending;
         private static float clientDonkeyRequestSentAt;
+        private static CharacterActorContext clientDonkeyRequestActor;
+        private static CSteamID clientDonkeyRequestHost = CSteamID.Nil;
+        private static bool clientDonkeyApprovalReceived;
+        private static string clientDonkeyApprovalTag = "";
+        private static string clientDonkeyApprovalObjId = "";
+        private static Vector3 clientDonkeyApprovalPosition;
+        private static float clientDonkeyStartupLastAttemptAt;
+        private static string clientDonkeyStartupLastFailure = "";
+        private static int concurrentInteractionDiagnosticCount;
         private static string pendingLocalCompletionTag = "";
         private static string pendingLocalCompletionObjId = "";
+        private static CharacterActorContext pendingLocalCompletionActor;
         private static float pendingLocalCompletionAt;
         private static float localCompletionRequestedAt;
         private static float localCompletionSettledAt;
@@ -85,6 +110,7 @@ namespace GraveyardKeeperCoop.Patches
         private sealed class PendingRemoteNpcInteraction
         {
             public CSteamID SenderID;
+            public CharacterActorContext Actor;
             public string Tag;
             public string ObjId;
             public Vector3 NpcWorldPos;
@@ -95,26 +121,41 @@ namespace GraveyardKeeperCoop.Patches
             public byte Facing;
             public float ReceivedAt;
             public bool ObserveLiveDialogue;
+            public object PresentationIdentity;
             public readonly List<DeferredDialogueOp> BufferedDialogueOps = new List<DeferredDialogueOp>();
+        }
+
+        private sealed class ApprovedDonkeyInteractionToken
+        {
+            public SteamIdCharacterHandle Actor;
+            public WorldGameObject Player;
+            public WorldGameObject Donkey;
+            public bool Consumed;
         }
 
         /// <summary>Subscribe to network events.</summary>
         public static void Enable()
         {
-            clientDonkeyRequestPending = false;
-            clientDonkeyRequestSentAt = 0f;
+            ResetNpcDialoguePresentationPolicy();
+            CleanupAllRemoteNpcInteraction(
+                "NPC interaction sync enabled for a new session",
+                restoreControls: true);
+            AbortLocalNpcInteractionUnderBoundActor(
+                "NPC interaction sync enabled for a new session",
+                restoreControls: true,
+                notifyRemoteCompletion: false);
+            ClearClientDonkeyRequest();
+            approvedDonkeyInteractionToken = null;
             isLocalNpcInteractionActive = false;
+            localNpcInteractionActor = null;
             localNpcInteractionStartedAt = 0f;
             localNpcInteractionTag = "";
             localNpcInteractionObjId = "";
-            observedNpcInteractionSender = CSteamID.Nil;
-            observedNpcInteractionStartedAt = 0f;
-            observedNpcInteractionTag = "";
-            observedNpcInteractionObjId = "";
-            observedNpcInteractionParticipating = false;
-            observedNpcInteractionMirrorsLocalExecution = false;
+            ResetObservedNpcInteractionFields();
+            concurrentInteractionDiagnosticCount = 0;
             pendingLocalCompletionTag = "";
             pendingLocalCompletionObjId = "";
+            pendingLocalCompletionActor = null;
             pendingLocalCompletionAt = 0f;
             localCompletionRequestedAt = 0f;
             localCompletionSettledAt = 0f;
@@ -126,38 +167,87 @@ namespace GraveyardKeeperCoop.Patches
                 p2p.OnNpcInteractionCompleteReceived -= OnRemoteNpcInteractionComplete;
                 p2p.OnNpcInteractionCompleteReceived += OnRemoteNpcInteractionComplete;
             }
+            // Session boundaries reach the retained records through the hub.
+            RegisterRetainedNpcPeerRecords();
             CoopMod.Logger.LogInfo("[NpcInteractionSync] Enabled");
         }
 
         /// <summary>Unsubscribe from network events.</summary>
         public static void Disable()
         {
+            ResetNpcDialoguePresentationPolicy();
             var p2p = SteamP2PManager.Instance;
             if (p2p != null)
             {
                 p2p.OnNpcInteractionReceived -= OnRemoteNpcInteraction;
                 p2p.OnNpcInteractionCompleteReceived -= OnRemoteNpcInteractionComplete;
             }
-            isProcessingRemote = false;
-            pendingRemoteNpcInteraction = null;
-            clientDonkeyRequestPending = false;
-            clientDonkeyRequestSentAt = 0f;
+            approvedDonkeyInteractionToken = null;
+            CleanupAllRemoteNpcInteraction(
+                "NPC interaction sync disabled",
+                restoreControls: true);
+            AbortLocalNpcInteractionUnderBoundActor(
+                "NPC interaction sync disabled",
+                restoreControls: true,
+                notifyRemoteCompletion: false);
+            ClearClientDonkeyRequest();
             isLocalNpcInteractionActive = false;
+            localNpcInteractionActor = null;
             localNpcInteractionStartedAt = 0f;
             localNpcInteractionTag = "";
             localNpcInteractionObjId = "";
-            observedNpcInteractionSender = CSteamID.Nil;
-            observedNpcInteractionStartedAt = 0f;
-            observedNpcInteractionTag = "";
-            observedNpcInteractionObjId = "";
-            observedNpcInteractionParticipating = false;
-            observedNpcInteractionMirrorsLocalExecution = false;
+            ResetObservedNpcInteractionFields();
+            ResetRetainedNpcObservations();
+            UnregisterRetainedNpcPeerRecords();
             pendingLocalCompletionTag = "";
             pendingLocalCompletionObjId = "";
+            pendingLocalCompletionActor = null;
             pendingLocalCompletionAt = 0f;
             localCompletionRequestedAt = 0f;
             localCompletionSettledAt = 0f;
             CoopMod.Logger.LogInfo("[NpcInteractionSync] Disabled");
+        }
+
+        [HarmonyPatch(
+            typeof(SteamP2PManager),
+            nameof(SteamP2PManager.OnPeerLeftLobby))]
+        [HarmonyPostfix]
+        private static void OnPeerLeftLobby_Postfix(CSteamID peer)
+        {
+            RetireRetainedNpcObservationsForPeer(peer);
+            RetainedNpcObservationRecord retainedOwner =
+                activeRetainedNpcObservation;
+            bool retainedTransportDeparted = retainedOwner != null &&
+                retainedOwner.AuthenticatedSenderSteamId == peer.m_SteamID;
+            if (retainedOwner != null &&
+                (retainedOwner.Owner.SteamId == peer.m_SteamID ||
+                 retainedTransportDeparted))
+            {
+                CleanupSelectedRetainedNpcInteraction(
+                    retainedOwner,
+                    observedNpcPresentationIdentity,
+                    "the retained NPC owner or authenticated relay left the lobby",
+                    restoreControls: true);
+            }
+
+            if ((pendingRemoteNpcInteraction != null &&
+                 pendingRemoteNpcInteraction.SenderID == peer) ||
+                (observedNpcInteractionSender == peer &&
+                 activeRetainedNpcObservation == null))
+            {
+                CleanupRemoteNpcInteractionUnderBoundActor(
+                    peer,
+                    "the bound character left the lobby",
+                    restoreControls: true,
+                    preserveOtherCutscene: false);
+            }
+
+            if (clientDonkeyRequestPending &&
+                clientDonkeyRequestHost == peer)
+            {
+                RejectClientDonkeyRequest(
+                    "the authoritative host left the lobby");
+            }
         }
 
         /// <summary>
@@ -171,29 +261,170 @@ namespace GraveyardKeeperCoop.Patches
         [HarmonyPriority(Priority.Normal)]
         public static bool Interact_Prefix(WorldGameObject __instance, WorldGameObject other_obj, bool interaction_start)
         {
+            // InteractionComponent can return true even when this inner call is
+            // rejected. Each attempt must earn its own one-use announcement.
+            pendingLocalDialogueStart = null;
+            bool applicableClientDonkey = false;
             try
             {
-                if (isProcessingRemote) return true;
+                if (TryConsumeApprovedDonkeyInteractionToken(
+                        __instance,
+                        other_obj,
+                        interaction_start))
+                {
+                    return true;
+                }
                 if (!interaction_start) return true; // Only broadcast the start of an interaction
 
                 var onlineCoop = OnlineCoopManager.Instance;
                 if (onlineCoop == null || !onlineCoop.IsOnlineCoopEnabled) return true;
 
-                if (__instance == null || __instance.obj_def == null) return true;
-                if (!__instance.obj_def.IsNPC()) return true;
+                if (__instance == null) return true;
+
+                // Establish the fail-closed client Donkey classification before
+                // inspecting mutable definition/player state. Any exception or
+                // malformed definition after this point must not fall through to
+                // vanilla and consume an unapproved interaction event.
+                string tag = __instance.custom_tag ?? "";
+                string objId = __instance.obj_id ?? "";
+                bool isDonkey = IsDonkeyIdentity(tag, objId);
+                applicableClientDonkey = isDonkey && !onlineCoop.IsHost;
+
+                if (__instance.obj_def == null)
+                    return !applicableClientDonkey;
+                if (!__instance.obj_def.IsNPC())
+                    return !applicableClientDonkey;
 
                 // Only broadcast when the LOCAL player is the one interacting.
                 // Otherwise we'd re-broadcast events triggered by the remote player proxy.
                 var localPlayer = MainGame.me?.player;
-                if (localPlayer == null || other_obj == null) return true;
-                if (other_obj != localPlayer) return true;
+                if (localPlayer == null || other_obj == null)
+                    return !applicableClientDonkey;
+                if (other_obj != localPlayer)
+                    return !applicableClientDonkey;
 
-                string tag = __instance.custom_tag ?? "";
-                string objId = __instance.obj_id ?? "";
+                // Native moving Bishop interactions select the generic event,
+                // not the queued intro. Its single refusal has no player-control
+                // restoration callback and must not acquire a 120-second lane.
+                if (IsStandaloneNativeNpcInteraction(__instance))
+                    return true;
+
                 Vector3 pos = __instance.transform.position;
                 string zoneId = GetLocalPlayerZoneId();
-                bool isDonkey = IsDonkeyIdentity(tag, objId);
 
+                if (applicableClientDonkey)
+                {
+                    if (isLocalNpcInteractionActive ||
+                        observedNpcInteractionSender != CSteamID.Nil ||
+                        pendingRemoteNpcInteraction != null)
+                    {
+                        ReportConcurrentInteractionRejection(
+                            "client Donkey request",
+                            "another NPC interaction already owns the presentation lane");
+                        return false;
+                    }
+
+                    float now = Time.realtimeSinceStartup;
+                    CSteamID requestHost =
+                        SteamLobbyManager.Instance?.GetLobbyOwner() ??
+                        CSteamID.Nil;
+                    if (requestHost == CSteamID.Nil)
+                    {
+                        RejectClientDonkeyRequest(
+                            "the authoritative host is unavailable");
+                        return false;
+                    }
+
+                    if (clientDonkeyRequestPending &&
+                        now - clientDonkeyRequestSentAt < ClientDonkeyRequestTimeout)
+                    {
+                        if (clientDonkeyRequestHost != requestHost)
+                        {
+                            RejectClientDonkeyRequest(
+                                "the authoritative host changed while awaiting approval");
+                        }
+                        else if (TryResolveClientDonkeyRequestActor(
+                                     out SteamIdCharacterHandle _,
+                                     out WorldGameObject _,
+                                     out CharacterHandleFailure pendingFailure))
+                        {
+                            CoopMod.Logger.LogInfo("[NpcInteractionSync] Suppressed duplicate client donkey request while awaiting host");
+                            return false;
+                        }
+                        else
+                        {
+                            RejectClientDonkeyRequest(
+                                $"requesting character changed while awaiting host ({pendingFailure})");
+                        }
+                    }
+
+                    if (!TryCaptureLocalInteractionActor(
+                            other_obj,
+                            out CharacterActorContext requestingActor,
+                            out CharacterHandleFailure captureFailure))
+                    {
+                        CoopMod.Logger.LogWarning(
+                            "[NpcInteractionSync] Rejected client donkey request " +
+                            $"because the local character could not be captured ({captureFailure})");
+                        return false;
+                    }
+
+                    clientDonkeyRequestActor = requestingActor;
+                    clientDonkeyRequestHost = requestHost;
+                    clientDonkeyRequestPending = true;
+                    clientDonkeyRequestSentAt = now;
+                    CoopMod.Logger.LogInfo("[NpcInteractionSync] Client requested host approval for donkey interaction");
+                    bool sent;
+                    try
+                    {
+                        sent = SteamP2PManager.Instance?
+                            .SendNpcInteractionToHost(
+                                tag,
+                                objId,
+                                pos,
+                                zoneId) ?? false;
+                    }
+                    catch (System.Exception)
+                    {
+                        RejectClientDonkeyRequest(
+                            "transport failed while sending the request");
+                        return false;
+                    }
+                    if (!sent)
+                    {
+                        RejectClientDonkeyRequest(
+                            "request could not be sent to the host");
+                    }
+                    return false;
+                }
+
+                if (clientDonkeyRequestPending ||
+                    isLocalNpcInteractionActive ||
+                    observedNpcInteractionSender != CSteamID.Nil ||
+                    pendingRemoteNpcInteraction != null)
+                {
+                    ReportConcurrentInteractionRejection(
+                        "local NPC interaction",
+                        "another NPC interaction already owns the presentation lane");
+                    return false;
+                }
+
+                if (!TryCaptureLocalInteractionActor(
+                        other_obj,
+                        out CharacterActorContext localInteractionActor,
+                        out CharacterHandleFailure localActorFailure))
+                {
+                    CoopMod.Logger.LogWarning(
+                        "[NpcInteractionSync] Rejected local NPC interaction " +
+                        "because its exact character admission could not be " +
+                        $"captured ({localActorFailure})");
+                    return false;
+                }
+
+                // Only the host/local-authority path may repair the one-shot
+                // Donkey event before vanilla consumes it. A requesting client
+                // reaches the equivalent repair only after host approval in
+                // StartAcceptedClientDonkeyInteraction.
                 if (isDonkey)
                 {
                     DonkeyCartCorpseVisualGuard.Ensure(__instance);
@@ -213,28 +444,8 @@ namespace GraveyardKeeperCoop.Patches
                     __instance,
                     "local interaction");
 
-                if (isDonkey && !onlineCoop.IsHost)
-                {
-                    float now = Time.realtimeSinceStartup;
-                    if (clientDonkeyRequestPending &&
-                        now - clientDonkeyRequestSentAt < ClientDonkeyRequestTimeout)
-                    {
-                        CoopMod.Logger.LogInfo("[NpcInteractionSync] Suppressed duplicate client donkey request while awaiting host");
-                        return false;
-                    }
-
-                    clientDonkeyRequestPending = true;
-                    clientDonkeyRequestSentAt = now;
-                    CoopMod.Logger.LogInfo("[NpcInteractionSync] Client requested host approval for donkey interaction");
-                    SteamP2PManager.Instance?.SendNpcInteractionToHost(
-                        tag,
-                        objId,
-                        pos,
-                        zoneId);
-                    return false;
-                }
-
                 CoopMod.Logger.LogInfo($"[NpcInteractionSync] Local interact with NPC tag='{tag}', obj_id='{objId}' — broadcasting");
+                LogBishopTalkFlags(__instance);
                 SteamP2PManager.Instance?.SendNpcInteraction(tag, objId, pos, zoneId);
 
                 localCompletionRequestedAt = 0f;
@@ -243,9 +454,12 @@ namespace GraveyardKeeperCoop.Patches
                     __instance,
                     $"NPC interaction {objId}");
                 isLocalNpcInteractionActive = true;
+                localNpcInteractionActor = localInteractionActor;
                 localNpcInteractionStartedAt = Time.realtimeSinceStartup;
                 localNpcInteractionTag = tag;
                 localNpcInteractionObjId = objId;
+                RememberLocalNpcInteractionNpc(__instance);
+                RecordLocalDialogueStart(__instance, other_obj);
 
                 if (isDonkey)
                 {
@@ -256,15 +470,21 @@ namespace GraveyardKeeperCoop.Patches
             catch (System.Exception ex)
             {
                 CoopMod.Logger.LogError($"[NpcInteractionSync] Interact prefix threw: {ex}");
+                // Once this is known to be an applicable client Donkey request,
+                // every exception suppresses vanilla. It may be retried only via
+                // a fresh request/approval path.
+                if (applicableClientDonkey)
+                    return false;
             }
 
             return true;
         }
 
         /// <summary>
-        /// Handle an NPC interaction broadcast by the remote player. Find the matching
-        /// local WGO and replay Interact() on it with our remote-player proxy as the
-        /// instigator.
+        /// Handle an NPC interaction broadcast by the remote player. Resolve the
+        /// matching local NPC for presentation and bind delayed observation work
+        /// to the initiating character admission. A remote presentation WGO is
+        /// never substituted as actor-owned character state.
         /// </summary>
         private static void OnRemoteNpcInteraction(
             CSteamID senderID,
@@ -275,25 +495,62 @@ namespace GraveyardKeeperCoop.Patches
             bool hasScope,
             CSteamID interactionOwner)
         {
+            bool beganObservedInteraction = false;
             try
             {
                 var onlineCoop = OnlineCoopManager.Instance;
                 if (onlineCoop == null || !onlineCoop.IsOnlineCoopEnabled) return;
+                // A sender that is not a remote player is dropped silently, as
+                // before; the warning below is for a claimed owner that differs.
                 if (!onlineCoop.IsRemotePlayer(senderID)) return;
+                if (!NpcInteractionAdmissionPolicy.Admits(
+                        onlineCoop.IsOnlineCoopEnabled,
+                        onlineCoop.IsRemotePlayer(senderID),
+                        senderID.m_SteamID,
+                        interactionOwner.m_SteamID,
+                        IsCurrentLobbyHost(senderID)))
+                {
+                    CoopMod.Logger.LogWarning(
+                        "[NpcInteractionSync] Rejected NPC interaction whose " +
+                        "claimed owner differed from the authenticated sender " +
+                        "without a current-host relay");
+                    return;
+                }
 
                 bool isDonkey = IsDonkeyIdentity(tag, objId);
 
                 if (isDonkey && onlineCoop.IsHost)
                 {
                     if (observedNpcInteractionSender != CSteamID.Nil ||
+                        pendingRemoteNpcInteraction != null ||
                         HasLocalNpcVisualAuthority())
                     {
-                        string requestKind =
-                            observedNpcInteractionSender == senderID
-                                ? "duplicate"
-                                : "concurrent";
-                        CoopMod.Logger.LogInfo(
-                            $"[NpcInteractionSync] Ignoring {requestKind} donkey request while another player-owned flow is active");
+                        ReportConcurrentInteractionRejection(
+                            "host Donkey approval",
+                            "an NPC interaction already owns the presentation lane");
+                        return;
+                    }
+
+                    if (!TryCaptureRemoteInteractionActor(
+                            senderID,
+                            out CharacterActorContext senderActor,
+                            out CharacterHandleFailure captureFailure))
+                    {
+                        CoopMod.Logger.LogWarning(
+                            "[NpcInteractionSync] Host rejected client donkey " +
+                            "request because its character admission was not current " +
+                            $"({captureFailure})");
+                        return;
+                    }
+                    if (!TryRevalidateRemoteInteractionActor(
+                            senderID,
+                            senderActor,
+                            out CharacterHandleFailure revalidateFailure))
+                    {
+                        CoopMod.Logger.LogWarning(
+                            "[NpcInteractionSync] Host rejected client donkey " +
+                            "request because its character admission became stale " +
+                            $"({revalidateFailure})");
                         return;
                     }
 
@@ -305,13 +562,39 @@ namespace GraveyardKeeperCoop.Patches
                     }
 
                     DonkeyCartCorpseVisualGuard.Ensure(donkey);
-                    SteamP2PManager.Instance?.SendNpcInteraction(
-                        donkey.custom_tag ?? tag ?? "",
-                        donkey.obj_id ?? objId ?? "",
-                        donkey.transform.position,
-                        originZoneId ?? "",
-                        senderID);
-                    BeginObservedNpcAnimationWindow(senderID, tag, objId);
+                    if (!TryBeginObservedNpcAnimationWindow(
+                            senderID,
+                            senderActor,
+                            tag,
+                            objId))
+                    {
+                        return;
+                    }
+                    beganObservedInteraction = true;
+                    try
+                    {
+                        SteamP2PManager transport = SteamP2PManager.Instance;
+                        if (transport == null)
+                            throw new System.InvalidOperationException(
+                                "NPC interaction transport is unavailable");
+                        transport.SendNpcInteraction(
+                            donkey.custom_tag ?? tag ?? "",
+                            donkey.obj_id ?? objId ?? "",
+                            donkey.transform.position,
+                            originZoneId ?? "",
+                            senderID);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        CleanupRemoteNpcInteractionUnderBoundActor(
+                            senderID,
+                            "host approval transport failed",
+                            restoreControls: false);
+                        CoopMod.Logger.LogWarning(
+                            "[NpcInteractionSync] Host could not send Donkey " +
+                            $"approval: {ex.Message}");
+                        return;
+                    }
 
                     if (!ShouldActivatePendingNpcInteraction(
                             expectedPos,
@@ -322,6 +605,7 @@ namespace GraveyardKeeperCoop.Patches
                         pendingRemoteNpcInteraction = new PendingRemoteNpcInteraction
                         {
                             SenderID = senderID,
+                            Actor = senderActor,
                             Tag = tag ?? "",
                             ObjId = objId ?? "",
                             NpcWorldPos = expectedPos,
@@ -331,7 +615,8 @@ namespace GraveyardKeeperCoop.Patches
                             HasScope = hasScope,
                             Facing = 0,
                             ReceivedAt = Time.realtimeSinceStartup,
-                            ObserveLiveDialogue = true
+                            ObserveLiveDialogue = true,
+                            PresentationIdentity = observedNpcPresentationIdentity
                         };
                         CoopMod.Logger.LogInfo(
                             $"[NpcInteractionSync] Host approved client-owned donkey flow outside local scope; observing while free ({hostDeferReason})");
@@ -345,9 +630,19 @@ namespace GraveyardKeeperCoop.Patches
                             expectedPos,
                             true))
                     {
-                        CutsceneSyncPatches.LockLocalPlayerForCutscene();
-                        observedNpcInteractionParticipating = true;
-                        observedNpcInteractionMirrorsLocalExecution = true;
+                        if (!TryBeginImmediateObservedParticipation(
+                                senderID,
+                                senderActor,
+                                cinematic: true,
+                                out CharacterHandleFailure hostParticipationFailure))
+                        {
+                            CleanupRemoteNpcInteractionUnderBoundActor(
+                                senderID,
+                                "approved Donkey participation lost its exact " +
+                                $"actor binding ({hostParticipationFailure})",
+                                restoreControls: true,
+                                preserveOtherCutscene: false);
+                        }
                     }
                     else
                     {
@@ -360,125 +655,733 @@ namespace GraveyardKeeperCoop.Patches
 
                 if (isDonkey &&
                     clientDonkeyRequestPending &&
-                    senderID ==
+                    senderID == clientDonkeyRequestHost &&
+                    clientDonkeyRequestHost ==
                         (SteamLobbyManager.Instance?.GetLobbyOwner() ??
-                         CSteamID.Nil) &&
-                    interactionOwner == SteamUser.GetSteamID())
+                         CSteamID.Nil))
                 {
-                    clientDonkeyRequestPending = false;
-                    clientDonkeyRequestSentAt = 0f;
-                    CoopMod.Logger.LogInfo("[NpcInteractionSync] Host accepted donkey interaction request");
-                    StartAcceptedClientDonkeyInteraction(tag, objId, expectedPos);
-                    return;
-                }
-
-                BeginObservedNpcAnimationWindow(
-                    interactionOwner,
-                    tag,
-                    objId);
-
-                if (!ShouldActivatePendingNpcInteraction(expectedPos, originZoneId, hasScope, out string deferReason))
-                {
-                    pendingRemoteNpcInteraction = new PendingRemoteNpcInteraction
+                    if (!TryEnterClientDonkeyRequestActor(
+                            out CharacterActorScope actorScope,
+                            out SteamIdCharacterHandle requestingActor,
+                            out CharacterHandleFailure resumeFailure))
                     {
-                        SenderID = interactionOwner,
-                        Tag = tag ?? "",
-                        ObjId = objId ?? "",
-                        NpcWorldPos = expectedPos,
-                        JoinWorldPos = Vector3.zero,
-                        HasJoinWorldPos = false,
-                        OriginZoneId = originZoneId ?? "",
-                        HasScope = hasScope,
-                        Facing = 0,
-                        ReceivedAt = Time.realtimeSinceStartup,
-                        ObserveLiveDialogue = true
-                    };
+                        RejectClientDonkeyRequest(
+                            $"requesting character is no longer admitted ({resumeFailure})");
+                        return;
+                    }
 
-                    string senderName = SteamFriends.GetFriendPersonaName(senderID);
-                    CoopMod.Logger.LogInfo($"[NpcInteractionSync] Remote player '{senderName}' interacted with NPC '{GetPendingNpcLabel(pendingRemoteNpcInteraction)}' outside local scope — deferring ({deferReason})");
+                    using (actorScope)
+                    {
+                        if (interactionOwner.m_SteamID == requestingActor.SteamId)
+                        {
+                            CoopMod.Logger.LogInfo("[NpcInteractionSync] Host accepted donkey interaction request");
+                            clientDonkeyApprovalReceived = true;
+                            clientDonkeyApprovalTag = tag ?? "";
+                            clientDonkeyApprovalObjId = objId ?? "";
+                            clientDonkeyApprovalPosition = expectedPos;
+                            clientDonkeyStartupLastAttemptAt = 0f;
+                            TryStartAcceptedClientDonkeyInteraction(
+                                force: true);
+                            return;
+                        }
+                    }
+
+                    // This is a different host-authoritative interaction, not a
+                    // decision for the request which already owns this client's
+                    // pending lane. Do not discard or overwrite the first exact
+                    // participant while its approval may still be in flight.
+                    ReportConcurrentInteractionRejection(
+                        "host-relayed Donkey interaction",
+                        "the relay belongs to another character while a local request is pending");
                     return;
                 }
 
-                if (!ReplayRemoteNpcInteraction(
-                        interactionOwner,
-                        tag,
-                        objId,
-                        expectedPos,
-                        isDonkey))
+                if ((observedNpcInteractionSender == interactionOwner &&
+                     observedNpcInteractionSender != CSteamID.Nil) ||
+                    (pendingRemoteNpcInteraction != null &&
+                     pendingRemoteNpcInteraction.SenderID == interactionOwner))
                 {
-                    observedNpcInteractionSender = CSteamID.Nil;
-                    observedNpcInteractionStartedAt = 0f;
-                    observedNpcInteractionTag = "";
-                    observedNpcInteractionObjId = "";
-                    observedNpcInteractionParticipating = false;
-                    observedNpcInteractionMirrorsLocalExecution = false;
+                    // A duplicate from the selected owner cannot become a
+                    // second queued lifetime. Competing owners are retained
+                    // below; TickRetainedNpcObservations preserves local and
+                    // selected-lane priority until promotion is safe.
                     return;
                 }
 
-                // The actual letterbox transition is detected and promoted by
-                // CutsceneSyncPatches. Start as ordinary observed dialogue here;
-                // cinematic interactions will upgrade generically when their
-                // FlowScript shows the bars.
-                Patches.CutsceneSyncPatches.LockLocalPlayerForObservedDialogue();
-                observedNpcInteractionParticipating = true;
-                observedNpcInteractionMirrorsLocalExecution = true;
+                if (!TryCaptureRemoteInteractionActor(
+                        interactionOwner,
+                        out CharacterActorContext remoteActor,
+                        out CharacterHandleFailure remoteActorFailure))
+                {
+                    CoopMod.Logger.LogWarning(
+                        "[NpcInteractionSync] Dropped remote NPC interaction " +
+                        "because its exact character admission could not be " +
+                        $"captured ({remoteActorFailure})");
+                    return;
+                }
+
+                RetainRemoteNpcObservation(
+                    senderID,
+                    interactionOwner,
+                    remoteActor,
+                    tag,
+                    objId,
+                    expectedPos,
+                    originZoneId,
+                    hasScope,
+                    isDonkey);
             }
             catch (System.Exception ex)
             {
+                if (beganObservedInteraction)
+                {
+                    CleanupRemoteNpcInteractionUnderBoundActor(
+                        interactionOwner,
+                        "remote interaction setup threw",
+                        restoreControls: true,
+                        preserveOtherCutscene: false);
+                }
                 CoopMod.Logger.LogError($"[NpcInteractionSync] Error handling remote NPC interaction: {ex}");
             }
         }
 
-        private static bool StartAcceptedClientDonkeyInteraction(
-            string tag,
-            string objId,
-            Vector3 expectedPos)
+        private static bool TryStartAcceptedClientDonkeyInteraction(bool force)
         {
-            WorldGameObject donkey = ResolveNpc(tag, objId, expectedPos);
-            WorldGameObject localPlayer = MainGame.me?.player;
-            if (donkey == null || localPlayer == null)
+            if (!clientDonkeyRequestPending ||
+                !clientDonkeyApprovalReceived ||
+                clientDonkeyRequestActor == null)
             {
-                CoopMod.Logger.LogWarning(
-                    "[NpcInteractionSync] Cannot start approved donkey interaction on client - donkey/player unavailable");
                 return false;
             }
 
-            DonkeyCartCorpseVisualGuard.Ensure(donkey);
-            EnsureFirstDonkeyIntroEvent(donkey, "host-approved client interaction");
+            float now = Time.realtimeSinceStartup;
+            if (!force &&
+                now - clientDonkeyStartupLastAttemptAt <
+                    ApprovedDonkeyStartupRetrySeconds)
+            {
+                return false;
+            }
+            clientDonkeyStartupLastAttemptAt = now;
+
+            if (isLocalNpcInteractionActive ||
+                observedNpcInteractionSender != CSteamID.Nil ||
+                pendingRemoteNpcInteraction != null)
+            {
+                ReportConcurrentInteractionRejection(
+                    "approved client Donkey startup",
+                    "another NPC interaction still owns the presentation lane");
+                return false;
+            }
+
+            if (!TryEnterClientDonkeyRequestActor(
+                    out CharacterActorScope actorScope,
+                    out SteamIdCharacterHandle requestingActor,
+                    out CharacterHandleFailure actorFailure))
+            {
+                if (IsDefinitiveActorIdentityFailure(actorFailure))
+                {
+                    RejectClientDonkeyRequest(
+                        $"the approved character admission changed ({actorFailure})");
+                    return false;
+                }
+                ReportRetainedApprovedDonkeyStartup(
+                    $"exact character admission unavailable ({actorFailure})");
+                return false;
+            }
+
+            using (actorScope)
+            {
+                if (!SteamIdCharacterResolver.TryResolveLocalWorldObject(
+                        requestingActor,
+                        out WorldGameObject localPlayer,
+                        out CharacterHandleFailure liveFailure))
+                {
+                    if (IsDefinitiveActorIdentityFailure(liveFailure))
+                    {
+                        RejectClientDonkeyRequest(
+                            $"the approved local character changed ({liveFailure})");
+                        return false;
+                    }
+                    ReportRetainedApprovedDonkeyStartup(
+                        $"exact local character unavailable ({liveFailure})");
+                    return false;
+                }
+
+                WorldGameObject donkey = ResolveNpc(
+                    clientDonkeyApprovalTag,
+                    clientDonkeyApprovalObjId,
+                    clientDonkeyApprovalPosition);
+                if (donkey == null)
+                {
+                    ReportRetainedApprovedDonkeyStartup(
+                        "Donkey WGO temporarily unavailable");
+                    return false;
+                }
+
+                bool interactionEventsWereNull =
+                    donkey.custom_interaction_events == null;
+                List<string> interactionEventsSnapshot =
+                    interactionEventsWereNull
+                        ? null
+                        : new List<string>(donkey.custom_interaction_events);
+                bool invocationAttempted = false;
+                var token = new ApprovedDonkeyInteractionToken
+                {
+                    Actor = requestingActor,
+                    Player = localPlayer,
+                    Donkey = donkey
+                };
+
+                try
+                {
+                    if (approvedDonkeyInteractionToken != null)
+                    {
+                        ReportRetainedApprovedDonkeyStartup(
+                            "another exact one-shot token is active");
+                        return false;
+                    }
+
+                    DonkeyCartCorpseVisualGuard.Ensure(donkey);
+                    EnsureFirstDonkeyIntroEvent(
+                        donkey,
+                        "host-approved client interaction");
+                    localCompletionRequestedAt = 0f;
+                    localCompletionSettledAt = 0f;
+                    isLocalNpcInteractionActive = true;
+                    localNpcDialogueEnded = false;
+                    localNpcInteractionActor = clientDonkeyRequestActor;
+                    localNpcInteractionStartedAt = Time.realtimeSinceStartup;
+                    localNpcInteractionTag = clientDonkeyApprovalTag;
+                    localNpcInteractionObjId = clientDonkeyApprovalObjId;
+                    RememberLocalNpcInteractionNpc(donkey);
+                    NpcVisualSync.Instance?.BeginLocalCutsceneActorSession(
+                        donkey,
+                        "host-approved donkey interaction");
+
+                    approvedDonkeyInteractionToken = token;
+                    CoopMod.Logger.LogInfo(
+                        "[NpcInteractionSync] Client invoking the exact " +
+                        "host-approved Donkey interaction");
+                    invocationAttempted = true;
+                    donkey.Interact(localPlayer, true);
+
+                    if (!token.Consumed)
+                    {
+                        RollBackApprovedDonkeyStartup(
+                            donkey,
+                            interactionEventsWereNull,
+                            interactionEventsSnapshot,
+                            "approved Donkey invocation did not consume its exact token",
+                            notifyRemoteCompletion: true);
+                        ClearClientDonkeyRequest();
+                        CoopMod.Logger.LogWarning(
+                            "[NpcInteractionSync] Approved Donkey invocation did " +
+                            "not consume its exact token; it was rolled back and " +
+                            "will not be invoked again");
+                        return false;
+                    }
+
+                    try
+                    {
+                        DialogueSync.Instance?.NotifyDialogueStart(
+                            string.IsNullOrEmpty(clientDonkeyApprovalObjId)
+                                ? "donkey"
+                                : clientDonkeyApprovalObjId);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        // Dialogue transport/presentation failure occurs after the
+                        // exact vanilla call returned. It must not reclassify that
+                        // completed call as an indeterminate invocation or tear
+                        // down the still-running local FlowScript.
+                        CoopMod.Logger.LogWarning(
+                            "[NpcInteractionSync] Approved Donkey interaction " +
+                            $"started but dialogue notification failed: {ex.Message}");
+                    }
+                    SendCutsceneWalkToLocalPlayer(localPlayer);
+                    ClearClientDonkeyRequest();
+                    return true;
+                }
+                catch (System.Exception ex)
+                {
+                    if (!invocationAttempted)
+                    {
+                        RollBackApprovedDonkeyStartup(
+                            donkey,
+                            interactionEventsWereNull,
+                            interactionEventsSnapshot,
+                            "approved Donkey startup failed before invocation",
+                            notifyRemoteCompletion: false);
+                        CoopMod.Logger.LogWarning(
+                            "[NpcInteractionSync] Rolled back partial approved " +
+                            $"Donkey startup; exact request retained: {ex.Message}");
+                        return false;
+                    }
+
+                    if (!token.Consumed)
+                    {
+                        RollBackApprovedDonkeyStartup(
+                            donkey,
+                            interactionEventsWereNull,
+                            interactionEventsSnapshot,
+                            "approved Donkey invocation failed before consuming its exact token",
+                            notifyRemoteCompletion: true);
+                    }
+                    else
+                    {
+                        AbortLocalNpcInteractionUnderBoundActor(
+                            "host-approved Donkey invocation threw after its exact token was consumed",
+                            restoreControls: true,
+                            notifyRemoteCompletion: true);
+                    }
+                    // The call boundary was crossed. Whether another Harmony
+                    // prefix or vanilla threw is indeterminate, so never retry it.
+                    // Actor-safe teardown has already closed the local lane when
+                    // vanilla consumed the token and may have partially started.
+                    ClearClientDonkeyRequest();
+                    CoopMod.Logger.LogError(
+                        "[NpcInteractionSync] Approved Donkey invocation became " +
+                        $"indeterminate and will not be retried: {ex}");
+                    return false;
+                }
+                finally
+                {
+                    if (object.ReferenceEquals(
+                            approvedDonkeyInteractionToken,
+                            token))
+                    {
+                        approvedDonkeyInteractionToken = null;
+                    }
+                }
+            }
+        }
+
+        private static bool TryConsumeApprovedDonkeyInteractionToken(
+            WorldGameObject donkey,
+            WorldGameObject player,
+            bool interactionStart)
+        {
+            ApprovedDonkeyInteractionToken token =
+                approvedDonkeyInteractionToken;
+            if (token == null || token.Consumed || !interactionStart ||
+                token.Actor == null ||
+                !CharacterActorScope.IsCurrentActor(token.Actor) ||
+                !object.ReferenceEquals(token.Donkey, donkey) ||
+                !object.ReferenceEquals(token.Player, player))
+            {
+                return false;
+            }
+
+            token.Consumed = true;
+            approvedDonkeyInteractionToken = null;
+            return true;
+        }
+
+        private static void ReportRetainedApprovedDonkeyStartup(
+            string reason)
+        {
+            if (string.Equals(
+                    clientDonkeyStartupLastFailure,
+                    reason ?? string.Empty,
+                    System.StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            clientDonkeyStartupLastFailure = reason ?? string.Empty;
+            CoopMod.Logger.LogWarning(
+                "[NpcInteractionSync] Retained approved Donkey request: " +
+                clientDonkeyStartupLastFailure);
+        }
+
+        private static void RollBackApprovedDonkeyStartup(
+            WorldGameObject donkey,
+            bool interactionEventsWereNull,
+            List<string> interactionEventsSnapshot,
+            string reason,
+            bool notifyRemoteCompletion)
+        {
+            if (donkey != null)
+            {
+                if (interactionEventsWereNull)
+                {
+                    donkey.custom_interaction_events = null;
+                }
+                else
+                {
+                    donkey.custom_interaction_events =
+                        interactionEventsSnapshot == null
+                            ? new List<string>()
+                            : new List<string>(interactionEventsSnapshot);
+                }
+            }
+
+            AbortLocalNpcInteractionUnderBoundActor(
+                reason,
+                restoreControls: true,
+                notifyRemoteCompletion: notifyRemoteCompletion);
+        }
+
+        private static void AbortLocalNpcInteractionUnderBoundActor(
+            string reason,
+            bool restoreControls,
+            bool notifyRemoteCompletion)
+        {
+            bool hadLocalInteraction =
+                isLocalNpcInteractionActive || localNpcInteractionActor != null;
+            if (!hadLocalInteraction)
+                return;
+
+            CharacterActorContext actor = localNpcInteractionActor;
+            string tag = localNpcInteractionTag;
+            string objId = localNpcInteractionObjId;
+            ClearLocalNpcInteractionFields();
+
+            if (restoreControls)
+                RestoreLocalNpcInteractionControls(actor, reason);
+
+            if (notifyRemoteCompletion &&
+                (!string.IsNullOrEmpty(tag) || !string.IsNullOrEmpty(objId)))
+            {
+                try
+                {
+                    SteamP2PManager.Instance?.SendNpcInteractionComplete(
+                        tag,
+                        objId);
+                }
+                catch (System.Exception ex)
+                {
+                    CoopMod.Logger.LogWarning(
+                        "[NpcInteractionSync] Could not publish aborted NPC " +
+                        $"interaction completion: {ex.Message}");
+                }
+            }
+
+            CoopMod.Logger.LogWarning(
+                $"[NpcInteractionSync] Aborted local NPC interaction: {reason}");
+        }
+
+        private static void ClearLocalNpcInteractionFields()
+        {
+            isLocalNpcInteractionActive = false;
+            localNpcInteractionActor = null;
+            localNpcInteractionStartedAt = 0f;
+            localNpcInteractionTag = "";
+            localNpcInteractionObjId = "";
             localCompletionRequestedAt = 0f;
             localCompletionSettledAt = 0f;
-            NpcVisualSync.Instance?.BeginLocalCutsceneActorSession(
-                donkey,
-                "host-approved donkey interaction");
-            isLocalNpcInteractionActive = true;
-            localNpcInteractionStartedAt = Time.realtimeSinceStartup;
-            localNpcInteractionTag = tag ?? "";
-            localNpcInteractionObjId = objId ?? "";
+            ForgetLocalNpcInteractionNpc();
+        }
 
-            try
+        private static void RestoreLocalNpcInteractionControls(
+            CharacterActorContext actor,
+            string reason)
+        {
+            CharacterActorScope actorScope = null;
+            CharacterHandleFailure actorFailure =
+                CharacterHandleFailure.InvalidHandle;
+            if (actor == null ||
+                !actor.TryEnter(out actorScope, out actorFailure))
             {
-                isProcessingRemote = true;
-                CoopMod.Logger.LogInfo(
-                    "[NpcInteractionSync] Client starting host-approved donkey FlowScript with the requesting player context");
-                DialogueSync.Instance?.NotifyDialogueStart(
-                    string.IsNullOrEmpty(objId) ? "donkey" : objId);
-                SendCutsceneWalkToLocalPlayer();
-                donkey.Interact(localPlayer, true);
-                return true;
+                CoopMod.Logger.LogWarning(
+                    "[NpcInteractionSync] Did not restore local controls for " +
+                    $"'{reason}' because the exact actor admission was unavailable " +
+                    $"({actorFailure})");
+                return;
             }
-            catch (System.Exception ex)
+
+            using (actorScope)
             {
-                isLocalNpcInteractionActive = false;
-                localNpcInteractionStartedAt = 0f;
-                localNpcInteractionTag = "";
-                localNpcInteractionObjId = "";
-                CoopMod.Logger.LogError(
-                    $"[NpcInteractionSync] Approved client donkey interaction failed: {ex}");
+                if (!SteamIdCharacterResolver.TryResolveLocalWorldObject(
+                        actorScope.Handle,
+                        out WorldGameObject localPlayer,
+                        out CharacterHandleFailure liveFailure) ||
+                    !object.ReferenceEquals(localPlayer, MainGame.me?.player))
+                {
+                    CoopMod.Logger.LogWarning(
+                        "[NpcInteractionSync] Did not restore local controls for " +
+                        $"'{reason}' because the exact local character was unavailable " +
+                        $"({liveFailure})");
+                    return;
+                }
+
+                BaseCharacterComponent playerComponent =
+                    MainGame.me?.player_char;
+                try
+                {
+                    playerComponent?.StopMovement();
+                    playerComponent?.astar?.Clear();
+                    if (playerComponent != null)
+                    {
+                        playerComponent.player_controlled_by_script = false;
+                        playerComponent.can_be_locally_controlled = true;
+                        playerComponent.control_enabled = true;
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    CoopMod.Logger.LogWarning(
+                        "[NpcInteractionSync] Failed to restore local NPC " +
+                        $"interaction control flags: {ex.Message}");
+                }
+
+                try
+                {
+                    GS.SetPlayerEnable(true, true);
+                }
+                catch (System.Exception ex)
+                {
+                    CoopMod.Logger.LogWarning(
+                        "[NpcInteractionSync] Failed to restore local NPC " +
+                        $"interaction presentation: {ex.Message}");
+                }
+            }
+        }
+
+        private static bool TryCaptureLocalInteractionActor(
+            WorldGameObject expectedLocalPlayer,
+            out CharacterActorContext context,
+            out CharacterHandleFailure failure)
+        {
+            context = null;
+            if (!SteamIdCharacterResolver.TryResolveCurrentLocalWorldObject(
+                    out SteamIdCharacterHandle handle,
+                    out WorldGameObject localPlayer,
+                    out failure))
+            {
                 return false;
             }
-            finally
+            if (!object.ReferenceEquals(localPlayer, expectedLocalPlayer))
             {
-                isProcessingRemote = false;
+                failure = CharacterHandleFailure.LiveCharacterUnavailable;
+                return false;
+            }
+
+            return SteamIdCharacterResolver.TryCaptureActorContext(
+                handle,
+                out context,
+                out failure);
+        }
+
+        private static bool IsDefinitiveActorIdentityFailure(
+            CharacterHandleFailure failure)
+        {
+            switch (failure)
+            {
+                case CharacterHandleFailure.LiveCharacterUnavailable:
+                case CharacterHandleFailure.ActorContextWrongThread:
+                case CharacterHandleFailure.None:
+                    return false;
+                default:
+                    return true;
+            }
+        }
+
+        private static bool TryEnterClientDonkeyRequestActor(
+            out CharacterActorScope scope,
+            out SteamIdCharacterHandle handle,
+            out CharacterHandleFailure failure)
+        {
+            scope = null;
+            handle = null;
+            if (clientDonkeyRequestActor == null)
+            {
+                failure = CharacterHandleFailure.InvalidHandle;
+                return false;
+            }
+
+            if (!clientDonkeyRequestActor.TryEnter(out scope, out failure))
+                return false;
+
+            handle = scope.Handle;
+            return true;
+        }
+
+        private static bool TryResolveClientDonkeyRequestActor(
+            out SteamIdCharacterHandle handle,
+            out WorldGameObject localPlayer,
+            out CharacterHandleFailure failure)
+        {
+            localPlayer = null;
+            if (!TryEnterClientDonkeyRequestActor(
+                    out CharacterActorScope scope,
+                    out handle,
+                    out failure))
+                return false;
+
+            using (scope)
+            {
+                return SteamIdCharacterResolver.TryResolveLocalWorldObject(
+                    handle,
+                    out localPlayer,
+                    out failure);
+            }
+        }
+
+        private static bool TryEnterLocalNpcInteractionActor(
+            out CharacterActorScope scope,
+            out CharacterHandleFailure failure)
+        {
+            scope = null;
+            if (!isLocalNpcInteractionActive ||
+                localNpcInteractionActor == null)
+            {
+                failure = CharacterHandleFailure.InvalidHandle;
+                return false;
+            }
+            if (!localNpcInteractionActor.TryEnter(out scope, out failure))
+                return false;
+            if (scope.Handle == null ||
+                scope.Handle.SteamId != localNpcInteractionActor.SteamId)
+            {
+                scope.Dispose();
+                scope = null;
+                failure = CharacterHandleFailure.ActorContextMismatch;
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool TryCaptureRemoteInteractionActor(
+            CSteamID actorSteamId,
+            out CharacterActorContext context,
+            out CharacterHandleFailure failure)
+        {
+            context = null;
+            if (!SteamIdCharacterResolver.TryResolve(
+                    actorSteamId,
+                    out SteamIdCharacterHandle handle,
+                    out failure))
+            {
+                return false;
+            }
+            if (handle.SteamId != actorSteamId.m_SteamID)
+            {
+                failure = CharacterHandleFailure.ActorContextMismatch;
+                return false;
+            }
+
+            return SteamIdCharacterResolver.TryCaptureActorContext(
+                handle,
+                out context,
+                out failure);
+        }
+
+        private static bool TryRevalidateRemoteInteractionActor(
+            CSteamID actorSteamId,
+            CharacterActorContext context,
+            out CharacterHandleFailure failure)
+        {
+            if (actorSteamId == CSteamID.Nil || context == null ||
+                context.SteamId != actorSteamId.m_SteamID)
+            {
+                failure = CharacterHandleFailure.ActorContextMismatch;
+                return false;
+            }
+            if (!context.TryEnter(
+                    out CharacterActorScope scope,
+                    out failure))
+            {
+                return false;
+            }
+
+            using (scope)
+            {
+                if (scope.Handle == null ||
+                    scope.Handle.SteamId != actorSteamId.m_SteamID)
+                {
+                    failure = CharacterHandleFailure.ActorContextMismatch;
+                    return false;
+                }
+            }
+
+            failure = CharacterHandleFailure.None;
+            return true;
+        }
+
+        private static bool TryValidateCurrentActor(
+            CSteamID senderID,
+            CharacterActorContext actor,
+            out CharacterHandleFailure failure)
+        {
+            if (!TryResumeExactActor(senderID, actor, out failure) ||
+                !CharacterActorScope.TryGetCurrent(
+                    out SteamIdCharacterHandle current,
+                    out failure) ||
+                !actor.TryResume(
+                    out SteamIdCharacterHandle resumed,
+                    out failure) ||
+                !object.ReferenceEquals(current, resumed))
+            {
+                if (failure == CharacterHandleFailure.None)
+                    failure = CharacterHandleFailure.ActorContextMismatch;
+                return false;
+            }
+
+            failure = CharacterHandleFailure.None;
+            return true;
+        }
+
+        private static bool TryResumeExactActor(
+            CSteamID senderID,
+            CharacterActorContext actor,
+            out CharacterHandleFailure failure)
+        {
+            if (senderID == CSteamID.Nil || actor == null ||
+                actor.SteamId != senderID.m_SteamID)
+            {
+                failure = CharacterHandleFailure.ActorContextMismatch;
+                return false;
+            }
+
+            if (!actor.TryResume(
+                    out SteamIdCharacterHandle handle,
+                    out failure) ||
+                handle == null || handle.SteamId != senderID.m_SteamID)
+            {
+                if (failure == CharacterHandleFailure.None)
+                    failure = CharacterHandleFailure.ActorContextMismatch;
+                return false;
+            }
+
+            failure = CharacterHandleFailure.None;
+            return true;
+        }
+
+        private static bool IsSameActorBinding(
+            CharacterActorContext left,
+            CharacterActorContext right)
+        {
+            return left != null && right != null &&
+                   left.SteamId == right.SteamId &&
+                   left.SessionGeneration == right.SessionGeneration &&
+                   left.AdmissionGeneration == right.AdmissionGeneration;
+        }
+
+        private static void ClearClientDonkeyRequest()
+        {
+            clientDonkeyRequestPending = false;
+            clientDonkeyRequestSentAt = 0f;
+            clientDonkeyRequestActor = null;
+            clientDonkeyRequestHost = CSteamID.Nil;
+            clientDonkeyApprovalReceived = false;
+            clientDonkeyApprovalTag = "";
+            clientDonkeyApprovalObjId = "";
+            clientDonkeyApprovalPosition = Vector3.zero;
+            clientDonkeyStartupLastAttemptAt = 0f;
+            clientDonkeyStartupLastFailure = "";
+        }
+
+        private static void RejectClientDonkeyRequest(string reason)
+        {
+            bool hadPendingRequest =
+                clientDonkeyRequestPending || clientDonkeyRequestActor != null;
+            ClearClientDonkeyRequest();
+            if (hadPendingRequest)
+            {
+                CoopMod.Logger.LogWarning(
+                    $"[NpcInteractionSync] Rejected client donkey request: {reason}");
             }
         }
 
@@ -521,6 +1424,7 @@ namespace GraveyardKeeperCoop.Patches
             }
             donkey.custom_interaction_events.Insert(0, FirstDonkeyIntroEvent);
 
+            SpawnSync.Instance?.NotifyInteractionEventsChanged(donkey);
             CoopMod.Logger.LogWarning(
                 $"[NpcInteractionSync] Restored missing first-Donkey intro event " +
                 $"({source}; previous events={previousEvents})");
@@ -620,6 +1524,33 @@ namespace GraveyardKeeperCoop.Patches
                 $"met={player.GetParam(MetBishopPlayerParam, 0f):F0}, " +
                 $"church={player.GetParam(ChurchLevelPlayerParam, 0f):F0}, " +
                 $"tools={player.GetParam(GraveToolsPlayerParam, 0f):F0})");
+        }
+
+        /// <summary>
+        /// The Bishop's own script picks his reply from his flags and the player's: on_the_way_now
+        /// or locked gives "on my way", the grave-tools step gives "take the tools",
+        /// first_time_preaching the preaching talk, otherwise his ordinary talk. Logged on
+        /// each local talk so a refused talk can be traced to the flag that caused it.
+        /// </summary>
+        private static void LogBishopTalkFlags(WorldGameObject npc)
+        {
+            WorldGameObject player = MainGame.me?.player;
+            if (npc == null || player == null ||
+                !string.Equals(npc.obj_id, BishopObjId, System.StringComparison.Ordinal))
+                return;
+
+            string events = npc.custom_interaction_events == null ||
+                            npc.custom_interaction_events.Count == 0
+                ? "none"
+                : string.Join(",", npc.custom_interaction_events.ToArray());
+            CoopMod.Logger.LogInfo(
+                "[NpcInteractionSync] Bishop talk flags: " +
+                $"on_the_way_now={npc.GetParam("on_the_way_now", 0f):F0}, " +
+                $"locked={npc.GetParam("locked", 0f):F0}, " +
+                $"bishop_in_graveyard={npc.GetParam("bishop_in_graveyard", 0f):F0}, " +
+                $"first_time_preaching={player.GetParam("first_time_preaching", 0f):F0}, " +
+                $"met_bishop={player.GetParam(MetBishopPlayerParam, 0f):F0}, " +
+                $"events={events}, point={npc.cur_gd_point ?? "<null>"}");
         }
 
         /// <summary>
@@ -758,7 +1689,13 @@ namespace GraveyardKeeperCoop.Patches
                 $"({source}; previous events={previousEvents})");
         }
 
-        private static bool ReplayRemoteNpcInteraction(CSteamID senderID, string tag, string objId, Vector3 expectedPos, bool isDonkey)
+        private static bool ReplayRemoteNpcInteraction(
+            CSteamID senderID,
+            string tag,
+            string objId,
+            Vector3 expectedPos,
+            bool isDonkey,
+            WorldGameObject expectedNpc = null)
         {
             bool replayStarted = false;
             try
@@ -767,7 +1704,9 @@ namespace GraveyardKeeperCoop.Patches
                 if (onlineCoop == null || !onlineCoop.IsOnlineCoopEnabled) return false;
 
                 WorldGameObject npc = ResolveNpc(tag, objId, expectedPos);
-                if (npc == null)
+                if (npc == null ||
+                    (expectedNpc != null &&
+                     !object.ReferenceEquals(expectedNpc, npc)))
                 {
                     CoopMod.Logger.LogWarning($"[NpcInteractionSync] Could not resolve NPC for tag='{tag}', obj_id='{objId}', pos={expectedPos} — interaction dropped");
                     return false;
@@ -778,11 +1717,19 @@ namespace GraveyardKeeperCoop.Patches
                     DonkeyCartCorpseVisualGuard.Ensure(npc);
                 }
 
-                WorldGameObject remotePlayerWgo =
+                WorldGameObject remotePresentationWgo =
                     onlineCoop.GetRemotePlayer(senderID);
-                if (remotePlayerWgo == null)
+                if (remotePresentationWgo == null)
                 {
-                    CoopMod.Logger.LogWarning("[NpcInteractionSync] Remote player WGO is null — cannot replay interaction");
+                    CoopMod.Logger.LogWarning("[NpcInteractionSync] Remote presentation WGO is null — cannot present interaction");
+                    return false;
+                }
+
+                if (expectedNpc != null &&
+                    !object.ReferenceEquals(
+                        expectedNpc,
+                        ResolveNpc(tag, objId, expectedPos)))
+                {
                     return false;
                 }
 
@@ -803,13 +1750,32 @@ namespace GraveyardKeeperCoop.Patches
             var pending = pendingRemoteNpcInteraction;
             if (pending == null || pending.SenderID != senderID)
             {
+                return RetainDeferredNpcWalk(
+                    senderID,
+                    joinWorldPos,
+                    facing);
+            }
+            if (!TryEnterPendingRemoteInteractionActor(
+                    pending,
+                    out CharacterActorScope actorScope,
+                    out CharacterHandleFailure actorFailure))
+            {
+                CleanupRemoteNpcInteraction(
+                    pending,
+                    pending.PresentationIdentity,
+                    $"character admission became stale ({actorFailure})",
+                    restoreControls: true,
+                    preserveOtherCutscene: false);
                 return false;
             }
 
-            pending.JoinWorldPos = joinWorldPos;
-            pending.HasJoinWorldPos = true;
-            pending.HasScope = true;
-            pending.Facing = facing;
+            using (actorScope)
+            {
+                pending.JoinWorldPos = joinWorldPos;
+                pending.HasJoinWorldPos = true;
+                pending.HasScope = true;
+                pending.Facing = facing;
+            }
             CoopMod.Logger.LogInfo($"[NpcInteractionSync] Deferring CutsceneWalkTo for pending NPC interaction '{GetPendingNpcLabel(pending)}'");
             return true;
         }
@@ -826,17 +1792,78 @@ namespace GraveyardKeeperCoop.Patches
             {
                 return false;
             }
+            if (pending.BufferedDialogueOps.Count >=
+                MaxDeferredDialogueOps)
+            {
+                ReportConcurrentInteractionRejection(
+                    "deferred dialogue advance",
+                    "buffer capacity reached");
+                return true;
+            }
+            if (!TryEnterPendingRemoteInteractionActor(
+                    pending,
+                    out CharacterActorScope actorScope,
+                    out CharacterHandleFailure actorFailure))
+            {
+                CleanupRemoteNpcInteraction(
+                    pending,
+                    pending.PresentationIdentity,
+                    $"character admission became stale ({actorFailure})",
+                    restoreControls: true,
+                    preserveOtherCutscene: false);
+                return false;
+            }
 
-            pending.BufferedDialogueOps.Add(new DeferredDialogueOp { Type = DeferredDialogueOpType.Advance });
+            using (actorScope)
+            {
+                pending.BufferedDialogueOps.Add(
+                    DeferredDialogueOp.CreateAdvance());
+            }
             CoopMod.Logger.LogInfo($"[NpcInteractionSync] Buffered dialogue advance for deferred NPC interaction '{GetPendingNpcLabel(pending)}' (ops={pending.BufferedDialogueOps.Count})");
             return true;
         }
 
-        public static bool TryBufferRemoteDialogueChoice(CSteamID senderID, int choiceIndex, string choiceText)
+        public static bool TryBufferRemoteDialogueChoice(
+            CSteamID senderID,
+            CharacterActorContext actor,
+            ulong menuOwnerSteamId,
+            CharacterActorContext menuOwnerActor,
+            ulong menuGeneration,
+            int choiceIndex,
+            string choiceText,
+            IList<string> menuAnswerIds)
         {
-            var pending = pendingRemoteNpcInteraction;
-            if (pending == null || pending.SenderID != senderID)
+            if (menuGeneration == 0UL ||
+                menuGeneration >
+                    SteamP2PManager.MaximumDialogueMenuGeneration)
             {
+                ReportConcurrentInteractionRejection(
+                    "deferred dialogue choice",
+                    "missing generated menu lifetime");
+                return false;
+            }
+
+            var pending = pendingRemoteNpcInteraction;
+            if (pending == null ||
+                pending.SenderID.m_SteamID != menuOwnerSteamId ||
+                !IsSameActorBinding(pending.Actor, menuOwnerActor))
+            {
+                return false;
+            }
+
+            if (!DeferredDialogueOp.TryCreateChoice(
+                    menuOwnerSteamId,
+                    menuOwnerActor,
+                    menuGeneration,
+                    choiceIndex,
+                    choiceText,
+                    actor,
+                    menuAnswerIds,
+                    out DeferredDialogueOp choiceOp))
+            {
+                ReportConcurrentInteractionRejection(
+                    "deferred dialogue choice",
+                    "missing exact immutable menu snapshot");
                 return false;
             }
 
@@ -844,13 +1871,32 @@ namespace GraveyardKeeperCoop.Patches
             {
                 return false;
             }
-
-            pending.BufferedDialogueOps.Add(new DeferredDialogueOp
+            if (pending.BufferedDialogueOps.Count >=
+                MaxDeferredDialogueOps)
             {
-                Type = DeferredDialogueOpType.Choice,
-                ChoiceIndex = choiceIndex,
-                ChoiceText = choiceText
-            });
+                ReportConcurrentInteractionRejection(
+                    "deferred dialogue choice",
+                    "buffer capacity reached");
+                return true;
+            }
+            bool chooserCurrent = TryValidateCurrentActor(
+                senderID,
+                actor,
+                out CharacterHandleFailure actorFailure);
+            bool ownerCurrent = TryResumeExactActor(
+                pending.SenderID,
+                pending.Actor,
+                out CharacterHandleFailure ownerFailure);
+            if (!chooserCurrent || !ownerCurrent)
+            {
+                ReportConcurrentInteractionRejection(
+                    "deferred dialogue choice",
+                    "chooser or menu-owner admission became stale (" +
+                    actorFailure + "/" + ownerFailure + ")");
+                return false;
+            }
+
+            pending.BufferedDialogueOps.Add(choiceOp);
             CoopMod.Logger.LogInfo($"[NpcInteractionSync] Buffered dialogue choice {choiceIndex} for deferred NPC interaction '{GetPendingNpcLabel(pending)}' (ops={pending.BufferedDialogueOps.Count})");
             return true;
         }
@@ -863,7 +1909,27 @@ namespace GraveyardKeeperCoop.Patches
                 return false;
             }
 
-            pendingRemoteNpcInteraction = null;
+            if (!TryEnterPendingRemoteInteractionActor(
+                    pending,
+                    out CharacterActorScope actorScope,
+                    out CharacterHandleFailure actorFailure))
+            {
+                CleanupRemoteNpcInteraction(
+                    pending,
+                    pending.PresentationIdentity,
+                    $"deferred end found a stale actor admission ({actorFailure})",
+                    restoreControls: true,
+                    preserveOtherCutscene: false);
+                return false;
+            }
+            using (actorScope)
+            {
+                CleanupRemoteNpcInteraction(
+                    pending,
+                    pending.PresentationIdentity,
+                    "remote dialogue ended before local participation",
+                    restoreControls: true);
+            }
             CoopMod.Logger.LogInfo(
                 $"[NpcInteractionSync] Remote dialogue ended while NPC interaction " +
                 $"'{GetPendingNpcLabel(pending)}' was out of scope; discarded deferred cinematic");
@@ -875,39 +1941,233 @@ namespace GraveyardKeeperCoop.Patches
             return pendingRemoteNpcInteraction != null;
         }
 
-        internal static bool ShouldSuppressPendingDialogueStart(
-            WorldGameObject target)
-        {
-            return clientDonkeyRequestPending &&
-                   target != null &&
-                   IsDonkeyIdentity(target.custom_tag, target.obj_id);
-        }
-
-        private static void BeginObservedNpcAnimationWindow(
+        private static bool TryBeginObservedNpcAnimationWindow(
             CSteamID senderID,
+            CharacterActorContext actor,
             string tag,
             string objId)
         {
+            if (senderID == CSteamID.Nil || actor == null ||
+                actor.SteamId != senderID.m_SteamID ||
+                observedNpcInteractionSender != CSteamID.Nil ||
+                pendingRemoteNpcInteraction != null)
+            {
+                ReportConcurrentInteractionRejection(
+                    "remote NPC observation",
+                    "the actor binding was invalid or the lane was already occupied");
+                return false;
+            }
+            if (!TryRevalidateRemoteInteractionActor(
+                    senderID,
+                    actor,
+                    out CharacterHandleFailure failure))
+            {
+                CoopMod.Logger.LogWarning(
+                    "[NpcInteractionSync] Rejected remote NPC observation " +
+                    $"because its exact actor admission was stale ({failure})");
+                return false;
+            }
+
+            NpcVisualSync.Instance?.InvalidateNpcVisualCacheRetirements();
+
             observedNpcInteractionSender = senderID;
+            observedNpcInteractionActor = actor;
             observedNpcInteractionStartedAt = Time.realtimeSinceStartup;
             observedNpcInteractionTag = tag ?? "";
             observedNpcInteractionObjId = objId ?? "";
             observedNpcInteractionParticipating = false;
             observedNpcInteractionMirrorsLocalExecution = false;
+            observedNpcPresentationIdentity = new object();
+            observedNpcDialogueEnded = false;
+            return true;
         }
 
-        internal static void NotifyObservedNpcInteractionEnded(CSteamID senderID)
+        private static bool TryBeginImmediateObservedParticipation(
+            CSteamID senderID,
+            CharacterActorContext actor,
+            bool cinematic,
+            out CharacterHandleFailure failure)
         {
-            if (observedNpcInteractionSender == CSteamID.Nil ||
-                observedNpcInteractionSender != senderID)
+            if (senderID == CSteamID.Nil || actor == null ||
+                actor.SteamId != senderID.m_SteamID ||
+                observedNpcInteractionSender != senderID ||
+                !object.ReferenceEquals(observedNpcInteractionActor, actor))
+            {
+                failure = CharacterHandleFailure.ActorContextMismatch;
+                return false;
+            }
+            if (!actor.TryEnter(
+                    out CharacterActorScope actorScope,
+                    out failure))
+            {
+                return false;
+            }
+
+            using (actorScope)
+            {
+                if (actorScope.Handle == null ||
+                    actorScope.Handle.SteamId != senderID.m_SteamID ||
+                    observedNpcInteractionParticipating)
+                {
+                    failure = CharacterHandleFailure.ActorContextMismatch;
+                    return false;
+                }
+
+                CutsceneSyncPatches.ObservedControlLease controlLease =
+                    cinematic
+                        ? CutsceneSyncPatches.LockLocalPlayerForCutscene()
+                        : null;
+                if (cinematic && controlLease == null)
+                {
+                    failure = CharacterHandleFailure.InvalidHandle;
+                    return false;
+                }
+
+                // Keep the ownership transition in the same exact actor scope as
+                // the control lease. A later callback can therefore release only
+                // this admission's presentation lane.
+                observedNpcInteractionControlLease = controlLease;
+                observedNpcInteractionParticipating = true;
+                // ReplayRemoteNpcInteraction only resolves presentation actors;
+                // it never runs the observer's FlowScript. Keep receiving the
+                // owner's NPC stream, and leave ordinary observers free to move.
+                observedNpcInteractionMirrorsLocalExecution = false;
+            }
+
+            failure = CharacterHandleFailure.None;
+            return true;
+        }
+
+        private static bool IsCurrentLobbyHost(CSteamID peer)
+        {
+            return peer != CSteamID.Nil &&
+                   peer == (SteamLobbyManager.Instance?.GetLobbyOwner() ??
+                            CSteamID.Nil);
+        }
+
+        private static void ReportConcurrentInteractionRejection(
+            string boundary,
+            string reason)
+        {
+            if (concurrentInteractionDiagnosticCount >=
+                MaxConcurrentInteractionDiagnostics)
             {
                 return;
             }
 
-            // Interaction FlowScripts can continue moving actors after their final
-            // dialogue bubble. A machine that replayed the interaction keeps its
-            // smooth local simulation; an observer that never replayed it continues
-            // accepting the initiator's puppet stream until completion.
+            concurrentInteractionDiagnosticCount++;
+            CoopMod.Logger.LogWarning(
+                $"[NpcInteractionSync] Rejected concurrent {boundary}: {reason}");
+        }
+
+        private static void CleanupRemoteNpcInteraction(
+            CSteamID expectedActor,
+            string reason,
+            bool restoreControls,
+            bool preserveOtherCutscene = true)
+        {
+            bool activeMatches =
+                observedNpcInteractionSender != CSteamID.Nil &&
+                (expectedActor == CSteamID.Nil ||
+                 observedNpcInteractionSender == expectedActor);
+            PendingRemoteNpcInteraction pending =
+                pendingRemoteNpcInteraction;
+            bool pendingMatches = pending != null &&
+                (expectedActor == CSteamID.Nil ||
+                 pending.SenderID == expectedActor);
+            if (!activeMatches && !pendingMatches)
+                return;
+
+            CSteamID actor = activeMatches
+                ? observedNpcInteractionSender
+                : pending.SenderID;
+            CleanupRemoteNpcInteractionCore(
+                actor,
+                reason,
+                activeMatches,
+                pendingMatches,
+                clearDialogue: true);
+        }
+
+        private static void CleanupRemoteNpcInteractionUnderBoundActor(
+            CSteamID expectedActor,
+            string reason,
+            bool restoreControls,
+            bool preserveOtherCutscene = true)
+        {
+            CharacterActorScope actorScope = null;
+            CharacterHandleFailure actorFailure =
+                CharacterHandleFailure.ActorContextMismatch;
+            bool entered = false;
+
+            if (observedNpcInteractionSender == expectedActor)
+            {
+                entered = TryEnterObservedNpcInteractionActor(
+                    out actorScope,
+                    out actorFailure);
+            }
+            else
+            {
+                PendingRemoteNpcInteraction pending =
+                    pendingRemoteNpcInteraction;
+                if (pending != null && pending.SenderID == expectedActor)
+                {
+                    entered = TryEnterPendingRemoteInteractionActor(
+                        pending,
+                        out actorScope,
+                        out actorFailure);
+                }
+            }
+
+            if (!entered)
+            {
+                // There is no trustworthy actor left to enter. Teardown is still
+                // required, but it must not preserve locks/follow state on behalf
+                // of a stale or divergent admission.
+                CleanupRemoteNpcInteraction(
+                    expectedActor,
+                    reason + $" (actorless teardown: {actorFailure})",
+                    restoreControls,
+                    preserveOtherCutscene: false);
+                return;
+            }
+
+            using (actorScope)
+            {
+                CleanupRemoteNpcInteraction(
+                    expectedActor,
+                    reason,
+                    restoreControls,
+                    preserveOtherCutscene);
+            }
+        }
+
+        private static void CleanupAllRemoteNpcInteraction(
+            string reason,
+            bool restoreControls)
+        {
+            CSteamID activeActor = observedNpcInteractionSender;
+            if (activeActor != CSteamID.Nil)
+            {
+                CleanupRemoteNpcInteractionUnderBoundActor(
+                    activeActor,
+                    reason,
+                    restoreControls,
+                    preserveOtherCutscene: false);
+            }
+            PendingRemoteNpcInteraction pending =
+                pendingRemoteNpcInteraction;
+            if (pending != null)
+            {
+                CleanupRemoteNpcInteractionUnderBoundActor(
+                    pending.SenderID,
+                    reason,
+                    restoreControls,
+                    preserveOtherCutscene: false);
+            }
+
+            pendingRemoteNpcInteraction = null;
+            ResetObservedNpcInteractionFields();
         }
 
         internal static bool IsObservedNpcInteractionParticipating(
@@ -918,10 +2178,32 @@ namespace GraveyardKeeperCoop.Patches
                    observedNpcInteractionParticipating;
         }
 
+        /// <summary>
+        /// Where the NPC of <paramref name="senderID"/>'s conversation stands, while this player takes part in it.
+        /// A participant faces that NPC instead of copying the facing of the player who started the conversation.
+        /// </summary>
+        internal static bool TryGetObservedNpcInteractionPoint(CSteamID senderID, out Vector2 point)
+        {
+            point = Vector2.zero;
+            if (!IsObservedNpcInteractionParticipating(senderID))
+                return false;
+            WorldGameObject self = MainGame.me?.player;
+            if (self == null)
+                return false;
+            WorldGameObject npc = ResolveNpc(observedNpcInteractionTag, observedNpcInteractionObjId,
+                self.transform.position);
+            if (npc == null || ReferenceEquals(npc, self))
+                return false;
+            point = npc.pos;
+            return true;
+        }
+
         internal static void NotifyLocalNpcInteractionDialogueEnded()
         {
-            if (!isLocalNpcInteractionActive ||
-                MainGame.me?.player_char?.control_enabled != true)
+            if (!isLocalNpcInteractionActive)
+                return;
+            localNpcDialogueEnded = true;
+            if (MainGame.me?.player_char?.control_enabled != true)
             {
                 return;
             }
@@ -935,6 +2217,41 @@ namespace GraveyardKeeperCoop.Patches
             string tag,
             string objId)
         {
+            // A completion is taken only from an online remote player; any
+            // other sender (nil, this machine, a stranger, an offline session)
+            // retires and ends nothing.
+            OnlineCoopManager onlineCoop = OnlineCoopManager.Instance;
+            if (!NpcInteractionAdmissionPolicy.AdmitsCompletion(
+                    onlineCoop != null && onlineCoop.IsOnlineCoopEnabled,
+                    onlineCoop != null && onlineCoop.IsRemotePlayer(senderID),
+                    senderID.m_SteamID))
+            {
+                return;
+            }
+
+            RetireRetainedNpcCompletedTarget(
+                senderID,
+                tag,
+                objId);
+
+            RetainedNpcObservationRecord retainedOwner =
+                activeRetainedNpcObservation;
+            if (retainedOwner != null &&
+                retainedOwner.Owner.SteamId == senderID.m_SteamID &&
+                IsNpcIdentityMatch(
+                    tag,
+                    objId,
+                    retainedOwner.Tag,
+                    retainedOwner.ObjectId))
+            {
+                CleanupSelectedRetainedNpcInteraction(
+                    retainedOwner,
+                    observedNpcPresentationIdentity,
+                    $"remote NPC interaction '{objId}' completed",
+                    restoreControls: true);
+                return;
+            }
+
             if (observedNpcInteractionSender == CSteamID.Nil ||
                 observedNpcInteractionSender != senderID)
             {
@@ -949,84 +2266,38 @@ namespace GraveyardKeeperCoop.Patches
                 return;
             }
 
-            bool wasParticipating = observedNpcInteractionParticipating;
-            observedNpcInteractionSender = CSteamID.Nil;
-            observedNpcInteractionStartedAt = 0f;
-            observedNpcInteractionTag = "";
-            observedNpcInteractionObjId = "";
-            observedNpcInteractionParticipating = false;
-            observedNpcInteractionMirrorsLocalExecution = false;
-
-            if (pendingRemoteNpcInteraction != null &&
-                pendingRemoteNpcInteraction.SenderID == senderID &&
-                IsNpcIdentityMatch(
-                    tag,
-                    objId,
-                    pendingRemoteNpcInteraction.Tag,
-                    pendingRemoteNpcInteraction.ObjId))
+            if (!TryEnterObservedNpcInteractionActor(
+                    out CharacterActorScope actorScope,
+                    out CharacterHandleFailure actorFailure))
             {
-                pendingRemoteNpcInteraction = null;
-            }
-
-            // NPC interactions and live FlowScripts have independent lifetimes. The
-            // donkey interaction can finish after its initiator has already started
-            // the morgue flow; releasing its presentation lock here would tear down
-            // the newer flow's letterbox, HUD state, and follow target.
-            bool liveCutsceneStillOwnsPresentation =
-                CutsceneSyncPatches.ShouldKeepLocalPlayerLocked(senderID);
-            if (!liveCutsceneStillOwnsPresentation)
-            {
-                OnlineCoopManager.Instance?.EndObservedCutsceneFollow(
-                    "remote NPC interaction completed");
-                if (wasParticipating)
+                if (activeRetainedNpcObservation != null)
                 {
-                    CutsceneSyncPatches.UnlockLocalPlayerAfterCutscene();
+                    CleanupSelectedRetainedNpcInteraction(
+                        activeRetainedNpcObservation,
+                        observedNpcPresentationIdentity,
+                        $"completion found a stale actor admission ({actorFailure})",
+                        restoreControls: true);
                 }
+                else
+                {
+                    CleanupRemoteNpcInteraction(
+                        senderID,
+                        $"completion found a stale actor admission ({actorFailure})",
+                        restoreControls: true,
+                        preserveOtherCutscene: false);
+                }
+                return;
             }
-            else
+
+            using (actorScope)
             {
-                CoopMod.Logger.LogInfo(
-                    "[NpcInteractionSync] NPC interaction completed while a live " +
-                    "remote FlowScript still owns presentation; preserving cutscene lock and follow");
+                // Completion is accepted only while the exact admission which
+                // began this observation remains current.
+                CleanupRemoteNpcInteraction(
+                    senderID,
+                    $"remote NPC interaction '{objId}' completed",
+                    restoreControls: true);
             }
-            CoopMod.Logger.LogInfo(
-                $"[NpcInteractionSync] Remote NPC interaction " +
-                $"'{objId}' completed; returned NPC visual authority");
-        }
-
-        internal static bool IsNpcNetworkPuppetWindowActive()
-        {
-            if (observedNpcInteractionSender == CSteamID.Nil ||
-                observedNpcInteractionMirrorsLocalExecution)
-                return false;
-
-            if (Time.realtimeSinceStartup - observedNpcInteractionStartedAt <=
-                NpcAnimationWindowTimeout)
-            {
-                return true;
-            }
-
-            CoopMod.Logger.LogWarning(
-                "[NpcInteractionSync] Observed NPC animation window timed out");
-            observedNpcInteractionSender = CSteamID.Nil;
-            observedNpcInteractionStartedAt = 0f;
-            observedNpcInteractionTag = "";
-            observedNpcInteractionObjId = "";
-            observedNpcInteractionParticipating = false;
-            observedNpcInteractionMirrorsLocalExecution = false;
-            return false;
-        }
-
-        internal static bool HasRemoteNpcVisualAuthority()
-        {
-            return observedNpcInteractionSender != CSteamID.Nil &&
-                   IsNpcNetworkPuppetWindowActive();
-        }
-
-        internal static bool IsRemoteNpcVisualAuthority(CSteamID senderID)
-        {
-            return HasRemoteNpcVisualAuthority() &&
-                   observedNpcInteractionSender == senderID;
         }
 
         internal static bool HasLocalNpcVisualAuthority()
@@ -1063,8 +2334,31 @@ namespace GraveyardKeeperCoop.Patches
             return DonkeyCartCorpseVisualGuard.IsDonkey(donkey);
         }
 
+        internal static bool TryCaptureLocalDonkeyDepartureActor(
+            WorldGameObject donkey,
+            out CharacterActorContext actor)
+        {
+            actor = null;
+            if (!TryGetLocalDonkeyVisualActor(out WorldGameObject currentDonkey) ||
+                !object.ReferenceEquals(currentDonkey, donkey) ||
+                !TryEnterLocalNpcInteractionActor(out CharacterActorScope scope,
+                    out CharacterHandleFailure _))
+                return false;
+
+            using (scope)
+                actor = localNpcInteractionActor;
+            return actor != null;
+        }
+
         internal static bool HasActiveMirroredLocalInteraction()
         {
+            if (observedNpcInteractionSender == CSteamID.Nil ||
+                !observedNpcInteractionMirrorsLocalExecution)
+            {
+                return false;
+            }
+
+            TickObservedRemoteNpcInteraction();
             return observedNpcInteractionSender != CSteamID.Nil &&
                    observedNpcInteractionMirrorsLocalExecution;
         }
@@ -1074,29 +2368,40 @@ namespace GraveyardKeeperCoop.Patches
             if (!isLocalNpcInteractionActive)
                 return false;
 
-            if (Time.realtimeSinceStartup - localNpcInteractionStartedAt <=
-                NpcAnimationWindowTimeout)
+            if (!TryEnterLocalNpcInteractionActor(
+                    out CharacterActorScope actorScope,
+                    out CharacterHandleFailure actorFailure))
             {
-                return true;
+                AbortLocalNpcInteractionUnderBoundActor(
+                    $"local actor admission became stale ({actorFailure})",
+                    restoreControls: true,
+                    notifyRemoteCompletion: false);
+                return false;
             }
 
-            isLocalNpcInteractionActive = false;
-            localNpcInteractionStartedAt = 0f;
-            localNpcInteractionTag = "";
-            localNpcInteractionObjId = "";
+            bool isWithinWindow;
+            using (actorScope)
+            {
+                isWithinWindow =
+                    Time.realtimeSinceStartup - localNpcInteractionStartedAt <=
+                    NpcAnimationWindowTimeout;
+            }
+            if (isWithinWindow)
+                return true;
+
+            AbortLocalNpcInteractionUnderBoundActor(
+                "authoritative NPC animation window timed out",
+                restoreControls: true,
+                notifyRemoteCompletion: true);
             return false;
         }
 
         internal static bool ShouldBlockLocalDialogueInput()
         {
-            return pendingRemoteNpcInteraction != null;
-        }
-
-        internal static bool IsRemoteNpcInteractionDeferred(
-            CSteamID senderID)
-        {
-            return pendingRemoteNpcInteraction != null &&
-                   pendingRemoteNpcInteraction.SenderID == senderID;
+            return pendingRemoteNpcInteraction != null ||
+                   (observedNpcInteractionSender != CSteamID.Nil &&
+                    !observedNpcDialogueEnded &&
+                    !isLocalNpcInteractionActive);
         }
 
         /// <summary>
@@ -1213,60 +2518,67 @@ namespace GraveyardKeeperCoop.Patches
                 return;
             }
 
-            float age = Time.realtimeSinceStartup - pending.ReceivedAt;
-            if (age > PendingNpcInteractionTimeout)
+            if (!TryEnterPendingRemoteInteractionActor(
+                    pending,
+                    out CharacterActorScope validationScope,
+                    out CharacterHandleFailure validationFailure))
             {
-                CoopMod.Logger.LogInfo(
-                    $"[NpcInteractionSync] Deferred NPC interaction " +
-                    $"'{GetPendingNpcLabel(pending)}' expired after {age:F1}s without local participation");
-                pendingRemoteNpcInteraction = null;
-                DialogueSync.Instance?.ClearPendingRemoteOptions(
-                    pending.SenderID);
+                CleanupRemoteNpcInteraction(
+                    pending,
+                    pending.PresentationIdentity,
+                    $"character admission became stale ({validationFailure})",
+                    restoreControls: true,
+                    preserveOtherCutscene: false);
                 return;
             }
-
-            Vector3 activationPos = GetPendingActivationPosition(pending);
-            if (ShouldActivatePendingNpcInteraction(activationPos, pending.OriginZoneId, pending.HasScope, out string reason))
+            using (validationScope)
             {
-                ActivatePendingRemoteNpcInteraction(reason);
+                // Identity-only validation. This does not create a script receipt
+                // or carry actor context across a frame/coroutine boundary.
+                float age = Time.realtimeSinceStartup - pending.ReceivedAt;
+                if (age > PendingNpcInteractionTimeout)
+                {
+                    CoopMod.Logger.LogInfo(
+                        $"[NpcInteractionSync] Deferred NPC interaction " +
+                        $"'{GetPendingNpcLabel(pending)}' expired after {age:F1}s without local participation");
+                    ClearPendingRemoteNpcInteraction(
+                        pending,
+                        "activation timeout");
+                    return;
+                }
+
+                Vector3 activationPos = GetPendingActivationPosition(pending);
+                if (ShouldActivatePendingNpcInteraction(
+                        activationPos,
+                        pending.OriginZoneId,
+                        pending.HasScope,
+                        out string reason))
+                {
+                    ActivatePendingRemoteNpcInteraction(reason);
+                }
             }
         }
 
-        private static void ActivatePendingRemoteNpcInteraction(string activationReason)
+        private static void ClearPendingRemoteNpcInteraction(
+            PendingRemoteNpcInteraction pending,
+            string reason)
         {
-            var pending = pendingRemoteNpcInteraction;
-            if (pending == null)
+            if (pending == null ||
+                !object.ReferenceEquals(pendingRemoteNpcInteraction, pending))
             {
                 return;
             }
 
-            pendingRemoteNpcInteraction = null;
-
-            var bufferedOps = new List<DeferredDialogueOp>(pending.BufferedDialogueOps);
-            string label = GetPendingNpcLabel(pending);
-            CoopMod.Logger.LogInfo($"[NpcInteractionSync] Activating deferred NPC interaction '{label}' ({activationReason}), bufferedOps={bufferedOps.Count}");
-
-            BeginObservedNpcAnimationWindow(
+            CleanupRemoteNpcInteraction(
                 pending.SenderID,
-                pending.Tag,
-                pending.ObjId);
-
-            CutsceneSyncPatches.LockLocalPlayerForCutscene();
-            observedNpcInteractionParticipating = true;
-            observedNpcInteractionMirrorsLocalExecution = false;
-            DialogueSync.Instance?.ShowPendingRemoteDialogueOptions(
-                pending.SenderID);
-            if (pending.HasJoinWorldPos)
-            {
-                OnlineCoopManager.Instance?.StartDeferredCutsceneWalk(pending.SenderID, pending.JoinWorldPos, pending.Facing);
-            }
-
-            // Buffered dialogue ops are not fast-forwarded: this is a live join, not
-            // a second FlowScript execution, so there is no local dialogue UI. Dialogue
-            // was already synced live via DialogueSync (speech bubbles).
+                reason,
+                restoreControls: true);
         }
 
-        private static IEnumerator FastForwardBufferedDialogue(List<DeferredDialogueOp> bufferedOps, string npcLabel)
+        private static IEnumerator FastForwardBufferedDialogue(
+            List<DeferredDialogueOp> bufferedOps,
+            string npcLabel,
+            CharacterActorContext actor)
         {
             yield return null;
 
@@ -1281,7 +2593,12 @@ namespace GraveyardKeeperCoop.Patches
 
                 if (op.Type == DeferredDialogueOpType.Choice)
                 {
-                    DialogueSync.Instance?.ApplyRemoteDialogueChoiceNow(op.ChoiceIndex);
+                    DialogueSync.Instance?.ApplyRemoteDialogueChoiceNow(
+                        op.ChoiceIndex,
+                        op.ChoiceText,
+                        op.MenuOwnerSteamId,
+                        op.MenuGeneration,
+                        op.ChoiceActor);
                     CoopMod.Logger.LogInfo($"[NpcInteractionSync] Fast-forwarded deferred choice {op.ChoiceIndex} for '{npcLabel}' ({i + 1}/{bufferedOps.Count})");
                 }
                 else
@@ -1383,12 +2700,13 @@ namespace GraveyardKeeperCoop.Patches
             return Vector2.Distance(new Vector2(a.x, a.y), new Vector2(b.x, b.y));
         }
 
-        private static void SendCutsceneWalkToLocalPlayer()
+        private static void SendCutsceneWalkToLocalPlayer(
+            WorldGameObject resolvedLocalPlayer = null)
         {
             try
             {
-                var localPlayer = MainGame.me?.player;
-                var character = MainGame.me?.player_char;
+                var localPlayer = resolvedLocalPlayer ?? MainGame.me?.player;
+                var character = localPlayer?.components?.character;
                 if (localPlayer == null || character == null)
                 {
                     CoopMod.Logger.LogWarning("[NpcInteractionSync] Cannot send donkey CutsceneWalkTo - local player/facing unavailable");
@@ -1405,32 +2723,49 @@ namespace GraveyardKeeperCoop.Patches
 
         public static void TickRemoteDonkeyStateSync()
         {
-            if (clientDonkeyRequestPending &&
-                Time.realtimeSinceStartup - clientDonkeyRequestSentAt >=
-                ClientDonkeyRequestTimeout)
+            if (clientDonkeyRequestPending)
             {
-                clientDonkeyRequestPending = false;
-                clientDonkeyRequestSentAt = 0f;
-                CoopMod.Logger.LogWarning(
-                    "[NpcInteractionSync] Donkey interaction approval timed out; local interaction may be retried");
+                CSteamID currentHost =
+                    SteamLobbyManager.Instance?.GetLobbyOwner() ??
+                    CSteamID.Nil;
+                if (currentHost == CSteamID.Nil ||
+                    currentHost != clientDonkeyRequestHost)
+                {
+                    RejectClientDonkeyRequest(
+                        "the authoritative host changed while awaiting approval");
+                }
+                else if (clientDonkeyApprovalReceived)
+                {
+                    TryStartAcceptedClientDonkeyInteraction(force: false);
+                }
+                else if (Time.realtimeSinceStartup - clientDonkeyRequestSentAt >=
+                    ClientDonkeyRequestTimeout)
+                {
+                    RejectClientDonkeyRequest(
+                        "host approval timed out; local interaction may be retried");
+                }
+                else if (!TryResolveClientDonkeyRequestActor(
+                             out SteamIdCharacterHandle _,
+                             out WorldGameObject _,
+                             out CharacterHandleFailure failure))
+                {
+                    RejectClientDonkeyRequest(
+                        $"requesting character changed while awaiting host ({failure})");
+                }
             }
 
+            TickObservedRemoteNpcInteraction();
+            TickSpeechOnlyLocalInteraction();
             TickPendingLocalInteractionCompletion();
 
             if (pendingLocalCompletionAt > 0f &&
                 Time.realtimeSinceStartup >= pendingLocalCompletionAt)
             {
-                string tag = pendingLocalCompletionTag;
-                string objId = pendingLocalCompletionObjId;
-                pendingLocalCompletionTag = "";
-                pendingLocalCompletionObjId = "";
-                pendingLocalCompletionAt = 0f;
-                SteamP2PManager.Instance?.SendNpcInteractionComplete(
-                    tag,
-                    objId);
+                PublishPendingLocalInteractionCompletion();
             }
 
             TickPendingRemoteNpcInteraction();
+            TickRetainedNpcObservations();
         }
 
         public static bool ShouldBypassCutsceneWalkScopeCheck()
@@ -1461,15 +2796,51 @@ namespace GraveyardKeeperCoop.Patches
                 return;
             }
 
+            if (!TryEnterLocalNpcInteractionActor(
+                    out CharacterActorScope actorScope,
+                    out CharacterHandleFailure actorFailure))
+            {
+                AbortLocalNpcInteractionUnderBoundActor(
+                    $"completion actor admission became stale ({actorFailure})",
+                    restoreControls: true,
+                    notifyRemoteCompletion: false);
+                return;
+            }
+
             float now = Time.realtimeSinceStartup;
             float waitingFor = now - localCompletionRequestedAt;
-            bool moving =
-                NpcVisualSync.Instance?.AreLocalCutsceneActorsMoving() == true;
+            float maximumWait = IsDonkeyIdentity(localNpcInteractionTag, localNpcInteractionObjId)
+                ? NpcAnimationWindowTimeout : CompletionMaxWaitSeconds;
+            bool moving;
+            using (actorScope)
+            {
+                if (DialogueSync.Instance?.HasRecentLocalPresentationActivity() == true &&
+                    OnlineDialoguePatches.HasVisibleLocalDialoguePresentation())
+                {
+                    // Temporary unlocks from a tutorial popup can occur between lines.
+                    // Do not turn one into completion of the still-active dialogue.
+                    localCompletionSettledAt = 0f;
+                    return;
+                }
+                moving =
+                    NpcVisualSync.Instance?.AreLocalCutsceneActorsMoving() == true;
+            }
 
             if (waitingFor < CompletionSettleSeconds || moving)
             {
                 localCompletionSettledAt = 0f;
-                if (waitingFor < CompletionMaxWaitSeconds)
+                // The initiator already has control back and no line is
+                // showing: an actor still walking off (the donkey leaving for
+                // town after its intro walks for minutes) must not keep every
+                // observer locked. It finishes its walk on its own.
+                if (moving && waitingFor >= MovingActorReleaseSeconds &&
+                    MainGame.me?.player_char?.control_enabled == true)
+                {
+                    FinalizeLocalInteractionCompletion(
+                        "player control is back; actors still walking finish on their own");
+                    return;
+                }
+                if (waitingFor < maximumWait)
                     return;
             }
             else if (localCompletionSettledAt <= 0f)
@@ -1484,7 +2855,7 @@ namespace GraveyardKeeperCoop.Patches
             }
 
             FinalizeLocalInteractionCompletion(
-                waitingFor >= CompletionMaxWaitSeconds
+                waitingFor >= maximumWait
                     ? "actor settle timeout"
                     : "actors settled");
         }
@@ -1496,6 +2867,7 @@ namespace GraveyardKeeperCoop.Patches
             // pose before observers discard this initiator as their visual source.
             pendingLocalCompletionTag = localNpcInteractionTag;
             pendingLocalCompletionObjId = localNpcInteractionObjId;
+            pendingLocalCompletionActor = localNpcInteractionActor;
             pendingLocalCompletionAt =
                 Time.realtimeSinceStartup + 0.20f;
 
@@ -1504,12 +2876,56 @@ namespace GraveyardKeeperCoop.Patches
                 $"'{localNpcInteractionObjId}' ending ({reason}); " +
                 "final visual pose will precede completion");
 
-            isLocalNpcInteractionActive = false;
-            localNpcInteractionStartedAt = 0f;
-            localNpcInteractionTag = "";
-            localNpcInteractionObjId = "";
-            localCompletionRequestedAt = 0f;
-            localCompletionSettledAt = 0f;
+            // An earlier explicit dialogue end may have left only an actor tail.
+            // Its final pose cannot close a newer conversation by the same player.
+            if (TryCloseLocalNpcDialoguePresentation())
+                DialogueSync.Instance?.NotifyDialogueEnd();
+            ClearLocalNpcInteractionFields();
+        }
+
+        private static void PublishPendingLocalInteractionCompletion()
+        {
+            CharacterActorContext actor = pendingLocalCompletionActor;
+            CharacterActorScope actorScope = null;
+            CharacterHandleFailure actorFailure =
+                CharacterHandleFailure.InvalidHandle;
+            if (actor == null ||
+                !actor.TryEnter(out actorScope, out actorFailure))
+            {
+                pendingLocalCompletionTag = "";
+                pendingLocalCompletionObjId = "";
+                pendingLocalCompletionActor = null;
+                pendingLocalCompletionAt = 0f;
+                CoopMod.Logger.LogWarning(
+                    "[NpcInteractionSync] Dropped delayed NPC completion because " +
+                    "its exact actor admission was stale " +
+                    $"({actorFailure})");
+                return;
+            }
+
+            using (actorScope)
+            {
+                try
+                {
+                    SteamP2PManager.Instance?.SendNpcInteractionComplete(
+                        pendingLocalCompletionTag,
+                        pendingLocalCompletionObjId);
+                }
+                catch (System.Exception ex)
+                {
+                    pendingLocalCompletionAt =
+                        Time.realtimeSinceStartup + 0.5f;
+                    CoopMod.Logger.LogWarning(
+                        "[NpcInteractionSync] Retained delayed NPC completion " +
+                        $"after transport failure: {ex.Message}");
+                    return;
+                }
+            }
+
+            pendingLocalCompletionTag = "";
+            pendingLocalCompletionObjId = "";
+            pendingLocalCompletionActor = null;
+            pendingLocalCompletionAt = 0f;
         }
 
         [HarmonyPatch(typeof(GS), nameof(GS.SetPlayerEnable))]

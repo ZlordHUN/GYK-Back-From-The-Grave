@@ -1,8 +1,11 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.donkey-third-letter",
   "campaign": "GameOfCrone",
   "chapter": "ThirdContrabandLetterThroughD11D12D15SupplyRequests",
+  "playerParameters": [
+
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_d10",
@@ -228,8 +231,8 @@
         "dlc_refugees_d10"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d10_letter_arm",
-        "gykmp_story_dispatch_game_of_crone_d10_letter_delivery"
+        "npc_donkey:unlock_event_d10",
+        "contraband_box:event_third_letter_delivered"
       ],
       "actors": [
         "initiating_player",
@@ -260,7 +263,88 @@
         "treat_Direction_ToPlayer_as_an_unowned_world_drop_aimed_relative_to_the_executing_process_player_and_never_as_inventory_ownership_or_proof_that_a_remote_interactor_received_the_letter",
         "leave_all_milestone_personalItemGrants_empty_until_source-drop_suppression_reservation_collection-adoption_and_per-profile_receipts_are_atomic",
         "commit_the_letter-available_phase_only_after_the_queue_claim_drop-transaction_all_personal_entitlements_take-note-completion_and_box-event-cleanup_are_durable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_donkey:unlock_event_d10", "route": "open"},
+          {"trigger": "contraband_box:event_third_letter_delivered", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "unresolved",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_ClearWGOInventory",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropBody",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveItemFromInventory",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [
+          "trigger npc_donkey:unlock_event_d10 names 2 cutscenes"
+        ],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_carrot_box",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_contraband_box",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "contraband_box",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_donkey",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "skull_talk_after_donkey",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_read_donkeys_third_letter",
@@ -268,7 +352,7 @@
         "dlc_refugees_d10"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d10_letter_read"
+        "refugee_ev_d10"
       ],
       "actors": [
         "initiating_player",
@@ -301,7 +385,27 @@
         "restore_the_readers_control_GUI_camera_and_input_baseline_on_success_disconnect_cancellation_timeout_or_recovery_and_do_not_change_observers_personal_flags",
         "do_not_add_topics_money_currency_relationship_item-consumption_timers_or_task-story-rewards_because_the_third-letter-read_source_has_none",
         "stop_before_executing_d11_send_items_d12_send_items_d15_send_items_or_any_of_their_callbacks_box-collections_counters_relations_or_D16-convergence_events"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_d10", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_CheckKeyQuest",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockCraft"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_d10"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -315,7 +419,7 @@
         "game_of_crone_donkey_third_letter_delivery_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d10_letter_arm"
+        "npc_donkey:unlock_event_d10"
       ],
       "triggerKeys": [
         "gykmp_story_phase_game_of_crone_d10_supply_convergence_complete",
@@ -387,7 +491,7 @@
         "game_of_crone_donkey_third_letter_pickup_completed"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d10_letter_delivery"
+        "contraband_box:event_third_letter_delivered"
       ],
       "triggerKeys": [
         "gykmp_story_timer_game_of_crone_d10_midnight_visit",
@@ -542,7 +646,7 @@
         "game_of_crone_donkey_revolutionary_banner_requested"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d10_letter_read"
+        "refugee_ev_d10"
       ],
       "triggerKeys": [
         "third_letter",

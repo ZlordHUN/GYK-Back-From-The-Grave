@@ -1,8 +1,11 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.clotho-memory-trial",
   "campaign": "GameOfCrone",
   "chapter": "ChainConfessionThroughClothoMemoryTrialAftermath",
+  "playerParameters": [
+    {"key": "event_s38_complete", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_s37",
@@ -201,7 +204,20 @@
         "show_npc_tavern_owner_s_ev_34_ask_horadric_and_unlock_refugee_s34_horadric_only_after_the_zone_and_both_Chain_flags_are_committed",
         "never_rearm_the_consumed_s34_gd_zone_active_or_respawn_the_zone_from_the_persistent_Horadric_task_after_the_coast_scene_has_entered",
         "restore_the_initiators_animation_camera_and_control_on_every_abort_while_leaving_Chain_busy_only_when_the_committed_coast_search_is_still_pending"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s34_chain_staging", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_ask_horadric_where_chain_went",
@@ -223,7 +239,20 @@
         "resume_the_three_line_dialogue_and_task_tail_after_interruption_instead_of_treating_the_early_completed_Horadric_task_as_terminal",
         "never_spawn_or_consume_the_coast_zone_from_this_topic_and_never_add_a_non_vanilla_Horadric_requirement_to_the_zone_script",
         "restore_the_initiators_animation_facing_and_control_on_every_exit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s34_horadric_lead", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_hear_chains_coast_confession",
@@ -248,12 +277,25 @@
         "return_Chain_to_tavern_mrs_chain_idle_3_facing_Down_stop_instrumental_sad_clear_Chain_is_busy_and_restore_the_camera_during_the_fade",
         "show_npc_master_alarich_s_ev_34_alarich_tell_destroy_only_refugee_s34_trigger_zone_unlock_refugee_s35_11_and_restore_control_before_committing_the_terminal_coast_phase",
         "do_not_infer_the_cleanup_tail_from_either_completed_Chain_task_and_do_not_recreate_the_zone_or_busy_flag_after_the_terminal_coast_phase"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s34_coast_confession", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_confront_clotho_and_begin_memory_spell",
       "linkedQuestIds": ["dlc_refugees_s37"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_s35_s36_clotho_confrontation"],
+      "triggerScripts": ["refugee_ev_s36"],
       "actors": [
         "initiating_player",
         "npc_master_alarich",
@@ -276,7 +318,38 @@
         "preserve_refugee_s35_1_through_10_and_refugee_s36_1_through_38_as_one_joined_recoverable_transaction",
         "retain_the_exact_untagged_empty_char_instance_and_one_logical_alarich_bat_s36_across_stock_remove_respawn_and_destroy_operations_without_deduplicating_the_canonical_actors",
         "commit_gykmp_story_phase_game_of_crone_s36_to_s37_handoff_after_s36s_destructive_actor_tail_and_immediately_before_launching_refugee_ev_s37_exactly_once_then_let_that_separate_catalogued_scene_own_the_cloak_and_trial_staging"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s36", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddLocalWeatherState",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DestroyWGO",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_s36",
+          "refugee_ev_s37"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_stage_clothos_memory_trial",
@@ -313,7 +386,20 @@
         "persist_the_exact_pre_scene_blacklist_states_of_refugees_s13_1_and_refugees_s13_1_bucket_before_temporarily_blacklisting_them",
         "commit_a_trial_ready_phase_only_after_all_ten_transient_objects_the_audio_weather_filter_locks_and_first_interaction_are_converged",
         "late_joiners_observe_the_current_checkpoint_and_never_spawn_another_Alarich_bat_Clotho_clone_bonfire_cloak_or_answer_menu"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s37_trial_staging", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_reconstruct_clothos_memories",
@@ -345,12 +431,25 @@
         "accept_either_task_nine_success_or_exactly_nine_failures_as_a_valid_trial_outcome_and_never_repair_unfinished_task_flags_on_the_failure_route",
         "never_increment_to_ten_reopen_a_completed_question_sum_profile_failure_counts_or_present_an_answer_menu_to_observers",
         "owner_handoff_resumes_only_from_a_journaled_question_selection_task_arm_or_terminal_outcome_checkpoint"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s37_memory_answers", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_finish_memory_trial_aftermath",
       "linkedQuestIds": ["dlc_refugees_s37"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_s38_aftermath"],
+      "triggerScripts": ["refugee_ev_s38"],
       "actors": [
         "initiating_player",
         "npc_witch",
@@ -387,12 +486,42 @@
         "after_the_shared_time_restored_receipt_exists_suppress_every_replay_of_the_vanilla_minus_two_node_so_its_reset_static_value_cannot_move_world_time_to_minus_one",
         "set_event_s38_complete_one_only_after_the_reward_and_actor_tail_then_restore_control_and_invoke_the_separately_catalogued_refugee_ev_s39_prepare_without_attaching_personal_grants_to_that_reusable_helper",
         "commit_the_terminal_s38_phase_only_after_reward_receipts_actor_and_presentation_cleanup_player_enable_and_the_first_s39_preparation_evaluation_are_durable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s38", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddPhraseToBlacklist",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveLocalWeatherState",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SpawnWGO",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_s38",
+          "refugee_ev_s39_prepare"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_prepare_s39_guard_scene",
       "linkedQuestIds": ["dlc_refugees_s37"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_s39_prepare"],
+      "triggerScripts": ["refugee_ev_s39_prepare"],
       "actors": [
         "guard_event_s39_1",
         "guard_event_s39_2",
@@ -410,7 +539,24 @@
         "record_a_missing_prerequisite_as_a_monotonic_deferred_state_that_must_upgrade_to_prepared_when_both_flags_later_become_one",
         "when_both_prerequisites_exist_converge_npc_guard_tag_guard_event_s39_1_at_gd_refugee_s39_1_npc_guard_2_tag_guard_event_s39_2_at_gd_refugee_s39_2_and_refugee_s39_trigger_zone_at_gd_refugee_s39_3_at_most_once_across_s38_city_finale_and_recovery_callers",
         "do_not_set_event_s39_complete_or_launch_refugee_ev_s39_in_this_catalogue_batch_and_preserve_the_later_death_resurrection_entry_route"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s39_prepare", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SpawnWGO"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_s39_prepare"
+        ]
+      }
     }
   ],
   "storySteps": [

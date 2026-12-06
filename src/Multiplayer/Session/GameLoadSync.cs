@@ -14,14 +14,17 @@ namespace GraveyardKeeperCoop.Multiplayer
     /// Ensures both players are fully loaded before gameplay begins.
     /// This works by blocking the intro animation completion until all players are ready.
     /// </summary>
-    public class GameLoadSync : MonoBehaviour
+    public partial class GameLoadSync : MonoBehaviour
     {
-        private const float PostLoadWarmupTimeoutSeconds = 30f;
+        // See WorldEntryWaitBudget for the three bounded waits of one load attempt.
+        private const float PostLoadWarmupTimeoutSeconds = WorldEntryWaitBudget.PostLoadWarmupSeconds;
         private const float PostLoadWarmupSettleSeconds = 1.5f;
         private const float LoadingIndicatorIntervalSeconds = 0.35f;
         private const float LoadingStatusBelowBarOffset = 34f;
         private const float LoadingStatusFallbackYRatio = -0.24f;
         private const float WorldEntryBarrierRetrySeconds = 0.5f;
+        private const string HostLoadStatusLobbyKey = "load_status";
+        private const float HostLoadStatusPollSeconds = 1f;
 
         private static GameLoadSync _instance;
         public static GameLoadSync Instance => _instance;
@@ -58,6 +61,11 @@ namespace GraveyardKeeperCoop.Multiplayer
         private UILabel nativeLoadingLabel;
         private string statusBaseText = "Synchronizing";
         private float nextStatusRenderTime;
+        private float statusStartedAt;
+        private float loadStartedAt;
+        private float nextHostLoadStatusPollAt;
+        private string lastPublishedHostPhase;
+        private string lastObservedHostPhase;
         private int loadingIndicatorStep;
 
         // Once the base game's native load finishes and tries to Hide, our
@@ -73,6 +81,24 @@ namespace GraveyardKeeperCoop.Multiplayer
         private bool saveTransferPresentationActive;
         private float saveTransferProgress;
         private bool reuseTransferLoadingScreenForNextShow;
+        private ulong worldEntryAttemptGeneration;
+
+        // Post-release hold for a joining client's starting data (driven by
+        // OnlineCoopManager.TickJoinerBaselineHold). It is not the pre-intro
+        // barrier and never sets isWaitingForSync: baseline offers begin only
+        // after that barrier released and the native continuation reached
+        // OnGameStartedPlaying, so a barrier that waited for them would wait
+        // for traffic that cannot start. The hold owns one switch, the local
+        // keeper's control; vanilla's IsTimeStopped then stops local game time.
+        private bool stateBaselineHoldActive;
+        // The keeper whose control the hold disabled; null when the hold found
+        // control already off and so owes nothing back. A scene that takes the
+        // same keeper's control during the hold (the opening scene arriving
+        // from the host, say) owns it from then on, so the hold forgets it:
+        // giving it back at the hold's end would hand control to the player in
+        // the middle of that scene.
+        private object stateBaselineHoldCharacter;
+        private bool writingStateBaselineHoldControl;
 
         // Expected duration of the sync phase, used for the ease-out curve
         // that animates the bar from 0.5 → 0.95. Picked generously so the bar
@@ -122,6 +148,11 @@ namespace GraveyardKeeperCoop.Multiplayer
         
         private void OnDisable()
         {
+            EndStateBaselineHold();
+            ResetWorldEntryPreparation();
+            pendingIntroCallback = null;
+            pendingHideCallbacks.Clear();
+            GraveyardKeeperCoop.Patches.IntroSyncPatch.ResetState();
             if (SteamP2PManager.Instance != null)
             {
                 SteamP2PManager.Instance.OnPlayerReadyToPlay -= OnRemotePlayerReady;
@@ -129,18 +160,37 @@ namespace GraveyardKeeperCoop.Multiplayer
             }
         }
 
+        /// <summary>
+        /// True while the loading screen stays up after world entry until every
+        /// player has finished loading (GameLoadSync.PartyLoadingHold.cs).
+        /// </summary>
+        public bool IsPartyLoadingHoldActive { get; private set; }
+
+        // Implemented in GameLoadSync.PartyLoadingHold.cs; absent in harnesses.
+        partial void TryBeginPartyLoadingHold(object cycle, ref bool began);
+        partial void TickPartyLoadingHold();
+        partial void ResetPartyLoadingHold();
+
+        // Implemented in GameLoadSync.HostWorldEntryFallback.cs; absent in harnesses.
+        partial void PromoteMissedHostWorldEntry(string source);
+
         private void Update()
         {
-            if (!isWaitingForSync && !saveTransferPresentationActive)
+            TickPartyLoadingHold();
+            if (!isWaitingForSync && !saveTransferPresentationActive && !stateBaselineHoldActive &&
+                !IsPartyLoadingHoldActive)
                 return;
 
             TickWorldEntryBarrier();
+            PollHostLoadStatus();
 
             // Lazy (re)capture of the native loading bar's UILabel. The base
             // game constructs LoadingGUI lazily during its first Show() call,
-            // which often runs AFTER StartWaitingForPlayers. Retry every tick
-            // until we have it.
-            if (nativeLoadingLabel == null)
+            // which often runs AFTER StartWaitingForPlayers. It can also
+            // rebuild the label while the bar is visible, so recapture when the
+            // bound one is gone or inactive.
+            if (nativeLoadingLabel == null ||
+                (LoadingGUI.is_shown && !nativeLoadingLabel.gameObject.activeInHierarchy))
                 CaptureNativeLoadingLabel();
 
             if (syncOverlay == null || !syncOverlay.activeSelf)
@@ -237,14 +287,15 @@ namespace GraveyardKeeperCoop.Multiplayer
                 // controls — the LocalizedLabel.Localize() call writes the
                 // localized "Loading" text into that UILabel.
                 LocalizedLabel localized = loading.GetComponentInChildren<LocalizedLabel>(true);
-                if (localized != null)
+                UILabel captured = localized != null
+                    ? localized.GetComponent<UILabel>()
+                    : loading.GetComponentInChildren<UILabel>(true);
+                if (!ReferenceEquals(captured, nativeLoadingLabel))
                 {
-                    nativeLoadingLabel = localized.GetComponent<UILabel>();
-                    CoopMod.Logger.LogInfo("[GameLoadSync] Captured native loading label for sync status");
-                }
-                else
-                {
-                    nativeLoadingLabel = loading.GetComponentInChildren<UILabel>(true);
+                    nativeLoadingLabel = captured;
+                    if (captured != null)
+                        CoopMod.Logger.LogInfo(
+                            "[GameLoadSync] Captured native loading label for sync status");
                 }
             }
             catch (System.Exception ex)
@@ -279,8 +330,17 @@ namespace GraveyardKeeperCoop.Multiplayer
         /// Start waiting for all players to finish loading.
         /// Called when game starts loading (either host starting or client receiving save).
         /// </summary>
-        public void StartWaitingForPlayers(int playerCount)
+        public bool StartWaitingForPlayers(WorldEntryLoadAttempt attempt)
         {
+            if (attempt == null || ReferenceEquals(attempt, lastStartedWorldEntryAttempt))
+                return false;
+            // A new load attempt owns time and control again; a hold for the
+            // previous world's data has nothing left to wait for.
+            EndStateBaselineHold();
+            object previousCycle = worldEntryCycle;
+            ResetWorldEntryPreparation(
+                preserveActiveCampaignEnrollment: true);
+            GraveyardKeeperCoop.Patches.IntroSyncPatch.ResetState();
             // IMPORTANT: Always allow sync to start - don't skip based on hasSyncedThisSession
             // The hasSyncedThisSession flag could be stale if players didn't return to main menu
             // We reset it here to ensure fresh sync state
@@ -290,14 +350,11 @@ namespace GraveyardKeeperCoop.Multiplayer
                 hasSyncedThisSession = false;
             }
 
-            CoopMod.Logger.LogInfo($"[GameLoadSync] Starting sync wait for {playerCount} players");
-
             isWaitingForSync = true;
             localPlayerReady = false;
             introBlocked = false;
             readyPlayers.Clear();
             preparedPlayers.Clear();
-            expectedPlayerCount = playerCount;
             worldEntryPrepareSent = false;
             worldEntryPrepareReceived = false;
             worldEntryReleaseSent = false;
@@ -312,20 +369,45 @@ namespace GraveyardKeeperCoop.Multiplayer
             saveTransferProgress = 0f;
             reuseTransferLoadingScreenForNextShow = false;
 
+            if (!BeginWorldEntryPreparation(attempt, previousCycle))
+            {
+                if (ReferenceEquals(worldEntryAttempt, attempt))
+                    AbortFailedWorldEntry("Could not accept the required load attempt and lobby players. Please recreate the lobby.");
+                return false;
+            }
+            object cycle = worldEntryCycle;
+            CoopMod.Logger.LogInfo($"[GameLoadSync] Starting sync wait for {expectedPlayerCount} players");
+
             CosmeticsSync.Instance?.BeginLoadingSynchronization();
+            if (!IsCurrentWorldEntryCycle(cycle)) return false;
 
             // Pause game time immediately
             PauseGameTime();
+            if (!IsCurrentWorldEntryCycle(cycle)) return false;
 
             // Capture the native loading bar's UILabel so we can rewrite its
             // text with sync status (the localized "Loading" string otherwise
             // stays on screen for the whole sync window).
             CaptureNativeLoadingLabel();
+            if (!IsCurrentWorldEntryCycle(cycle)) return false;
+
+            loadStartedAt = Time.realtimeSinceStartup;
+            lastObservedHostPhase = null;
 
             // Show the sync overlay (acts as a fallback dark backdrop + status
             // text only when the native loading bar isn't visible).
             CreateSyncOverlay();
-            UpdateStatusText("Loading world and keeper data");
+            if (!IsCurrentWorldEntryCycle(cycle)) return false;
+            ReportWorldEntryPhase("Loading World And Keeper Data");
+            if (!IsCurrentWorldEntryCycle(cycle))
+                return false;
+            if (!IsWorldEntryRosterCurrent())
+            {
+                if (IsCurrentWorldEntryCycle(cycle))
+                    AbortFailedWorldEntry("The accepted load attempt changed before loading could start. Please recreate the lobby.");
+                return false;
+            }
+            return true;
         }
 
         /// <summary>
@@ -356,7 +438,7 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             CaptureNativeLoadingLabel();
             UpdateOverlayBackground();
-            UpdateStatusText("Requesting world and keeper data");
+            UpdateStatusText("Requesting World And Keeper Data");
             UpdateProgressBar();
         }
 
@@ -389,8 +471,65 @@ namespace GraveyardKeeperCoop.Multiplayer
             ownsLoadingBar = false;
             currentProgressBarValue = -1f;
             syncBarStartedAt = -1f;
-            UpdateStatusText("Loading world and keeper data");
+            UpdateStatusText("Loading World And Keeper Data");
             reuseTransferLoadingScreenForNextShow = LoadingGUI.is_shown;
+        }
+
+        /// <summary>
+        /// Unwinds a client-side transfer/load presentation when campaign or
+        /// character validation rejects entry before gameplay begins.
+        /// </summary>
+        public void AbortClientLoadPresentation()
+        {
+            TryAbortClientLoadStep("reset synchronization state", ResetSyncState);
+            TryAbortClientLoadStep("resume game time", ResumeGameTime);
+            TryAbortClientLoadStep(
+                "hide the loading screen",
+                LoadingGUI.HideImmediate);
+            TryAbortClientLoadStep(
+                "hide the loading background",
+                () => LoadingGUI.ShowBlackBackground(false, false));
+        }
+
+        private void AbortFailedWorldEntry(string reason)
+        {
+            // No save is written for an incomplete world entry. Clear both
+            // callback stores before independently tearing down each subsystem.
+            TryAbortClientLoadStep("cancel prepared character loading",
+                () => JoinerProfileManager.Instance?.CancelPreparedCharacterLoad("world entry failed"));
+            TryAbortClientLoadStep("reset loading", ResetSyncState);
+            TryAbortClientLoadStep("clear multiplayer session", LobbyGUI.ClearMultiplayerSession);
+            TryAbortClientLoadStep("disable online co-op", () => OnlineCoopManager.Instance?.DisableOnlineCoop());
+            TryAbortClientLoadStep("leave the lobby", () => SteamLobbyManager.Instance?.LeaveLobby("world_entry_failed"));
+            TryAbortClientLoadStep("stop the partially loaded game", () => GUIElements.me?.saves?.StopPlayingGame());
+            TryAbortClientLoadStep("hide loading", LoadingGUI.HideImmediate);
+            TryAbortClientLoadStep("hide loading background", () => LoadingGUI.ShowBlackBackground(false, false));
+            TryAbortClientLoadStep("restore time", ResumeGameTime);
+            TryAbortClientLoadStep("open the main menu", () => GUIElements.me?.main_menu?.Open(true));
+            TryAbortClientLoadStep("show load failure", () => GUIElements.me?.dialog?.OpenOK(
+                "Could not start the shared game. " + reason));
+        }
+
+        private static void TryAbortClientLoadStep(
+            string step,
+            Action action)
+        {
+            try
+            {
+                action?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    CoopMod.Logger.LogWarning(
+                        $"[GameLoadSync] Could not {step}: {ex.Message}");
+                }
+                catch
+                {
+                    // Presentation teardown must continue even if diagnostics fail.
+                }
+            }
         }
 
         /// <summary>
@@ -434,309 +573,134 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         public void NotifyHostSaveTransferStarted()
         {
-            if (isWaitingForSync)
-                UpdateStatusText("Sending world and keeper data");
+            ReportWorldEntryPhase("Sending World And Keeper Data");
         }
-        
+
         /// <summary>
-        /// Called when the local player has finished loading (player spawned, world ready).
-        /// This is called from LocalCoopActivationPatch when the player spawns.
+        /// Updates the loading screen while the host is still preparing the
+        /// world, before the normal save-transfer/ready phases begin. The
+        /// message carries the host/client role and an elapsed-time suffix so
+        /// a long world creation never looks like a frozen "Loading" screen.
         /// </summary>
-        public void NotifyLocalPlayerReady()
+        public void ReportWorldEntryPhase(string text)
         {
-            if (!isWaitingForSync)
+            try
             {
-                CoopMod.Logger.LogInfo("[GameLoadSync] Not waiting for sync, skipping local ready notification");
-                return;
+                if (isWaitingForSync)
+                    UpdateStatusText(text);
             }
-            
-            if (localPlayerReady)
+            catch (System.Exception)
             {
-                CoopMod.Logger.LogInfo("[GameLoadSync] Local player already marked as ready");
-                return;
+                // A destroyed or rebuilt loading label must not stop the
+                // phase from reaching the clients that poll the lobby.
             }
-            
-            CoopMod.Logger.LogInfo("[GameLoadSync] Local player finished loading!");
-            localPlayerReady = true;
-            
-            // Broadcast to all other players that we're ready
-            SteamP2PManager.Instance?.BroadcastReadyToPlay();
-            
-            UpdateStatusText($"Waiting for players ({GetReadyCount()}/{expectedPlayerCount})");
-            
-            CheckAllPlayersReady();
+            PublishHostLoadStatus(text);
         }
-        
+
         /// <summary>
-        /// Called when a remote player signals they're ready.
+        /// Publishes the host's current load phase in the lobby so every client
+        /// can say what the host is actually doing. Lobby data is used because
+        /// the load itself is synchronous and cannot carry a status frame.
         /// </summary>
-        private void OnRemotePlayerReady(CSteamID playerID)
+        private void PublishHostLoadStatus(string text)
         {
-            string playerName = SteamFriends.GetFriendPersonaName(playerID);
-            CoopMod.Logger.LogInfo($"[GameLoadSync] Remote player ready: {playerName} ({playerID})");
-            
-            if (!readyPlayers.Contains(playerID))
-            {
-                readyPlayers.Add(playerID);
-            }
-            
-            UpdateStatusText($"Waiting for players ({GetReadyCount()}/{expectedPlayerCount})");
-            
-            CheckAllPlayersReady();
-        }
-        
-        private int GetReadyCount()
-        {
-            int count = readyPlayers.Count;
-            if (localPlayerReady) count++;
-            return count;
-        }
-        
-        private void CheckAllPlayersReady()
-        {
-            int readyCount = GetReadyCount();
-            
-            CoopMod.Logger.LogInfo($"[GameLoadSync] Checking ready status: {readyCount}/{expectedPlayerCount}");
-            
-            if (readyCount >= expectedPlayerCount)
-            {
-                if (!IsLocalLobbyHost())
-                {
-                    UpdateStatusText("Preparing players");
-                    CoopMod.Logger.LogInfo(
-                        "[GameLoadSync] All players ready locally; waiting for host barrier preparation");
-                    return;
-                }
-
-                if (worldEntryPrepareSent)
-                    return;
-
-                worldEntryPrepareSent = true;
-                nextWorldEntryBarrierRetryAt = 0f;
-                CoopMod.Logger.LogInfo(
-                    "[GameLoadSync] Host observed all players ready; preparing the world-entry barrier");
-                SendWorldEntryPrepare();
-                TryReleaseWorldEntryBarrier();
-            }
-        }
-
-        private void OnWorldEntryBarrier(
-            CSteamID senderID,
-            WorldEntryBarrierPhase phase)
-        {
-            if (!isWaitingForSync)
+            if (!isWaitingForSync || string.IsNullOrEmpty(text) ||
+                text == lastPublishedHostPhase)
                 return;
-
-            if (phase == WorldEntryBarrierPhase.Prepared)
-            {
-                if (!IsLocalLobbyHost() || !worldEntryPrepareSent ||
-                    !readyPlayers.Contains(senderID))
-                    return;
-
-                if (preparedPlayers.Add(senderID))
-                {
-                    CoopMod.Logger.LogInfo(
-                        $"[GameLoadSync] Player prepared for world entry: " +
-                        $"{SteamFriends.GetFriendPersonaName(senderID)} " +
-                        $"({preparedPlayers.Count + 1}/{expectedPlayerCount})");
-                }
-                TryReleaseWorldEntryBarrier();
+            // The host's online co-op manager enables only after the world is
+            // ready, so its IsHost is still false while the world is being
+            // created. The lobby role is the authority that exists throughout
+            // the load.
+            SteamLobbyManager lobby = SteamLobbyManager.Instance;
+            if (lobby == null || !lobby.IsInLobby || !lobby.IsHost)
                 return;
-            }
-
-            CSteamID lobbyID = SteamLobbyManager.Instance?.CurrentLobbyID ?? CSteamID.Nil;
-            CSteamID hostID = lobbyID != CSteamID.Nil
-                ? SteamMatchmaking.GetLobbyOwner(lobbyID)
-                : CSteamID.Nil;
-            if (hostID != CSteamID.Nil && senderID != hostID)
+            lastPublishedHostPhase = text;
+            try { lobby.SetLobbyData(HostLoadStatusLobbyKey, text); }
+            catch (Exception ex)
             {
                 CoopMod.Logger.LogWarning(
-                    $"[GameLoadSync] Ignored world-entry release from non-host {senderID}");
-                return;
+                    "[GameLoadSync] Could not publish host load status: " + ex.Message);
             }
+        }
 
-            if (phase == WorldEntryBarrierPhase.Prepare)
+        private void ClearHostLoadStatus()
+        {
+            if (lastPublishedHostPhase == null) return;
+            lastPublishedHostPhase = null;
+            SteamLobbyManager lobby = SteamLobbyManager.Instance;
+            if (lobby == null || !lobby.IsInLobby || !lobby.IsHost)
+                return;
+            try { lobby.SetLobbyData(HostLoadStatusLobbyKey, string.Empty); }
+            catch (Exception) { }
+        }
+
+        /// <summary>
+        /// The host's published load phase, if this client is in the host's
+        /// lobby. The entrant route uses it while it waits for the host's world
+        /// to be created, so that wait shows the host's real step.
+        /// </summary>
+        /// <summary>
+        /// Set by the new-game entrant route: true while that route owns the
+        /// client's loading presentation. The ordinary host-phase poll then
+        /// leaves the label to the route, which shows the host's phase itself
+        /// while it waits and its own transfer phases afterwards. Null in hosts
+        /// that do not link the entrant route.
+        /// </summary>
+        internal static Func<bool> PreHandoffEntrantPresentationProbe;
+
+        internal static string ReadPublishedHostLoadPhase()
+        {
+            try
             {
-                if (!worldEntryPrepareReceived)
+                SteamLobbyManager lobby = SteamLobbyManager.Instance;
+                if (lobby == null || !lobby.IsInLobby || lobby.IsHost) return null;
+                return lobby.GetLobbyData(HostLoadStatusLobbyKey);
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>
+        /// Client-side poll of the host's published load phase. Steam delivers
+        /// lobby data on the client's own frame, so this keeps updating while
+        /// the host is blocked inside the native save.
+        /// </summary>
+        private void PollHostLoadStatus()
+        {
+            float now = Time.realtimeSinceStartup;
+            if (now < nextHostLoadStatusPollAt) return;
+            nextHostLoadStatusPollAt = now + HostLoadStatusPollSeconds;
+            if (!isWaitingForSync || localPlayerReady) return;
+            // A new-game entrant owns its own presentation: it shows the host's
+            // published phase while it waits for the world, then its own local
+            // transfer phases. Do not overwrite those from here.
+            if (PreHandoffEntrantPresentationProbe?.Invoke() == true) return;
+            SteamLobbyManager lobby = SteamLobbyManager.Instance;
+            if (lobby == null || !lobby.IsInLobby || lobby.IsHost) return;
+            string phase = lobby.GetLobbyData(HostLoadStatusLobbyKey);
+            if (string.IsNullOrEmpty(phase))
+            {
+                if (lastObservedHostPhase != null)
                 {
-                    worldEntryPrepareReceived = true;
-                    UpdateStatusText("Ready to enter world");
-                    CoopMod.Logger.LogInfo(
-                        "[GameLoadSync] Host requested world-entry preparation; acknowledging barrier");
+                    lastObservedHostPhase = null;
+                    UpdateStatusText("Loading World And Keeper Data", log: false);
                 }
-
-                SendWorldEntryPrepared();
                 return;
             }
-
-            if (phase == WorldEntryBarrierPhase.Release)
-            {
-                CoopMod.Logger.LogInfo(
-                    $"[GameLoadSync] Host released the world-entry barrier ({GetReadyCount()}/{expectedPlayerCount} ready locally)");
-                AllPlayersReady();
-            }
-        }
-
-        private void TickWorldEntryBarrier()
-        {
-            if (!isWaitingForSync || Time.realtimeSinceStartup < nextWorldEntryBarrierRetryAt)
-                return;
-
-            if (IsLocalLobbyHost() && worldEntryPrepareSent && !worldEntryReleaseSent)
-            {
-                SendWorldEntryPrepare();
-            }
-            else if (!IsLocalLobbyHost() && worldEntryPrepareReceived)
-            {
-                SendWorldEntryPrepared();
-            }
-        }
-
-        private void SendWorldEntryPrepare()
-        {
-            nextWorldEntryBarrierRetryAt =
-                Time.realtimeSinceStartup + WorldEntryBarrierRetrySeconds;
-            SteamP2PManager.Instance?.BroadcastWorldEntryBarrier(
-                WorldEntryBarrierPhase.Prepare);
-        }
-
-        private void SendWorldEntryPrepared()
-        {
-            nextWorldEntryBarrierRetryAt =
-                Time.realtimeSinceStartup + WorldEntryBarrierRetrySeconds;
-            SteamP2PManager.Instance?.SendWorldEntryPreparedToHost();
-        }
-
-        private void TryReleaseWorldEntryBarrier()
-        {
-            if (!IsLocalLobbyHost() || worldEntryReleaseSent ||
-                preparedPlayers.Count + 1 < expectedPlayerCount)
-            {
-                return;
-            }
-
-            worldEntryReleaseSent = true;
-            CoopMod.Logger.LogInfo(
-                "[GameLoadSync] Every player acknowledged the world-entry barrier; releasing gameplay");
-            SteamP2PManager.Instance?.BroadcastWorldEntryBarrier(
-                WorldEntryBarrierPhase.Release,
-                reliableFallback: true);
-            AllPlayersReady();
-        }
-
-        private static bool IsLocalLobbyHost()
-        {
-            OnlineCoopManager onlineCoop = OnlineCoopManager.Instance;
-            if (onlineCoop?.IsHost == true || SteamLobbyManager.Instance?.IsHost == true)
-                return true;
-
-            if (!SteamManager.Initialized)
-                return false;
-
-            CSteamID lobbyID = SteamLobbyManager.Instance?.CurrentLobbyID ?? CSteamID.Nil;
-            return lobbyID != CSteamID.Nil &&
-                   SteamMatchmaking.GetLobbyOwner(lobbyID) == SteamUser.GetSteamID();
+            if (phase == lastObservedHostPhase) return;
+            lastObservedHostPhase = phase;
+            string hostName = lobby.GetLobbyData("host_name");
+            string who = string.IsNullOrEmpty(hostName) ? "The Host" : hostName;
+            UpdateStatusText(who + " Is " + phase);
         }
         
-        /// <summary>
-        /// Called when all players are ready to begin gameplay.
-        /// </summary>
-        private void AllPlayersReady()
-        {
-            isWaitingForSync = false;
-            hasSyncedThisSession = true;
 
-            if (postLoadWarmupInProgress)
+        private void FinishStartingGameplay(object cycle)
+        {
+            if (!IsCurrentWorldEntryCycle(cycle) || !isWaitingForSync)
                 return;
-
-            StartCoroutine(PostLoadWarmupThenStartGameplay());
-        }
-
-        private IEnumerator PostLoadWarmupThenStartGameplay()
-        {
-            postLoadWarmupInProgress = true;
-            PauseGameTime();
-
-            float startedAt = Time.realtimeSinceStartup;
-            float readySince = -1f;
-            string lastStatus = null;
-
-            while (Time.realtimeSinceStartup - startedAt < PostLoadWarmupTimeoutSeconds)
-            {
-                bool ready = IsPostLoadWarmupReady(out string waitingFor);
-                string status = ready ? "Starting game" : waitingFor;
-
-                if (status != lastStatus)
-                {
-                    UpdateStatusText(status, log: false);
-                    lastStatus = status;
-                }
-
-                if (ready)
-                {
-                    if (readySince < 0f)
-                        readySince = Time.realtimeSinceStartup;
-
-                    if (Time.realtimeSinceStartup - readySince >= PostLoadWarmupSettleSeconds)
-                        break;
-                }
-                else
-                {
-                    readySince = -1f;
-                }
-
-                yield return null;
-            }
-
-            if (Time.realtimeSinceStartup - startedAt >= PostLoadWarmupTimeoutSeconds)
-                CoopMod.Logger.LogWarning("[GameLoadSync] Post-load warmup timed out; starting gameplay anyway");
-
-            postLoadWarmupInProgress = false;
-            FinishStartingGameplay();
-        }
-
-        private bool IsPostLoadWarmupReady(out string waitingFor)
-        {
-            waitingFor = string.Empty;
-
-            OnlineCoopManager onlineCoop = OnlineCoopManager.Instance;
-            if (expectedPlayerCount > 1 && (onlineCoop == null || !onlineCoop.IsOnlineCoopEnabled))
-            {
-                waitingFor = "Starting online session";
-                return false;
-            }
-
-            int expectedRemotePlayers = Math.Max(0, expectedPlayerCount - 1);
-            if (onlineCoop.RemotePlayerCount < expectedRemotePlayers)
-            {
-                waitingFor = $"Spawning remote players ({onlineCoop.RemotePlayerCount}/{expectedRemotePlayers})";
-                return false;
-            }
-
-            CosmeticsSync cosmeticsSync = CosmeticsSync.Instance;
-            if (cosmeticsSync != null &&
-                !cosmeticsSync.IsLoadingSynchronizationReady(
-                    expectedRemotePlayers,
-                    out int receivedCosmetics))
-            {
-                waitingFor =
-                    $"Synchronizing keepers ({receivedCosmetics}/{expectedRemotePlayers})";
-                return false;
-            }
-
-            // NOTE: We deliberately do NOT wait for LiveWGOTransformSync's
-            // initial cache build here. That cache only builds once
-            // MainGame.game_started flips true (its Update guard requires a
-            // started session), but game_started only flips AFTER this warmup
-            // completes. Waiting on it was a deadlock that forced the warmup
-            // to time out every time. The cache builds quickly in the
-            // background once game_started is true.
-            return true;
-        }
-
-        private void FinishStartingGameplay()
-        {
             CosmeticsSync.Instance?.CompleteLoadingSynchronization();
+            ReportWorldEntryPhase("World Ready");
+            ClearHostLoadStatus();
 
             // Hide the sync overlay
             HideSyncOverlay();
@@ -762,44 +726,36 @@ namespace GraveyardKeeperCoop.Multiplayer
             ownsLoadingBar = false;
             currentProgressBarValue = -1f;
             syncBarStartedAt = -1f;
+            if (!IsCurrentWorldEntryCycle(cycle))
+                return;
+            // User decision 12-03: the loading screen stays up until every
+            // player and all starting world data are loaded. World entry still
+            // completes now (the starting world data needs it); the opening
+            // scene and the fade-out wait for the hold.
+            bool partyHold = false;
+            TryBeginPartyLoadingHold(cycle, ref partyHold);
+            if (partyHold)
+            {
+                CompleteWorldEntryAfterLoadingFade(cycle);
+                return;
+            }
             try
             {
                 if (LoadingGUI.is_shown)
                 {
-                    LoadingGUI.Hide(null);
+                    LoadingGUI.Hide(() => CompleteWorldEntryAfterLoadingFade(cycle));
+                    return;
                 }
             }
             catch (System.Exception ex)
             {
                 CoopMod.Logger.LogWarning($"[GameLoadSync] Failed to hide native loading bar: {ex.Message}");
+                FailWorldEntry("The loading screen could not finish. Please try again.");
+                return;
             }
-
-            // Fire any callbacks the base game tried to run when it first tried
-            // to hide the loading bar.
-            FlushPendingHideCallbacks();
-
-            // Resume game time
-            ResumeGameTime();
-
-            // NOTE: Remote player is now spawned immediately when local player spawns
-            // (in LocalCoopActivationPatch), just like local coop. No need to spawn here.
-
-            // Trigger event for other systems
-            OnAllPlayersReady?.Invoke();
-
-            ChatManager.AddMessage("[System] All players ready! Starting game...");
-
-            // If the intro was blocked, now execute the pending callback
-            if (introBlocked && pendingIntroCallback != null)
-            {
-                CoopMod.Logger.LogInfo("[GameLoadSync] Executing pending intro callback now that all players are ready");
-                var callback = pendingIntroCallback;
-                pendingIntroCallback = null;
-                introBlocked = false;
-                callback.Invoke();
-            }
+            CompleteWorldEntryAfterLoadingFade(cycle);
         }
-        
+
         /// <summary>
         /// Spawn the remote player so they're visible during the intro cutscene.
         /// This is called when all players are synced, BEFORE the intro plays.
@@ -849,8 +805,8 @@ namespace GraveyardKeeperCoop.Multiplayer
                         if (memberID != myID)
                         {
                             CoopMod.Logger.LogInfo($"[GameLoadSync] Host enabling online coop with client {memberID}");
-                            onlineCoopManager.EnableAsHost(memberID);
-                            break;
+                            if (onlineCoopManager.EnableAsHost(memberID))
+                                break;
                         }
                     }
                 }
@@ -874,6 +830,24 @@ namespace GraveyardKeeperCoop.Multiplayer
         /// </summary>
         public void NotifyReadyForIntro(Action introCallback)
         {
+            if (worldEntryFailed)
+            {
+                string reason = pendingWorldEntryFailure ?? "World entry was cancelled.";
+                if (!TryHandleReleasedNativeWorldEntryFailureIfOwned(reason,
+                        CurrentWorldEntryCycle, CurrentWorldEntryAttempt))
+                    AbortFailedWorldEntry(reason);
+                return;
+            }
+            if (isWaitingForSync && introBlocked)
+                return;
+            // A no-Intro typed startup is registered at Intro.ShowIntro, where
+            // the exact callback and active startup receipt are both present.
+            // This legacy callback-only API must never adopt a globally current
+            // receipt after the native callsite has returned.
+            JoinerProfileManager typedOwner = JoinerProfileManager.Instance;
+            if (introCallback != null && !Intro.need_show_first_intro &&
+                typedOwner != null && typedOwner.HasCurrentTypedStartupReceipt())
+                return;
             // Enter the intro phase (dialogue sync + intro-follow positioning) only when the
             // new-game intro cutscene is actually going to play. The game calls ShowIntro on
             // EVERY world load, but marks the real intro with Intro.need_show_first_intro
@@ -897,18 +871,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             introBlocked = true;
             pendingIntroCallback = introCallback;
             
-            // Now mark this player as ready
-            if (!localPlayerReady)
-            {
-                localPlayerReady = true;
-                
-                // Broadcast to all other players that we're ready
-                SteamP2PManager.Instance?.BroadcastReadyToPlay();
-                
-                UpdateStatusText($"Waiting for players ({GetReadyCount()}/{expectedPlayerCount})");
-            }
-            
-            CheckAllPlayersReady();
+            NotifyLocalPlayerReady();
         }
         
         /// <summary>
@@ -955,7 +918,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             pendingIntroCallback = introCallback;
             
             // Update status to show we're waiting
-            UpdateStatusText($"Waiting for players ({GetReadyCount()}/{expectedPlayerCount})");
+            UpdateStatusText($"Waiting For Players ({GetReadyCount()}/{expectedPlayerCount})");
             
             return true;
         }
@@ -1035,6 +998,137 @@ namespace GraveyardKeeperCoop.Multiplayer
                 CoopMod.Logger.LogWarning($"[GameLoadSync] Could not re-enable player control: {ex.Message}");
             }
         }
+
+        /// <summary>
+        /// Whether the joining player is held on the loading overlay for its
+        /// starting data. The stuck-control watchdog treats the disabled control
+        /// as intentional while this is true.
+        /// </summary>
+        public bool IsHoldingForStateBaselines => stateBaselineHoldActive;
+
+        /// <summary>
+        /// Starts the post-release hold: the loading overlay with this status
+        /// and the local keeper's control off. Refused while the pre-intro
+        /// barrier still owns time and control, and before the game has started
+        /// with a spawned keeper. Repeating it only updates the status.
+        /// </summary>
+        public bool BeginStateBaselineHold(string status)
+        {
+            if (stateBaselineHoldActive)
+            {
+                SetStateBaselineHoldStatus(status);
+                return true;
+            }
+            if (isWaitingForSync || !MainGame.game_started)
+                return false;
+            var character = MainGame.me?.player_char;
+            if (MainGame.me?.player == null || character == null)
+                return false;
+
+            stateBaselineHoldActive = true;
+            stateBaselineHoldCharacter = null;
+            try
+            {
+                if (character.control_enabled)
+                {
+                    WriteStateBaselineHoldControl(character, false);
+                    stateBaselineHoldCharacter = character;
+                }
+            }
+            catch (System.Exception ex)
+            {
+                CoopMod.Logger.LogWarning($"[GameLoadSync] Could not disable control for the baseline hold: {ex.Message}");
+            }
+            CreateSyncOverlay();
+            UpdateStatusText(status);
+            CoopMod.Logger.LogInfo("[GameLoadSync] Holding play for the starting world data");
+            return true;
+        }
+
+        private void WriteStateBaselineHoldControl(BaseCharacterComponent character, bool enabled)
+        {
+            writingStateBaselineHoldControl = true;
+            try
+            {
+                character.control_enabled = enabled;
+            }
+            finally
+            {
+                writingStateBaselineHoldControl = false;
+            }
+        }
+
+        /// <summary>
+        /// Every write of a keeper's control: one that takes the held keeper's
+        /// control during the hold, and is not the hold's own, belongs to a
+        /// scene or another owner, which then also gives it back.
+        /// </summary>
+        internal void ObserveCharacterControlWrite(BaseCharacterComponent character, bool enabled)
+        {
+            if (enabled || !stateBaselineHoldActive || writingStateBaselineHoldControl ||
+                stateBaselineHoldCharacter == null ||
+                !ReferenceEquals(character, stateBaselineHoldCharacter))
+                return;
+            stateBaselineHoldCharacter = null;
+            CoopMod.Logger.LogInfo(
+                "[GameLoadSync] Something else took the player's control during the baseline hold; " +
+                "the hold leaves it to that owner");
+        }
+
+        /// <summary>Updates the hold's status text. Does nothing when no hold is active.</summary>
+        public void SetStateBaselineHoldStatus(string status)
+        {
+            if (stateBaselineHoldActive)
+                UpdateStatusText(status, log: false);
+        }
+
+        /// <summary>
+        /// Ends the hold: gives control back to the keeper it disabled, and only
+        /// if that keeper is still the live one and still off, then hides the
+        /// overlay unless the load barrier or a save transfer is showing it.
+        /// Safe to repeat and safe when no hold began.
+        /// </summary>
+        public void EndStateBaselineHold()
+        {
+            if (!stateBaselineHoldActive)
+                return;
+            stateBaselineHoldActive = false;
+            object held = stateBaselineHoldCharacter;
+            stateBaselineHoldCharacter = null;
+            try
+            {
+                var current = MainGame.me?.player_char;
+                if (held != null && ReferenceEquals(held, current) && !current.control_enabled)
+                {
+                    WriteStateBaselineHoldControl(current, true);
+                    CoopMod.Logger.LogInfo("[GameLoadSync] Player control restored after the baseline hold");
+                }
+            }
+            catch (System.Exception ex)
+            {
+                CoopMod.Logger.LogWarning($"[GameLoadSync] Could not restore control after the baseline hold: {ex.Message}");
+            }
+            if (!isWaitingForSync && !saveTransferPresentationActive)
+            {
+                RestoreNativeLoadingLabel();
+                HideSyncOverlay();
+            }
+        }
+
+#if !CONNECTED_CAMPAIGN_HOST_STARTUP
+        private partial void SetPreHandoffFallbackPlayerControlEnabled(
+            MainGame expectedGame, object expectedPlayer, object expectedPlayerCharacter)
+        {
+            if (expectedGame == null || !MainGame.game_started ||
+                !ReferenceEquals(MainGame.me, expectedGame) || expectedPlayer == null ||
+                expectedPlayerCharacter == null ||
+                !ReferenceEquals(expectedGame.player, expectedPlayer) ||
+                !ReferenceEquals(expectedGame.player_char, expectedPlayerCharacter))
+                return;
+
+            expectedGame.player_char.control_enabled = true;
+        }
+#endif
         
         /// <summary>
         /// Check if we're currently blocking the intro.
@@ -1133,6 +1227,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         private void UpdateStatusText(string text, bool log)
         {
             statusBaseText = string.IsNullOrEmpty(text) ? "Synchronizing" : text;
+            statusStartedAt = Time.realtimeSinceStartup;
             loadingIndicatorStep = 0;
             nextStatusRenderTime = Time.realtimeSinceStartup + LoadingIndicatorIntervalSeconds;
             RenderStatusText();
@@ -1143,7 +1238,15 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private void RenderStatusText()
         {
-            string text = statusBaseText + new string('.', loadingIndicatorStep);
+            OnlineCoopManager online = OnlineCoopManager.Instance;
+            string role = online?.IsHost == true ? "Host: " :
+                online?.IsOnlineCoopEnabled == true ? "Client: " : string.Empty;
+            float started = loadStartedAt > 0f ? loadStartedAt : statusStartedAt;
+            float elapsed = Time.realtimeSinceStartup - started;
+            string elapsedSuffix = elapsed >= 10f
+                ? " (" + FormatElapsed(elapsed) + ")" : string.Empty;
+            string text = role + statusBaseText +
+                new string('.', loadingIndicatorStep) + elapsedSuffix;
 
             if (statusLabel != null)
                 statusLabel.text = text;
@@ -1153,6 +1256,15 @@ namespace GraveyardKeeperCoop.Multiplayer
             // the static localized "Loading" string).
             if (nativeLoadingLabel != null)
                 nativeLoadingLabel.text = text;
+        }
+
+        private static string FormatElapsed(float seconds)
+        {
+            int total = (int)Mathf.Max(0f, seconds);
+            if (total < 60) return total + "s";
+            if (total < 3600)
+                return (total / 60) + "m " + (total % 60).ToString("00") + "s";
+            return (total / 3600) + "h " + ((total % 3600) / 60).ToString("00") + "m";
         }
 
         private void UpdateOverlayBackground()
@@ -1264,6 +1376,10 @@ namespace GraveyardKeeperCoop.Multiplayer
         /// </summary>
         public void ResetSyncState()
         {
+            ResetPartyLoadingHold();
+            EndStateBaselineHold();
+            ResetWorldEntryPreparation();
+            GraveyardKeeperCoop.Patches.IntroSyncPatch.ResetState();
             CosmeticsSync.Instance?.CompleteLoadingSynchronization();
             isWaitingForSync = false;
             localPlayerReady = false;
@@ -1286,6 +1402,9 @@ namespace GraveyardKeeperCoop.Multiplayer
             saveTransferProgress = 0f;
             reuseTransferLoadingScreenForNextShow = false;
             pendingHideCallbacks.Clear();
+            loadStartedAt = 0f;
+            lastObservedHostPhase = null;
+            ClearHostLoadStatus();
             RestoreNativeLoadingLabel();
             HideSyncOverlay();
 
@@ -1315,7 +1434,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             pendingHideCallbacks.Add(callback);
         }
 
-        private void FlushPendingHideCallbacks()
+        private void FlushPendingHideCallbacks(object cycle)
         {
             if (pendingHideCallbacks.Count == 0)
                 return;
@@ -1325,11 +1444,19 @@ namespace GraveyardKeeperCoop.Multiplayer
             pendingHideCallbacks.Clear();
             for (int i = 0; i < callbacks.Length; i++)
             {
+                if (!IsCurrentWorldEntryCycle(cycle) ||
+                    !IsNativeStartupEnrollmentCurrentBeforeWorldEntryRelease(cycle))
+                    return;
                 try { callbacks[i]?.TryInvoke(); }
                 catch (System.Exception ex)
                 {
                     CoopMod.Logger.LogWarning($"[GameLoadSync] Pending hide callback threw: {ex.Message}");
                 }
+                // Both successful and throwing callbacks can re-enter teardown
+                // or retire the enrolled source while the cycle remains same.
+                if (!IsCurrentWorldEntryCycle(cycle) ||
+                    !IsNativeStartupEnrollmentCurrentBeforeWorldEntryRelease(cycle))
+                    return;
             }
         }
         
@@ -1372,6 +1499,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             Network.OnlineCoopManager.Instance?.EndRedEyeIntroFormation(
                 "intro phase ended");
             CoopMod.Logger.LogInfo("[GameLoadSync] Intro phase ENDED - IsInIntroPhase is now FALSE");
+            PromoteMissedHostWorldEntry("opening intro ended");
         }
     }
 }

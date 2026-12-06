@@ -1,421 +1,379 @@
 using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Text;
+using GraveyardKeeperCoop.Multiplayer.Operations;
+using GraveyardKeeperCoop.Network;
 using Steamworks;
 using UnityEngine;
-using DungeonGenerator;
-using GraveyardKeeperCoop.Network;
 
 namespace GraveyardKeeperCoop.Multiplayer
 {
-    public class DungeonSync : SyncBehaviour
+    /// <summary>Complete saved-floor projection, not entry or live-floor authority.</summary>
+    public partial class DungeonSync : SyncBehaviour
     {
         public static DungeonSync Instance => GetInstance<DungeonSync>();
-
-        private const byte PayloadVersion = 1;
-        private const int MaxDungeonObjects = 512;
-
-        internal const byte SubDungeonSeedSync = 0;
-        internal const byte SubDungeonLevelState = 1;
-        internal const byte SubDungeonEnter = 2;
-        internal const byte SubDungeonExit = 3;
-        internal const byte SubDungeonMobKill = 4;
-        internal const byte SubDungeonObjectInteract = 5;
-        internal const byte SubDungeonLevelCompleted = 6;
-
+        private const float SnapshotIntervalSeconds = 10f;
+        private const float RetryIntervalSeconds = 1f;
+        private ActorOperationSessionBinding sequenceBinding;
+        private ulong lastSentSequence, lastAppliedSequence;
+        private WorldPin worldPin;
+        private bool worldInvalidated;
+        private bool registryDirty, sendingRegistry, applyingRegistry;
+        private float nextSnapshotAt, retryNotBefore, nextWarningAt;
+        private PendingSnapshot pending;
         protected override string LogPrefix => "[DungeonSync]";
 
         protected override void SubscribeEvents()
         {
-            if (SteamP2PManager.Instance != null)
-            {
-                SteamP2PManager.Instance.OnDungeonSyncReceived -= OnDungeonSyncReceived;
-                SteamP2PManager.Instance.OnDungeonSyncReceived += OnDungeonSyncReceived;
-            }
+            if (SteamP2PManager.Instance == null) return;
+            SteamP2PManager.Instance.OnDungeonSyncReceived -= OnDungeonSyncReceived;
+            SteamP2PManager.Instance.OnDungeonSyncReceived += OnDungeonSyncReceived;
+            DungeonEntryRelay.SessionStarted();
         }
 
         protected override void UnsubscribeEvents()
         {
             if (SteamP2PManager.Instance != null)
-            {
                 SteamP2PManager.Instance.OnDungeonSyncReceived -= OnDungeonSyncReceived;
-            }
+            DungeonEntryRelay.SessionStopped();
         }
 
         protected override void OnSyncEnabled()
         {
-            SendDungeonSeedSync();
+            receiverCycle = new object();
+            receiverBaselineLifetime = null;
+            installedStoryProjection = null;
+            registryDirty = true;
+            nextSnapshotAt = retryNotBefore = 0f;
+            pending = null;
+            // Re-enabling one component cannot reset application replay guards.
         }
 
-        internal void SendDungeonSeedSync()
+        protected override void OnSyncDisabled()
         {
-            if (!IsSyncEnabled) return;
-            if (!IsOnline) return;
-            if (!IsHost) return;
-            if (MainGame.me?.save == null) return;
-
-            using (var stream = new MemoryStream(64))
-            using (var bw = new BinaryWriter(stream, Encoding.UTF8))
-            {
-                bw.Write(PayloadVersion);
-                bw.Write(SubDungeonSeedSync);
-                bw.Write(NextSequence++);
-                bw.Write(MainGame.me.save.dungeon_seed);
-                bw.Flush();
-                SteamP2PManager.Instance?.BroadcastDungeonSync(stream.ToArray());
-            }
-            CoopMod.Logger.LogInfo($"{LogPrefix} Sent DungeonSeedSync: seed={MainGame.me.save.dungeon_seed}");
+            receiverCycle = new object();
+            receiverBaselineLifetime = null;
+            installedStoryProjection = null;
+            registryDirty = false;
+            pending = null;
+            DungeonEntryRelay.SessionStopped();
         }
 
-        internal void SendDungeonLevelState(int dungeonLevel)
+        internal void MarkRegistryDirty()
         {
-            if (!IsSyncEnabled) return;
-            if (!IsOnline) return;
-            if (!IsHost) return;
-            if (MainGame.me?.save == null) return;
-
-            var savedDungeon = MainGame.me.save.dungeons.GetSavedDungeon(dungeonLevel);
-            if (savedDungeon == null) return;
-
-            byte[] payload = CaptureSavedDungeon(dungeonLevel, savedDungeon);
-            if (payload == null) return;
-            SteamP2PManager.Instance?.BroadcastDungeonSync(payload);
+            if (IsSyncEnabled && IsOnline && IsHost && !GlobalRemoteApplyActive)
+                registryDirty = true;
         }
 
-        internal void SendDungeonEnter(int dungeonLevel)
+        internal void SendDungeonSeedSync() => MarkRegistryDirty();
+        internal void SendDungeonLevelState(int level) => MarkRegistryDirty();
+        internal void SendDungeonLevelCompleted(int level) => MarkRegistryDirty();
+
+        // No same-epoch world rebinding until synchronized loading supplies a
+        // fresh wire identity. Greater sequence alone cannot prove a new world.
+        internal void InvalidateWorld()
         {
-            if (!IsSyncEnabled) return;
-            if (!IsOnline) return;
-            if (!IsHost) return;
-
-            using (var stream = new MemoryStream(64))
-            using (var bw = new BinaryWriter(stream, Encoding.UTF8))
-            {
-                bw.Write(PayloadVersion);
-                bw.Write(SubDungeonEnter);
-                bw.Write(NextSequence++);
-                bw.Write(dungeonLevel);
-                bw.Flush();
-                SteamP2PManager.Instance?.BroadcastDungeonSync(stream.ToArray());
-            }
-
-            SendDungeonLevelState(dungeonLevel);
-            CoopMod.Logger.LogInfo($"{LogPrefix} Sent DungeonEnter: level={dungeonLevel}");
+            receiverCycle = new object();
+            receiverBaselineLifetime = null;
+            installedStoryProjection = null;
+            if (worldPin != null) worldInvalidated = true;
+            pending = null;
         }
 
-        internal void SendDungeonExit()
+        private void LateUpdate()
         {
-            if (!IsSyncEnabled) return;
-            if (!IsOnline) return;
-            if (!IsHost) return;
-
-            using (var stream = new MemoryStream(16))
-            using (var bw = new BinaryWriter(stream, Encoding.UTF8))
-            {
-                bw.Write(PayloadVersion);
-                bw.Write(SubDungeonExit);
-                bw.Write(NextSequence++);
-                bw.Flush();
-                SteamP2PManager.Instance?.BroadcastDungeonSync(stream.ToArray());
-            }
-            CoopMod.Logger.LogInfo($"{LogPrefix} Sent DungeonExit");
-        }
-
-        internal void SendDungeonMobKill(string mobName, float localPosX, float localPosY)
-        {
-            if (!IsSyncEnabled) return;
-            if (!IsOnline) return;
-            if (!IsHost) return;
-
-            using (var stream = new MemoryStream(128))
-            using (var bw = new BinaryWriter(stream, Encoding.UTF8))
-            {
-                bw.Write(PayloadVersion);
-                bw.Write(SubDungeonMobKill);
-                bw.Write(NextSequence++);
-                bw.Write(mobName ?? "");
-                bw.Write(localPosX);
-                bw.Write(localPosY);
-                bw.Flush();
-                SteamP2PManager.Instance?.BroadcastDungeonSync(stream.ToArray());
-            }
-        }
-
-        internal void SendDungeonObjectInteract(string objId, float localPosX, float localPosY)
-        {
-            if (!IsSyncEnabled) return;
-            if (!IsOnline) return;
-            if (!IsHost) return;
-
-            using (var stream = new MemoryStream(128))
-            using (var bw = new BinaryWriter(stream, Encoding.UTF8))
-            {
-                bw.Write(PayloadVersion);
-                bw.Write(SubDungeonObjectInteract);
-                bw.Write(NextSequence++);
-                bw.Write(objId ?? "");
-                bw.Write(localPosX);
-                bw.Write(localPosY);
-                bw.Flush();
-                SteamP2PManager.Instance?.BroadcastDungeonSync(stream.ToArray());
-            }
-        }
-
-        internal void SendDungeonLevelCompleted(int dungeonLevel)
-        {
-            if (!IsSyncEnabled) return;
-            if (!IsOnline) return;
-            if (!IsHost) return;
-
-            using (var stream = new MemoryStream(64))
-            using (var bw = new BinaryWriter(stream, Encoding.UTF8))
-            {
-                bw.Write(PayloadVersion);
-                bw.Write(SubDungeonLevelCompleted);
-                bw.Write(NextSequence++);
-                bw.Write(dungeonLevel);
-                bw.Flush();
-                SteamP2PManager.Instance?.BroadcastDungeonSync(stream.ToArray());
-            }
-            CoopMod.Logger.LogInfo($"{LogPrefix} Sent LevelCompleted: level={dungeonLevel}");
-        }
-
-        private byte[] CaptureSavedDungeon(int dungeonLevel, SavedDungeon savedDungeon)
-        {
-            int estimatedSize = 256 + (savedDungeon.objects?.Count ?? 0) * 64;
-            using (var stream = new MemoryStream(estimatedSize))
-            using (var bw = new BinaryWriter(stream, Encoding.UTF8))
-            {
-                bw.Write(PayloadVersion);
-                bw.Write(SubDungeonLevelState);
-                bw.Write(NextSequence++);
-                bw.Write(dungeonLevel);
-                bw.Write(savedDungeon.is_empty);
-                bw.Write(savedDungeon.dungeon_preset_name ?? "");
-                bw.Write(savedDungeon.seed);
-                bw.Write(savedDungeon.random_calls_count);
-                bw.Write(savedDungeon.is_completed);
-
-                int objCount = Mathf.Min(savedDungeon.objects?.Count ?? 0, MaxDungeonObjects);
-                bw.Write((ushort)objCount);
-                for (int i = 0; i < objCount; i++)
-                {
-                    var obj = savedDungeon.objects[i];
-                    bw.Write(obj.name ?? "");
-                    bw.Write(obj.local_position.x);
-                    bw.Write(obj.local_position.y);
-                    bw.Write((byte)obj.type);
-                    bw.Write(obj.type == SavedDungeonObject.SavedDungeonObjectType.Mob ? obj.mob_is_alive : true);
-                }
-
-                bw.Flush();
-                return stream.ToArray();
-            }
-        }
-
-        private void OnDungeonSyncReceived(CSteamID senderID, byte[] payload)
-        {
-            if (!IsSyncEnabled) return;
-            if (payload == null || payload.Length == 0) return;
-            if (!IsOnline) return;
-            if (IsHost) return;
-
+            DungeonEntryRelay.Tick();
+            PlayerDeathTransition.TickFloorWait();
+            if (!DungeonSnapshotCodec.EnsureWireFieldCoverage() || !IsSyncEnabled || !IsOnline ||
+                !MainGame.game_started || GlobalRemoteApplyActive) return;
+            if (!IsHost) { TryApplyPending(); return; }
+            if (sendingRegistry) return;
+            float now = Time.realtimeSinceStartup;
+            if (now < retryNotBefore || (!registryDirty && now < nextSnapshotAt)) return;
+            if (!DungeonSnapshotCodec.EnsureWireFieldCoverage()) return;
+            bool dirtyBeforeAttempt = registryDirty;
+            float retryBeforeAttempt = retryNotBefore, nextSnapshotBeforeAttempt = nextSnapshotAt;
+            registryDirty = false;
+            retryNotBefore = now + RetryIntervalSeconds;
+            nextSnapshotAt = now;
+            sendingRegistry = true;
+            object cycle = receiverCycle;
             try
             {
-                using (var stream = new MemoryStream(payload))
-                using (var reader = new BinaryReader(stream, Encoding.UTF8))
+                var target = new WorldTarget();
+                if (!target.IsCurrent() || !TryGetSession(ActorOperationSessionRole.Host, out var binding)) return;
+                if (!DungeonSnapshotCodec.EnsureWireFieldCoverage())
                 {
-                    byte version = reader.ReadByte();
-                    if (version != PayloadVersion)
-                    {
-                        CoopMod.Logger.LogWarning($"{LogPrefix} Unknown payload version {version}");
-                        return;
-                    }
-
-                    byte subType = reader.ReadByte();
-
-                    switch (subType)
-                    {
-                        case SubDungeonSeedSync:
-                            HandleDungeonSeedSync(reader, senderID);
-                            break;
-                        case SubDungeonLevelState:
-                            HandleDungeonLevelState(reader, senderID);
-                            break;
-                        case SubDungeonEnter:
-                            HandleDungeonEnter(reader, senderID);
-                            break;
-                        case SubDungeonExit:
-                            HandleDungeonExit(reader, senderID);
-                            break;
-                        case SubDungeonMobKill:
-                            HandleDungeonMobKill(reader, senderID);
-                            break;
-                        case SubDungeonObjectInteract:
-                            HandleDungeonObjectInteract(reader, senderID);
-                            break;
-                        case SubDungeonLevelCompleted:
-                            HandleDungeonLevelCompleted(reader, senderID);
-                            break;
-                        default:
-                            CoopMod.Logger.LogWarning($"{LogPrefix} Unknown sub-type {subType}");
-                            break;
-                    }
+                    registryDirty |= dirtyBeforeAttempt;
+                    retryNotBefore = retryBeforeAttempt;
+                    nextSnapshotAt = nextSnapshotBeforeAttempt;
+                    return;
+                }
+                EnsureSequenceBinding(binding);
+                if (!BindWorld(target) || !target.IsCurrent() || lastSentSequence == ulong.MaxValue ||
+                    !DungeonRegistryState.TryCapture(target.Save, out var capture) ||
+                    !DungeonSnapshotCodec.TryEncode(binding.LobbyId, binding.HostSteamId, binding.Epoch,
+                        lastSentSequence + 1, capture.GlobalSeed, capture.SavedGlobalSeed,
+                        capture.Floors, out byte[] payload))
+                {
+                    Warn("Could not capture a complete dungeon registry; no truncated snapshot was sent.");
+                    return;
+                }
+                if (!DungeonSnapshotCodec.EnsureWireFieldCoverage() ||
+                    !IsCurrentSession(binding) || !ReferenceEquals(receiverCycle, cycle) ||
+                    GlobalRemoteApplyActive || !target.IsCurrent() || !capture.IsStillCurrent() ||
+                    !IsPassiveSessionBound(binding) || !WorldIsCurrent()) return;
+                // Reserve before transport callbacks, including failed/partial
+                // broadcasts. Reentrant producer hints remain dirty.
+                if (!DungeonSnapshotCodec.EnsureWireFieldCoverage()) return;
+                lastSentSequence++;
+                if (target.Transport.BroadcastDungeonSync(payload) &&
+                    IsPassiveSessionBound(binding) && target.IsCurrent() && WorldIsCurrent())
+                {
+                    nextSnapshotAt = now + SnapshotIntervalSeconds;
+                    retryNotBefore = 0f;
                 }
             }
-            catch (Exception ex)
-            {
-                CoopMod.Logger.LogWarning($"{LogPrefix} Error processing message: {ex.Message}");
-            }
+            catch (Exception ex) { Warn("Dungeon snapshot remains due for retry: " + ex.Message); }
+            finally { sendingRegistry = false; }
         }
 
-        private void HandleDungeonSeedSync(BinaryReader reader, CSteamID senderID)
-        {
-            if (!CheckSequence(reader, senderID)) return;
+        // Called by the outer reader before the declared length can allocate.
+        internal bool CanReceiveFrom(CSteamID sender) => TryGetAuthorizedSender(sender, out _);
 
-            int seed = reader.ReadInt32();
-            if (MainGame.me?.save != null)
-            {
-                MainGame.me.save.dungeon_seed = seed;
-                MainGame.me.save.dungeons.SetGlobalSeed(seed);
-                CoopMod.Logger.LogInfo($"{LogPrefix} Applied dungeon seed: {seed}");
-            }
+        private bool TryGetAuthorizedSender(CSteamID sender, out ActorOperationSessionBinding binding)
+        {
+            binding = null;
+            return IsSyncEnabled && IsOnline && !IsHost && MainGame.game_started &&
+                TryGetSession(ActorOperationSessionRole.Client, out binding) &&
+                sender.m_SteamID == binding.HostSteamId &&
+                SteamP2PManager.Instance?.IsCurrentLobbyMember(sender) == true;
         }
 
-        private void HandleDungeonLevelState(BinaryReader reader, CSteamID senderID)
+        private void OnDungeonSyncReceived(CSteamID sender, byte[] payload)
         {
-            if (!CheckSequence(reader, senderID)) return;
-
-            int dungeonLevel = reader.ReadInt32();
-            bool isEmpty = reader.ReadBoolean();
-            string presetName = reader.ReadString();
-            int seed = reader.ReadInt32();
-            int randomCallsCount = reader.ReadInt32();
-            bool isCompleted = reader.ReadBoolean();
-
-            if (MainGame.me?.save == null) return;
-
-            var savedDungeon = MainGame.me.save.dungeons.GetSavedDungeon(dungeonLevel);
-            savedDungeon.is_empty = isEmpty;
-            savedDungeon.dungeon_preset_name = presetName;
-            savedDungeon.seed = seed;
-            savedDungeon.random_calls_count = randomCallsCount;
-            savedDungeon.is_completed = isCompleted;
-
-            int objCount = reader.ReadUInt16();
-            savedDungeon.objects.Clear();
-            for (int i = 0; i < objCount; i++)
+            // A transport callback can precede the first live scene update. Do
+            // not let WorldTarget's root pin become the first native lookup.
+            if (!MainGame.game_started || applyingRegistry ||
+                !DungeonSnapshotCodec.EnsureWireFieldCoverage()) return;
+            applyingRegistry = true;
+            object cycle = receiverCycle;
+            try
             {
-                var obj = new SavedDungeonObject();
-                obj.name = reader.ReadString();
-                float posX = reader.ReadSingle();
-                float posY = reader.ReadSingle();
-                obj.local_position = new Vector2(posX, posY);
-                byte typeByte = reader.ReadByte();
-                obj.type = (SavedDungeonObject.SavedDungeonObjectType)typeByte;
-                bool mobIsAlive = reader.ReadBoolean();
-                if (obj.type == SavedDungeonObject.SavedDungeonObjectType.Mob)
+                // Pin before Steam callbacks so delivery cannot be silently
+                // retargeted into a replacement world by a callback.
+                var target = new WorldTarget();
+                if (!target.IsCurrent() || !TryGetAuthorizedSender(sender, out var binding) ||
+                    !target.IsCurrent() || !DungeonSnapshotCodec.TryDecode(payload,
+                        binding.LobbyId, binding.HostSteamId, binding.Epoch, out var snapshot)) return;
+                if (!DungeonSnapshotCodec.EnsureWireFieldCoverage()) return;
+                EnsureSequenceBinding(binding);
+                if (!BindWorld(target) || snapshot.Sequence <= lastAppliedSequence) return;
+                if (!DungeonSnapshotCodec.EnsureWireFieldCoverage()) return;
+                if (pending != null && !pending.Target.IsCurrent()) pending = null;
+                if (pending != null && snapshot.Sequence <= pending.Snapshot.Sequence) return;
+                if (!IsCurrentSession(binding) || !ReferenceEquals(receiverCycle, cycle) || !target.IsCurrent() ||
+                    !IsPassiveSessionBound(binding) || !WorldIsCurrent()) return;
+                if (!DungeonSnapshotCodec.EnsureWireFieldCoverage()) return;
+                // One immutable complete candidate; invalid packets cannot
+                // displace it. Never accumulate a per-floor delta backlog.
+                pending = new PendingSnapshot(sender, binding, target, snapshot);
+            }
+            catch (Exception ex) { Warn("Rejected dungeon snapshot without changing the save: " + ex.Message); }
+            finally { applyingRegistry = false; }
+            TryApplyPending();
+        }
+
+        private void TryApplyPending()
+        {
+            if (applyingRegistry || pending == null || GlobalRemoteApplyActive ||
+                !DungeonSnapshotCodec.EnsureWireFieldCoverage()) return;
+            applyingRegistry = true;
+            PendingSnapshot offer = pending;
+            try
+            {
+                if (!offer.Target.IsCurrent() || !IsPassiveSessionBound(offer.Binding) || !WorldIsCurrent())
                 {
-                    obj.mob_is_alive = mobIsAlive;
+                    if (ReferenceEquals(pending, offer)) pending = null;
+                    return;
                 }
-                savedDungeon.objects.Add(obj);
+                // TextureDrawer retains and mutates its SavedDungeon alias.
+                // Wait for native teardown; do not rebind live actors or run
+                // DrawTexture, teleport, callbacks or UpdateDungeonState here.
+                // Pending offers are polled while a floor is active. Use only
+                // the pinned cheap shape check here; registry membership is
+                // rescanned at the actual prepare and publish boundaries below.
+                if (!offer.Target.CanPublish(verifyRegistryMembership: false)) return;
+                if (!DungeonSnapshotCodec.EnsureWireFieldCoverage()) return;
+                float now = Time.realtimeSinceStartup;
+                if (now < offer.RetryNotBefore) return;
+                offer.RetryNotBefore = now + RetryIntervalSeconds;
+                if (!TryGetAuthorizedSender(offer.Sender, out var current) ||
+                    !SameSession(current, offer.Binding) || !offer.Target.IsCurrent() ||
+                    !offer.Target.CanPublish() ||
+                    !DungeonRegistryState.TryCapture(offer.Target.Save, out var original) ||
+                    !DungeonRegistryState.TryMaterialize(offer.Snapshot, out var replacement, out var prepared)) return;
+                var lifetime = ReceiverBaselineLifetimeToken as ReceiverBaselineLifetime;
+                DungeonNativeReleasePin preparedNativeRelease = null;
+                if (lifetime != null && (offer.Target.NativeReleasePin == null ||
+                    !offer.Target.NativeReleasePin.TryPreparePublication(offer.Target.Save,
+                        offer.Target.Save.dungeons, replacement, prepared.Identity,
+                        out preparedNativeRelease))) return;
+                if (!TryGetAuthorizedSender(offer.Sender, out current) ||
+                    !SameSession(current, offer.Binding)) return;
+                var story = PrepareStoryProjection(offer.Target, offer.Binding, offer.Snapshot,
+                    replacement, prepared.Identity);
+                // All potentially reentrant native calls are finished. The
+                // publication consists only of plain field assignments.
+                if (!DungeonSnapshotCodec.EnsureWireFieldCoverage() || GlobalRemoteApplyActive ||
+                    !ReferenceEquals(pending, offer) || !offer.Target.IsCurrent() ||
+                    !offer.Target.CanPublish() || !original.IsStillCurrent() || !prepared.IsStillCurrent() ||
+                    !IsPassiveSessionBound(offer.Binding) || !WorldIsCurrent() ||
+                    offer.Snapshot.Sequence <= lastAppliedSequence) return;
+                offer.Target.Save.dungeons = replacement;
+                offer.Target.Save.dungeon_seed = offer.Snapshot.GlobalSeed;
+                lastAppliedSequence = offer.Snapshot.Sequence;
+                installedStoryProjection = story;
+                lifetime?.RetainPublication(replacement, prepared.Identity, preparedNativeRelease);
+                pending = null;
             }
-
-            CoopMod.Logger.LogInfo($"{LogPrefix} Applied dungeon level state: level={dungeonLevel}, completed={isCompleted}, objects={objCount}");
+            catch (Exception ex) { Warn("Dungeon snapshot is waiting for safe publication: " + ex.Message); }
+            finally { applyingRegistry = false; }
         }
 
-        private void HandleDungeonEnter(BinaryReader reader, CSteamID senderID)
+        private sealed class PendingSnapshot
         {
-            if (!CheckSequence(reader, senderID)) return;
-
-            int dungeonLevel = reader.ReadInt32();
-            CoopMod.Logger.LogInfo($"{LogPrefix} Host entered dungeon level {dungeonLevel}");
+            internal readonly CSteamID Sender;
+            internal readonly ActorOperationSessionBinding Binding;
+            internal readonly WorldTarget Target;
+            internal readonly DungeonRegistrySnapshot Snapshot;
+            internal float RetryNotBefore;
+            internal PendingSnapshot(CSteamID sender, ActorOperationSessionBinding binding,
+                WorldTarget target, DungeonRegistrySnapshot snapshot)
+            { Sender = sender; Binding = binding; Target = target; Snapshot = snapshot; }
         }
 
-        private void HandleDungeonExit(BinaryReader reader, CSteamID senderID)
+        private sealed class WorldPin
         {
-            if (!CheckSequence(reader, senderID)) return;
-
-            CoopMod.Logger.LogInfo($"{LogPrefix} Host exited dungeon");
-        }
-
-        private void HandleDungeonMobKill(BinaryReader reader, CSteamID senderID)
-        {
-            if (!CheckSequence(reader, senderID)) return;
-
-            string mobName = reader.ReadString();
-            float posX = reader.ReadSingle();
-            float posY = reader.ReadSingle();
-
-            if (MainGame.me?.dungeon_root?.dungeon_is_loaded_now != true) return;
-            if (MainGame.me?.dungeon_root?.cur_saved_dungeon == null) return;
-
-            var savedDungeon = MainGame.me.dungeon_root.cur_saved_dungeon;
-            for (int i = savedDungeon.objects.Count - 1; i >= 0; i--)
+            private readonly MainGame game;
+            private readonly GameSave save;
+            private readonly object map, objects;
+            private readonly Transform root;
+            private readonly TextureDrawer dungeon;
+            internal WorldPin(WorldTarget target)
             {
-                var obj = savedDungeon.objects[i];
-                if (obj.type == SavedDungeonObject.SavedDungeonObjectType.Mob
-                    && obj.name == mobName
-                    && Mathf.Approximately(obj.local_position.x, posX)
-                    && Mathf.Approximately(obj.local_position.y, posY))
+                game = target.Game; save = target.Save; map = save?.map;
+                objects = WorldMap.objs; root = game?.world_root;
+                DungeonFloorRootAccess.TryGetCurrentRoot(game, out TextureDrawer currentDungeon);
+                dungeon = currentDungeon;
+            }
+            internal TextureDrawer Dungeon => dungeon;
+            internal GameSave Save => save;
+            internal bool IsCurrent() => game != null && save != null && root != null && dungeon != null &&
+                map != null && objects != null && ReferenceEquals(MainGame.me, game) &&
+                ReferenceEquals(game.save, save) && ReferenceEquals(save.map, map) &&
+                ReferenceEquals(WorldMap.objs, objects) && ReferenceEquals(game.world_root, root) &&
+                DungeonFloorRootAccess.TryGetCurrentRoot(game, out TextureDrawer currentDungeon) &&
+                ReferenceEquals(currentDungeon, dungeon);
+        }
+
+        private sealed class WorldTarget
+        {
+            internal readonly MainGame Game = MainGame.me;
+            internal readonly GameSave Save;
+            internal readonly SteamP2PManager Transport = SteamP2PManager.Instance;
+            private readonly SavedDungeonsList registry;
+            private readonly WorldPin pin;
+            private DungeonNativeReleasePin releasePin;
+            private bool releaseInvalidated;
+            internal WorldTarget()
+            {
+                Save = Game?.save;
+                registry = Save?.dungeons;
+                pin = new WorldPin(this);
+            }
+            internal bool IsCurrent() => MainGame.game_started && pin.IsCurrent() && registry != null &&
+                ReferenceEquals(Save.dungeons, registry) && Transport != null &&
+                ReferenceEquals(SteamP2PManager.Instance, Transport);
+            internal DungeonNativeReleasePin NativeReleasePin => releasePin;
+            internal bool CanPublish(bool verifyRegistryMembership = true)
+            {
+                if (!IsCurrent() || Dungeon == null || releaseInvalidated) return false;
+                if (releasePin == null)
                 {
-                    obj.mob_is_alive = false;
-                    savedDungeon.objects[i] = obj;
-                    CoopMod.Logger.LogInfo($"{LogPrefix} Marked mob as dead: {mobName} at ({posX:F1},{posY:F1})");
-                    break;
+                    if (!DungeonNativeReleasePin.TryCapture(Save, registry, Dungeon, out releasePin)) return false;
+                    return true;
                 }
+                if (releasePin.IsCurrent(Save, registry, Dungeon, verifyRegistryMembership)) return true;
+                releasePin = null;
+                releaseInvalidated = true;
+                return false;
             }
-
-            MainGame.me.dungeon_root.UpdateDungeonState();
+            private TextureDrawer Dungeon => pin.Dungeon;
         }
 
-        private void HandleDungeonObjectInteract(BinaryReader reader, CSteamID senderID)
+        private bool BindWorld(WorldTarget target)
         {
-            if (!CheckSequence(reader, senderID)) return;
-
-            string objId = reader.ReadString();
-            float posX = reader.ReadSingle();
-            float posY = reader.ReadSingle();
-
-            if (MainGame.me?.dungeon_root?.dungeon_is_loaded_now != true) return;
-            if (MainGame.me?.dungeon_root?.cur_saved_dungeon == null) return;
-
-            var savedDungeon = MainGame.me.dungeon_root.cur_saved_dungeon;
-            bool found = false;
-            for (int i = 0; i < savedDungeon.objects.Count; i++)
-            {
-                var obj = savedDungeon.objects[i];
-                if (obj.name == objId
-                    && Mathf.Approximately(obj.local_position.x, posX)
-                    && Mathf.Approximately(obj.local_position.y, posY))
-                {
-                    found = true;
-                    break;
-                }
-            }
-
-            if (!found)
-            {
-                var newObj = new SavedDungeonObject();
-                newObj.name = objId;
-                newObj.local_position = new Vector2(posX, posY);
-                newObj.type = SavedDungeonObject.SavedDungeonObjectType.WGO;
-                savedDungeon.objects.Add(newObj);
-                CoopMod.Logger.LogInfo($"{LogPrefix} Added interacted dungeon object: {objId} at ({posX:F1},{posY:F1})");
-            }
+            if (!target.IsCurrent() || worldInvalidated) return false;
+            if (worldPin == null) worldPin = new WorldPin(target);
+            if (!worldPin.IsCurrent()) worldInvalidated = true;
+            return !worldInvalidated;
         }
 
-        private void HandleDungeonLevelCompleted(BinaryReader reader, CSteamID senderID)
+        private bool WorldIsCurrent()
         {
-            if (!CheckSequence(reader, senderID)) return;
+            if (worldPin != null && !worldPin.IsCurrent()) worldInvalidated = true;
+            return worldPin != null && !worldInvalidated;
+        }
 
-            int dungeonLevel = reader.ReadInt32();
-            if (MainGame.me?.save == null) return;
+        private void EnsureSequenceBinding(ActorOperationSessionBinding binding)
+        {
+            if (SameSession(sequenceBinding, binding)) return;
+            sequenceBinding = binding;
+            lastSentSequence = lastAppliedSequence = 0;
+            pending = null;
+            worldPin = null;
+            worldInvalidated = false;
+            receiverBaselineLifetime = null;
+            installedStoryProjection = null;
+        }
 
-            var savedDungeon = MainGame.me.save.dungeons.GetSavedDungeon(dungeonLevel);
-            savedDungeon.is_completed = true;
-            CoopMod.Logger.LogInfo($"{LogPrefix} Marked dungeon level {dungeonLevel} as completed");
+        private bool IsCurrentSession(ActorOperationSessionBinding expected) =>
+            IsSyncEnabled && IsOnline && TryGetSession(expected.Role, out var current) &&
+            SameSession(current, expected) && IsHost == (expected.Role == ActorOperationSessionRole.Host);
+
+        private bool IsPassiveSessionBound(ActorOperationSessionBinding expected) =>
+            IsSyncEnabled && IsOnline && SteamManager.Initialized && expected != null &&
+            SteamLobbyManager.Instance?.IsInLobby == true &&
+            SteamLobbyManager.Instance.CurrentLobbyID.m_SteamID == expected.LobbyId &&
+            IsHost == (expected.Role == ActorOperationSessionRole.Host) &&
+            SameSession(sequenceBinding, expected) &&
+            ActorOperationSession.TryGetCurrent(expected.LobbyId, expected.LocalActorSteamId,
+                expected.HostSteamId, out var current, out _) && SameSession(current, expected);
+
+        private static bool SameSession(ActorOperationSessionBinding a, ActorOperationSessionBinding b) =>
+            a != null && b != null && a.LobbyId == b.LobbyId && a.HostSteamId == b.HostSteamId &&
+            a.Epoch == b.Epoch && a.LocalActorSteamId == b.LocalActorSteamId && a.Role == b.Role;
+
+        private static bool TryGetSession(ActorOperationSessionRole role,
+            out ActorOperationSessionBinding binding)
+        {
+            binding = null;
+            if (!SteamManager.Initialized) return false;
+            SteamLobbyManager lobby = SteamLobbyManager.Instance;
+            CSteamID lobbyId = lobby?.CurrentLobbyID ?? CSteamID.Nil;
+            if (lobby?.IsInLobby != true || lobbyId == CSteamID.Nil) return false;
+            CSteamID actor = SteamUser.GetSteamID();
+            CSteamID owner = SteamMatchmaking.GetLobbyOwner(lobbyId);
+            if (!SteamManager.Initialized || !ReferenceEquals(SteamLobbyManager.Instance, lobby) ||
+                !lobby.IsInLobby || lobby.CurrentLobbyID != lobbyId || SteamUser.GetSteamID() != actor) return false;
+            return ActorOperationSession.TryGetCurrent(lobbyId.m_SteamID, actor.m_SteamID,
+                owner.m_SteamID, out binding, out _) && binding != null && binding.Epoch != 0 && binding.Role == role;
+        }
+
+        private void Warn(string message)
+        {
+            if (Time.realtimeSinceStartup < nextWarningAt) return;
+            nextWarningAt = Time.realtimeSinceStartup + SnapshotIntervalSeconds;
+            CoopMod.Logger.LogWarning(LogPrefix + " " + message);
         }
     }
 }

@@ -24,6 +24,7 @@ namespace GraveyardKeeperCoop.UI
         private UITexture _background;
         private UIPanel _logClipPanel;
         private UILabel _logLabel;
+        private ChatHistoryRenderer _historyRenderer;
         private UITexture _completionListBackground;
         private readonly UILabel[] _completionOptionLabels =
             new UILabel[MAX_VISIBLE_COMPLETIONS];
@@ -48,7 +49,7 @@ namespace GraveyardKeeperCoop.UI
         private bool _endingSession;
 
         // Chat history
-        private readonly List<string> _history = new List<string>(256);
+        private readonly List<ChatHistoryEntry> _history = new List<ChatHistoryEntry>(256);
         private const int MAX_HISTORY = 200;
 
         // Auto-fade state — after INACTIVITY_HIDE_SEC with no new messages and no typing,
@@ -232,6 +233,13 @@ namespace GraveyardKeeperCoop.UI
                 -CLIP_HEIGHT * 0.5f + PADDING,
                 0f
             );
+
+            var maskGO = NGUITools.AddChild(logGO);
+            maskGO.name = "ChatSenderOutlineMask";
+            var maskLabel = maskGO.AddComponent<UILabel>();
+            _historyRenderer = new ChatHistoryRenderer(
+                _logLabel, maskLabel, -PADDING, CLIP_HEIGHT - PADDING);
+            _historyRenderer.SetEntries(_history);
 
             // Prefix-preserving completions render behind the live input so only the
             // gray suffix remains visible. Completions that insert quotes or normalize
@@ -435,137 +443,143 @@ namespace GraveyardKeeperCoop.UI
 
         private void Update()
         {
-            // Retry setup if the next-frame coroutine was interrupted by a scene
-            // transition. This component remains active independently of HUD.Hide().
-            if (_input == null && !TryFinishInputSetup())
-                return;
-
-            if (Screen.width != _lastScreenWidth || Screen.height != _lastScreenHeight)
+            long __hotSection = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            try
             {
-                CoopMod.Logger.LogInfo($"[ChatOverlay] Resolution changed from {_lastScreenWidth}x{_lastScreenHeight} to {Screen.width}x{Screen.height}");
-                RepositionToBottomLeft();
-            }
-
-            bool enterDown = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
-            bool yDown = Input.GetKeyDown(KeyCode.Y);
-            bool openDown = enterDown || yDown;
-            bool escapeDown = Input.GetKeyDown(KeyCode.Escape);
-            bool currentlyFocused = _focused || _input.isSelected;
-            bool allGuisClosed = BaseGUI.all_guis_closed;
-
-            // Presentation has its own lifecycle. Input may be blocked by a
-            // cutscene or another GUI, but that must not pin stale chat on screen.
-            if (!_faded && !currentlyFocused &&
-                Time.unscaledTime - _lastActivityTime >= INACTIVITY_HIDE_SEC)
-            {
-                FadeOut();
-            }
-
-            bool gameplayInputAllowed = MainGame.me?.player_char != null &&
-                                        MainGame.me.player_char.control_enabled &&
-                                        DialogueSync.Instance?.IsInSyncedDialogue != true &&
-                                        allGuisClosed;
-            // Y is an unambiguous chat command, so allow it during dialogue and
-            // cinematics. Enter remains gated there because the game also uses it
-            // to advance speech. Once chat owns focus, keep accepting submit/cancel
-            // input even if the cutscene changes player-control state underneath it.
-            bool explicitChatInputAllowed = !LoadingGUI.is_shown &&
-                                            (yDown || currentlyFocused);
-            bool inputAllowed = gameplayInputAllowed || explicitChatInputAllowed;
-            if (!inputAllowed)
-            {
-                _inputWasAllowed = false;
-                if (openDown)
-                {
-                    CoopMod.Logger.LogInfo(
-                        $"[ChatOverlay] Open key blocked: " +
-                        $"control={MainGame.me?.player_char?.control_enabled}, " +
-                        $"dialogue={DialogueSync.Instance?.IsInSyncedDialogue == true}, " +
-                        $"allGuisClosed={BaseGUI.all_guis_closed}");
-                }
-                return;
-            }
-
-            if (!_inputWasAllowed)
-            {
-                // Do not reuse the Return press that may have just closed a dialogue
-                // or game window. Y is an explicit chat-only command and must not be
-                // swallowed by this debounce; neither transition should auto-reveal chat.
-                _inputWasAllowed = true;
-                _acceptInputAfterTime = Time.unscaledTime + 0.15f;
-                if (!yDown)
+                // Retry setup if the next-frame coroutine was interrupted by a scene
+                // transition. This component remains active independently of HUD.Hide().
+                if (_input == null && !TryFinishInputSetup())
                     return;
-            }
-
-            if (Time.unscaledTime < _acceptInputAfterTime && !yDown)
-                return;
-
-            if (enterDown && currentlyFocused)
-            {
-                SubmitCurrentInput("Update");
-                return;
-            }
-
-            // Enter or Y - open/focus the chat when we're not already typing.
-            // Once focused, Y remains ordinary text and Enter submits.
-            // Works whether the overlay is faded or fully visible.
-            if (openDown && !currentlyFocused)
-            {
-                CoopMod.Logger.LogInfo($"[ChatOverlay] Open key pressed - revealing + focusing input (faded={_faded})");
-                if (_faded) Reveal();
-                _focused = true;
-                try
+    
+                if (Screen.width != _lastScreenWidth || Screen.height != _lastScreenHeight)
                 {
-                    UICamera.selectedObject = _input.gameObject;
-                    _input.isSelected = true;
-                    UICamera.Notify(_input.gameObject, "OnSelect", true);
+                    CoopMod.Logger.LogInfo($"[ChatOverlay] Resolution changed from {_lastScreenWidth}x{_lastScreenHeight} to {Screen.width}x{Screen.height}");
+                    RepositionToBottomLeft();
                 }
-                catch (System.Exception ex)
+    
+                bool enterDown = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
+                bool yDown = Input.GetKeyDown(KeyCode.Y);
+                bool openDown = enterDown || yDown;
+                bool escapeDown = Input.GetKeyDown(KeyCode.Escape);
+                bool currentlyFocused = _focused || _input.isSelected;
+                bool allGuisClosed = BaseGUI.all_guis_closed;
+    
+                // Presentation has its own lifecycle. Input may be blocked by a
+                // cutscene or another GUI, but that must not pin stale chat on screen.
+                if (!_faded && !currentlyFocused &&
+                    Time.unscaledTime - _lastActivityTime >= INACTIVITY_HIDE_SEC)
                 {
-                    CoopMod.Logger.LogWarning($"[ChatOverlay] Failed to focus input: {ex.Message}");
+                    FadeOut();
                 }
-                BumpActivity();
-                return;
+    
+                bool gameplayInputAllowed = MainGame.me?.player_char != null &&
+                                            MainGame.me.player_char.control_enabled &&
+                                            DialogueSync.Instance?.IsInSyncedDialogue != true &&
+                                            allGuisClosed;
+                // Y is an unambiguous chat command, so allow it during dialogue and
+                // cinematics. Enter remains gated there because the game also uses it
+                // to advance speech. Once chat owns focus, keep accepting submit/cancel
+                // input even if the cutscene changes player-control state underneath it.
+                bool explicitChatInputAllowed = !LoadingGUI.is_shown &&
+                                                (yDown || currentlyFocused);
+                bool inputAllowed = gameplayInputAllowed || explicitChatInputAllowed;
+                if (!inputAllowed)
+                {
+                    _inputWasAllowed = false;
+                    if (openDown)
+                    {
+                        CoopMod.Logger.LogInfo(
+                            $"[ChatOverlay] Open key blocked: " +
+                            $"control={MainGame.me?.player_char?.control_enabled}, " +
+                            $"dialogue={DialogueSync.Instance?.IsInSyncedDialogue == true}, " +
+                            $"allGuisClosed={BaseGUI.all_guis_closed}");
+                    }
+                    return;
+                }
+    
+                if (!_inputWasAllowed)
+                {
+                    // Do not reuse the Return press that may have just closed a dialogue
+                    // or game window. Y is an explicit chat-only command and must not be
+                    // swallowed by this debounce; neither transition should auto-reveal chat.
+                    _inputWasAllowed = true;
+                    _acceptInputAfterTime = Time.unscaledTime + 0.15f;
+                    if (!yDown)
+                        return;
+                }
+    
+                if (Time.unscaledTime < _acceptInputAfterTime && !yDown)
+                    return;
+    
+                if (enterDown && currentlyFocused)
+                {
+                    SubmitCurrentInput("Update");
+                    return;
+                }
+    
+                // Enter or Y - open/focus the chat when we're not already typing.
+                // Once focused, Y remains ordinary text and Enter submits.
+                // Works whether the overlay is faded or fully visible.
+                if (openDown && !currentlyFocused)
+                {
+                    CoopMod.Logger.LogInfo($"[ChatOverlay] Open key pressed - revealing + focusing input (faded={_faded})");
+                    if (_faded) Reveal();
+                    _focused = true;
+                    try
+                    {
+                        UICamera.selectedObject = _input.gameObject;
+                        _input.isSelected = true;
+                        UICamera.Notify(_input.gameObject, "OnSelect", true);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        CoopMod.Logger.LogWarning($"[ChatOverlay] Failed to focus input: {ex.Message}");
+                    }
+                    BumpActivity();
+                    return;
+                }
+    
+                // Escape — cancel typing.
+                if (escapeDown && currentlyFocused)
+                {
+                    _input.value = "";
+                    ClearCommandSuggestion();
+                    UICamera.selectedObject = null;
+                    _input.isSelected = false;
+                    _focused = false;
+                    BumpActivity();
+                    return;
+                }
+    
+                // Tab — autocomplete command arguments.
+                if (Input.GetKeyDown(KeyCode.Tab) && currentlyFocused && _input.value.TrimStart().StartsWith("/"))
+                {
+                    if (CanApplyCommandSuggestion())
+                        ApplyCommandSuggestion();
+                    StartCoroutine(RestoreCommandInputFocusAfterTab());
+                    BumpActivity();
+                    return;
+                }
+    
+                // Up/Down select a completion without changing the command. The caret is
+                // restored at the end after NGUI has processed the same key event.
+                if (currentlyFocused && TryNavigateCommandSuggestions())
+                {
+                    StartCoroutine(RestoreCommandInputCaretAfterNavigation());
+                    BumpActivity();
+                    return;
+                }
+    
+                // While the user is actively typing, keep the overlay awake.
+                if (currentlyFocused)
+                {
+                    _lastActivityTime = Time.unscaledTime;
+                }
+    
+                RefreshCommandSuggestion(currentlyFocused);
+            
             }
-
-            // Escape — cancel typing.
-            if (escapeDown && currentlyFocused)
-            {
-                _input.value = "";
-                ClearCommandSuggestion();
-                UICamera.selectedObject = null;
-                _input.isSelected = false;
-                _focused = false;
-                BumpActivity();
-                return;
-            }
-
-            // Tab — autocomplete command arguments.
-            if (Input.GetKeyDown(KeyCode.Tab) && currentlyFocused && _input.value.TrimStart().StartsWith("/"))
-            {
-                if (CanApplyCommandSuggestion())
-                    ApplyCommandSuggestion();
-                StartCoroutine(RestoreCommandInputFocusAfterTab());
-                BumpActivity();
-                return;
-            }
-
-            // Up/Down select a completion without changing the command. The caret is
-            // restored at the end after NGUI has processed the same key event.
-            if (currentlyFocused && TryNavigateCommandSuggestions())
-            {
-                StartCoroutine(RestoreCommandInputCaretAfterNavigation());
-                BumpActivity();
-                return;
-            }
-
-            // While the user is actively typing, keep the overlay awake.
-            if (currentlyFocused)
-            {
-                _lastActivityTime = Time.unscaledTime;
-            }
-
-            RefreshCommandSuggestion(currentlyFocused);
+            finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("Hot.ChatOverlay", __hotSection); }
         }
 
         private void RefreshCommandSuggestion(bool currentlyFocused)
@@ -1052,7 +1066,7 @@ namespace GraveyardKeeperCoop.UI
 
             // Add to local history
             string myName = SteamFriends.GetPersonaName() ?? "Player";
-            AddLine(FormatMessage(myName, text, true));
+            AddEntry(FormatMessage(myName, text, true, SteamUser.GetSteamID()));
 
             // Show chat bubble above local player if enabled
             if (AreChatBubblesEnabled())
@@ -1062,8 +1076,10 @@ namespace GraveyardKeeperCoop.UI
             }
 
             // Send via lobby chat
+            // The stored line keeps the local Steam ID; the broadcast string is
+            // the unchanged "Name: message" form.
             string formattedMsg = $"{myName}: {text}";
-            ChatManager.AddMessage(formattedMsg);
+            ChatManager.AddPlayerMessage(SteamUser.GetSteamID().m_SteamID, myName, text);
             Multiplayer.LobbyChatSync.BroadcastChatMessage(formattedMsg);
         }
 
@@ -1075,7 +1091,7 @@ namespace GraveyardKeeperCoop.UI
             string text,
             Steamworks.CSteamID senderID = default)
         {
-            AddLine(FormatMessage(senderName, text, false));
+            AddEntry(FormatMessage(senderName, text, false, senderID));
 
             // Show chat bubble above remote player if enabled
             if (AreChatBubblesEnabled())
@@ -1100,17 +1116,23 @@ namespace GraveyardKeeperCoop.UI
             if (string.IsNullOrEmpty(richText))
                 return;
 
-            _history.Add(richText);
+            AddEntry(ChatHistoryEntry.RichText(richText));
+        }
+
+        private void AddEntry(ChatHistoryEntry entry)
+        {
+            if (_endingSession)
+                return;
+
+            _history.Add(entry);
             if (_history.Count > MAX_HISTORY)
                 _history.RemoveRange(0, _history.Count - MAX_HISTORY);
 
-            CoopMod.Logger.LogInfo($"[ChatOverlay] AddLine history={_history.Count}: {richText}");
+            CoopMod.Logger.LogInfo($"[ChatOverlay] AddLine history={_history.Count}: {entry.Text}");
 
-            if (_logLabel != null)
+            if (_historyRenderer != null)
             {
-                _logLabel.text = string.Join("\n", _history.ToArray());
-                _logLabel.ProcessText();
-                _logLabel.MarkAsChanged();
+                _historyRenderer.SetEntries(_history);
                 _logClipPanel?.Refresh();
                 _panel?.Refresh();
             }
@@ -1129,13 +1151,24 @@ namespace GraveyardKeeperCoop.UI
         }
 
         /// <summary>
-        /// Format a chat message with timestamp and color
+        /// Format a chat message with timestamp and the sender's campaign colour.
+        /// An unassigned sender keeps the previous reader-friendly fallback hue.
         /// </summary>
-        private string FormatMessage(string sender, string text, bool isMe)
+        private ChatHistoryEntry FormatMessage(
+            string sender,
+            string text,
+            bool isMe,
+            Steamworks.CSteamID senderID = default)
         {
             var time = DateTime.Now.ToString("HH:mm");
-            var nameColor = isMe ? "00FF00" : "00FFFF"; // Green for self, cyan for others
-            return $"[{time}] [{nameColor}][b]{sender}[/b][-]: {text}";
+            string nameColor = senderID.m_SteamID != 0UL
+                ? PlayerIdentificationColors.GetBrightHexOrNull(senderID.m_SteamID)
+                : null;
+            if (string.IsNullOrEmpty(nameColor))
+                nameColor = isMe ? "00FF00" : "00FFFF";
+            string outline = PlayerIdentificationColors.TryGetOutlineRgb(
+                senderID.m_SteamID, out PlayerIdentificationRgb rgb) ? rgb.ToHexRgb() : null;
+            return ChatHistoryEntry.Player(time, sender, text, nameColor, outline);
         }
 
         public void Show()
@@ -1177,6 +1210,7 @@ namespace GraveyardKeeperCoop.UI
             _focused = false;
             ClearCommandSuggestion();
             _history.Clear();
+            _historyRenderer?.SetEntries(_history);
             if (_logLabel != null)
             {
                 _logLabel.text = string.Empty;

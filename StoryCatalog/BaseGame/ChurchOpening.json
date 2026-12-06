@@ -1,8 +1,29 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "base-game.church-opening",
   "campaign": "BaseGame",
   "chapter": "FiveQualityGraveyardThroughFinalCeremonyAndGerryMortuaryFollowups",
+  "playerParameters": [
+    {"key": "_rel_npc_bishop", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_inquisitor", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_merchant", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_royal_box", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "body_min", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "church_level", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 100},
+    {"key": "cup_20_reached", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "first_sermon", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "first_time_preaching", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ghost_comes_2_home_after_1st_burial", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "ghost_talk_after_2nd_church_upgr", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "got_stamp", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "got_town_pass", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "met_bishop", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "prayed_this_week", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "preaching_is_locked", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "skull_talk_after_1st_church_upgr", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "skull_talk_after_2nd_church_upgr", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "skull_talk_after_aristocrat", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "ghost_come_after_1st_burial",
@@ -20,7 +41,7 @@
         "arrowWgoCustomTag": "",
         "arrowWgoObjectId": "",
         "successRewards": [
-          { "type": "ghost_comes_2_home_after_1st_burial", "amount": 1.0 }
+          { "type": "ghost_comes_2_home_after_1st_burial", "amount": 1.0, "ownership": "shared_campaign" }
         ],
         "failureRewards": []
       },
@@ -29,7 +50,14 @@
         "eligibleInitiator": "any_player",
         "livePresentationOwner": "initiating_player",
         "observerQuestApplication": "durable_state_only",
-        "personalRewardDelivery": "party_exactly_once"
+        "personalRewardDelivery": "party_exactly_once",
+        "observerSuccess": {
+          "globalScripts": [],
+          "playerParamRepairs": [
+            { "key": "ghost_comes_2_home_after_1st_burial", "value": 1.0, "ownership": "shared_campaign" }
+          ],
+          "personalItemGrants": []
+        }
       },
       "completionChecks": []
     }
@@ -42,12 +70,12 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 10.0 },
-        { "key": "met_bishop", "value": 1.0 },
-        { "key": "church_level", "value": 1.0 },
-        { "key": "cup_20_reached", "value": 1.0 },
-        { "key": "body_min", "value": 1.0 },
-        { "key": "body_max", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 10.0, "ownership": "shared_campaign" },
+        { "key": "met_bishop", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "body_min", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "body_max", "value": 1.0, "ownership": "contextual_split" }
       ],
       "unlockedTechs": ["Faith"],
       "blacklistedPhrases": ["bishop_2_1b", "bishop_2_1e", "bishop_2_1c"],
@@ -67,9 +95,9 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 10.0 },
-        { "key": "church_level", "value": 1.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 10.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_5_qual", "state": "Complete" }
@@ -89,9 +117,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 20.0 },
-        { "key": "church_level", "value": 1.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 20.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_5_qual", "state": "Complete" },
@@ -122,9 +150,9 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 20.0 },
-        { "key": "church_level", "value": 1.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 20.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_bowls", "state": "Complete" }
@@ -146,9 +174,9 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 20.0 },
-        { "key": "church_level", "value": 1.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 20.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_bowls", "state": "Complete" }
@@ -170,9 +198,9 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 20.0 },
-        { "key": "church_level", "value": 1.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 20.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_bowls", "state": "Complete" }
@@ -194,9 +222,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 25.0 },
-        { "key": "church_level", "value": 1.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 25.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_5_qual", "state": "Complete" },
@@ -222,9 +250,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 25.0 },
-        { "key": "church_level", "value": 1.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 25.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_5_qual", "state": "Complete" },
@@ -250,9 +278,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 30.0 },
-        { "key": "church_level", "value": 1.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 30.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_5_qual", "state": "Complete" },
@@ -278,10 +306,10 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 50.0 },
-        { "key": "church_level", "value": 2.0 },
-        { "key": "cup_20_reached", "value": 1.0 },
-        { "key": "preaching_is_locked", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 50.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "preaching_is_locked", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_5_qual", "state": "Complete" },
@@ -314,12 +342,12 @@
       "taskId": "bishop_rcitezen",
       "activeStates": ["Complete"],
       "playerParamRepairs": [
-        { "key": "preaching_is_locked", "value": 0.0 }
+        { "key": "preaching_is_locked", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 50.0 },
-        { "key": "church_level", "value": 2.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 50.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": ["Faith", "Research", "The idea of the earth"],
@@ -340,9 +368,9 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 50.0 },
-        { "key": "church_level", "value": 2.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 50.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_rcitezen", "state": "Complete" },
@@ -363,9 +391,9 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 50.0 },
-        { "key": "church_level", "value": 2.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 50.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_rcitezen", "state": "Complete" },
@@ -386,9 +414,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 55.0 },
-        { "key": "church_level", "value": 2.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 55.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_rcitezen", "state": "Complete" },
@@ -409,9 +437,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 55.0 },
-        { "key": "church_level", "value": 2.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 55.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_rcitezen", "state": "Complete" },
@@ -432,9 +460,9 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 50.0 },
-        { "key": "church_level", "value": 2.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 50.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": ["Faith", "Research", "The idea of the earth"],
@@ -452,9 +480,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 60.0 },
-        { "key": "church_level", "value": 2.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 60.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": ["Faith", "Research", "The idea of the earth"],
@@ -473,12 +501,12 @@
       "taskId": "bishop_aristocrat ",
       "activeStates": ["Visible"],
       "playerParamRepairs": [
-        { "key": "preaching_is_locked", "value": 0.0 }
+        { "key": "preaching_is_locked", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 70.0 },
-        { "key": "church_level", "value": 3.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 70.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_rcitezen", "state": "Complete" },
@@ -503,12 +531,12 @@
       "taskId": "bishop_invitation_1",
       "activeStates": ["Visible"],
       "playerParamRepairs": [
-        { "key": "preaching_is_locked", "value": 0.0 }
+        { "key": "preaching_is_locked", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 70.0 },
-        { "key": "church_level", "value": 3.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 70.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_aristocrat ", "state": "Visible" }
@@ -533,12 +561,12 @@
       "taskId": "bishop_aristocrat ",
       "activeStates": ["Complete"],
       "playerParamRepairs": [
-        { "key": "preaching_is_locked", "value": 0.0 }
+        { "key": "preaching_is_locked", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 80.0 },
-        { "key": "church_level", "value": 3.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 80.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_rcitezen", "state": "Complete" },
@@ -563,13 +591,13 @@
       "taskId": "bishop_invitation_2",
       "activeStates": ["Visible"],
       "playerParamRepairs": [
-        { "key": "preaching_is_locked", "value": 0.0 }
+        { "key": "preaching_is_locked", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 70.0 },
-        { "key": "_rel_npc_inquisitor", "value": 60.0 },
-        { "key": "church_level", "value": 3.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 70.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_inquisitor", "value": 60.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_rcitezen", "state": "Complete" },
@@ -595,13 +623,13 @@
       "taskId": "merchant_show",
       "activeStates": ["Complete"],
       "playerParamRepairs": [
-        { "key": "preaching_is_locked", "value": 0.0 }
+        { "key": "preaching_is_locked", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 70.0 },
-        { "key": "_rel_npc_merchant", "value": 90.0 },
-        { "key": "church_level", "value": 3.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 70.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_merchant", "value": 90.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_aristocrat ", "state": "Visible" },
@@ -624,14 +652,14 @@
       "taskId": "bishop_invitation_2",
       "activeStates": ["Complete"],
       "playerParamRepairs": [
-        { "key": "preaching_is_locked", "value": 0.0 }
+        { "key": "preaching_is_locked", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [
-        { "key": "_rel_npc_bishop", "value": 80.0 },
-        { "key": "_rel_npc_inquisitor", "value": 60.0 },
-        { "key": "_rel_npc_merchant", "value": 90.0 },
-        { "key": "church_level", "value": 3.0 },
-        { "key": "cup_20_reached", "value": 1.0 }
+        { "key": "_rel_npc_bishop", "value": 80.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_inquisitor", "value": 60.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_merchant", "value": 90.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "cup_20_reached", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "bishop_aristocrat ", "state": "Visible" },
@@ -653,6 +681,14 @@
         { "objectId": "npc_merchant", "key": "player_knows_about_dream", "value": 1.0 }
       ],
       "personalItemGrants": []
+    }
+  ],
+  "sharedWriteRoots": [
+    {
+      "scriptName": "pray",
+      "reachGraphs": [
+        "pray"
+      ]
     }
   ],
   "cutscenes": [
@@ -678,7 +714,7 @@
           "source": "player_param",
           "key": "cup_20_reached",
           "comparison": ">=",
-          "value": 1.0
+          "value": 1.0, "ownership": "shared_campaign"
         }
       ],
       "cleanupRequirements": [
@@ -686,7 +722,13 @@
         "preserve_locked_time_and_teleports_until_sermon",
         "finalize_open_church_world_state",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_bishop:on_cup_20_reached", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "bishop_first_sermon",
@@ -704,19 +746,19 @@
           "source": "player_param",
           "key": "cup_20_reached",
           "comparison": ">=",
-          "value": 1.0
+          "value": 1.0, "ownership": "shared_campaign"
         },
         {
           "source": "player_param",
           "key": "first_time_preaching",
           "comparison": "==",
-          "value": 0.0
+          "value": 0.0, "ownership": "shared_campaign"
         },
         {
           "source": "player_param",
           "key": "first_sermon",
           "comparison": "==",
-          "value": 0.0
+          "value": 0.0, "ownership": "shared_campaign"
         }
       ],
       "cleanupRequirements": [
@@ -728,7 +770,13 @@
         "finalize_donation_box_access",
         "finalize_bishop_stock_position",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_bishop:on_after_first_time_preaching", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "donkey_after_church_open",
@@ -746,7 +794,13 @@
         "preserve_single_donkey_shit_spawn",
         "finalize_donkey_position",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_donkey:donkey_talk_after_church_open", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gerry_after_first_church_open",
@@ -764,13 +818,13 @@
           "source": "player_param",
           "key": "cup_20_reached",
           "comparison": ">=",
-          "value": 1.0
+          "value": 1.0, "ownership": "shared_campaign"
         },
         {
           "source": "player_param",
           "key": "skull_talk_after_1st_church_upgr",
           "comparison": "==",
-          "value": 0.0
+          "value": 0.0, "ownership": "shared_campaign"
         }
       ],
       "cleanupRequirements": [
@@ -778,7 +832,13 @@
         "restore_camera",
         "consume_first_church_gerry_event",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:skull_talk_after_1st_church_upgr", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "bishop_church_upgrade_world_transition",
@@ -810,7 +870,13 @@
         "restore_player_control",
         "restore_camera",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_bishop:on_upgrade_church", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "bishop_first_big_church_briefing",
@@ -836,7 +902,7 @@
           "source": "player_param",
           "key": "church_level",
           "comparison": ">=",
-          "value": 2.0
+          "value": 2.0, "ownership": "shared_campaign"
         }
       ],
       "cleanupRequirements": [
@@ -846,7 +912,13 @@
         "finalize_bishop_rcitezen_task_state",
         "preserve_participant_facing_up",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_bishop:after_upgrade_1_to_2", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "horadric_after_first_church_upgrade",
@@ -865,7 +937,13 @@
         "consume_first_church_upgrade_horadric_event",
         "do_not_requeue_completed_horadric_followup",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:horadric_after_church_upgrade", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "bishop_cathedral_church_quality_reached",
@@ -893,7 +971,13 @@
         "restore_environment",
         "finalize_bishop_departure_once",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_bishop:bishop_cathidral_cross", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "bishop_cathedral_graveyard_quality_reached",
@@ -912,7 +996,13 @@
         "check_existing_bishop_graveyard_walk_latch_once",
         "do_not_restore_consumed_graveyard_walk_latches",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_bishop:bishop_cathidral_skull", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "bishop_statue_placement",
@@ -941,7 +1031,13 @@
         "restore_camera",
         "finalize_bishop_position",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_bishop:bishop_statue_ready", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "bishop_cathedral_upgrade",
@@ -969,7 +1065,7 @@
           "source": "player_param",
           "key": "church_level",
           "comparison": ">=",
-          "value": 3.0
+          "value": 3.0, "ownership": "shared_campaign"
         }
       ],
       "cleanupRequirements": [
@@ -980,7 +1076,13 @@
         "restore_camera",
         "do_not_replay_consumable_followup_flags",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_bishop:bishop_cathidral_80", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gerry_after_second_church_upgrade",
@@ -998,7 +1100,7 @@
           "source": "player_param",
           "key": "skull_talk_after_2nd_church_upgr",
           "comparison": "==",
-          "value": 0.0
+          "value": 0.0, "ownership": "shared_campaign"
         }
       ],
       "cleanupRequirements": [
@@ -1009,7 +1111,13 @@
         "never_rearm_the_consumed_flag_from_cathedral_tasks_or_later_story_state",
         "do_not_register_or_nest_the_generic_on_enter_mortuary_gd_zone_wrapper",
         "restore_player_control_and_camera"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:skull_talk_after_2nd_church_upgr", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gerry_after_aristocrat_papers",
@@ -1027,7 +1135,7 @@
           "source": "player_param",
           "key": "skull_talk_after_aristocrat",
           "comparison": "==",
-          "value": 0.0
+          "value": 0.0, "ownership": "shared_campaign"
         }
       ],
       "cleanupRequirements": [
@@ -1039,7 +1147,13 @@
         "do_not_replay_the_royal_box_purchase_or_its_inventory_and_payment_effects",
         "do_not_register_or_nest_the_generic_on_enter_mortuary_gd_zone_wrapper",
         "restore_player_control_and_camera"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:skull_talk_after_aristocrat", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "bishop_aristocrat_papers_handoff",
@@ -1061,7 +1175,13 @@
         "restore_observer_control_and_camera",
         "return_only_the_initiator_to_bishop_dialogue",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_bishop:@bishop_aristocrat", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "inquisitor_cathedral_ceremony_agreement",
@@ -1083,7 +1203,13 @@
         "restore_observer_control_and_camera",
         "return_only_the_initiator_to_inquisitor_dialogue",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_inquisitor:@inquisitor_ceremony", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_cathedral_invitation_acceptance",
@@ -1105,7 +1231,13 @@
         "restore_observer_control_and_camera",
         "return_only_the_initiator_to_merchant_dialogue",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:@merchant_ceremony", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "bishop_accepted_invitation_handoff",
@@ -1128,7 +1260,13 @@
         "restore_observer_control_and_camera",
         "return_only_the_initiator_to_bishop_dialogue",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_bishop:@bishop_invitation", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "bishop_merchant_final_ceremony",
@@ -1153,13 +1291,13 @@
           "source": "player_param",
           "key": "_rel_npc_bishop",
           "comparison": ">=",
-          "value": 100.0
+          "value": 100.0, "ownership": "shared_campaign"
         },
         {
           "source": "player_param",
           "key": "_rel_npc_merchant",
           "comparison": ">=",
-          "value": 100.0
+          "value": 100.0, "ownership": "shared_campaign"
         }
       ],
       "cleanupRequirements": [
@@ -1175,7 +1313,13 @@
         "do_not_replay_rewards_or_spawn_actors_for_late_joiners",
         "restore_observer_control_camera_music_and_environment",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "final_ceremony", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "royal_services_civic_acquisition_menu",
@@ -1200,7 +1344,14 @@
         "exclude_repeatable_mailbox_permission_and_all_souls_dlc_answers",
         "do_not_apply_the_unconnected_mailbox_aristocrat_paper_blacklist_node",
         "restore_party_control_without_replaying_the_menu_or_any_purchase"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_royal_box:intro", "route": "open"},
+          {"trigger": "npc_royal_box:interaction", "route": "open"}
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -1272,7 +1423,7 @@
           "id": "body_max",
           "operation": "minimum",
           "amount": 1.0,
-          "ownership": "shared_campaign"
+          "ownership": "contextual_split"
         },
         {
           "kind": "technology",

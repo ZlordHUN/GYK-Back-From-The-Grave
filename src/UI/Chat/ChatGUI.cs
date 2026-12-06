@@ -40,6 +40,13 @@ namespace GraveyardKeeperCoop.UI
                 800,
                 Vector3.zero,
                 new Vector3(0.78f, 0.78f, 1f)),
+            // 720p: the 900p entry scaled by 720 / 900, as the game scales its own GUIs below 900 pixels tall.
+            new ChatResolutionLayout(
+                "1280x720",
+                1280,
+                720,
+                Vector3.zero,
+                new Vector3(0.624f, 0.624f, 1f)),
             new ChatResolutionLayout(
                 "1366x768",
                 1366,
@@ -451,12 +458,13 @@ namespace GraveyardKeeperCoop.UI
         {
             if (chatPanel == null) return;
 
-            var messages = GraveyardKeeperCoop.Utils.ChatManager.GetAllMessages();
+            // Records, so each line keeps the sender it was stored with.
+            var messages = GraveyardKeeperCoop.Utils.ChatManager.GetAllRecords();
             CoopMod.Logger.LogInfo($"[ChatGUI] Syncing {messages.Count} messages from ChatManager");
-            
-            foreach (var message in messages)
+
+            for (int i = 0; i < messages.Count; i++)
             {
-                chatPanel.AddMessage(message);
+                chatPanel.AddMessage(messages[i]);
             }
         }
 
@@ -497,14 +505,16 @@ namespace GraveyardKeeperCoop.UI
 
             CoopMod.Logger.LogInfo($"[ChatGUI] Message sent: {message}");
 
-            // Add message to chat panel
-            if (chatPanel != null)
-            {
-                string formattedMessage = $"[YOU]: {message}";
-                chatPanel.AddMessage(formattedMessage);
-            }
+            // Same path as the lobby and overlay senders: store the line through
+            // ChatManager with the local Steam ID (it fans the record back out to
+            // this panel) and broadcast the "Name: message" form, so the line
+            // joins the shared history and other players see who wrote it.
+            string playerName = GraveyardKeeperCoopMod.Utils.SteamHelper.GetLocalPlayerName();
+            string formattedMessage = $"{playerName}: {message}";
+            ulong localSteamId = SteamManager.Initialized ? SteamUser.GetSteamID().m_SteamID : 0UL;
+            GraveyardKeeperCoop.Utils.ChatManager.AddPlayerMessage(localSteamId, playerName, message);
 
-            LobbyChatSync.BroadcastChatMessage(message);
+            LobbyChatSync.BroadcastChatMessage(formattedMessage);
         }
 
         /// <summary>
@@ -535,6 +545,21 @@ namespace GraveyardKeeperCoop.UI
                 playerListPanel.RemovePlayer(playerName);
                 CoopMod.Logger.LogInfo($"[ChatGUI] Removed remote player from list: {playerName}");
             }
+        }
+
+        /// <summary>
+        /// Remove the chat-list avatar for the exact peer record. Display names
+        /// are not unique, so lifecycle cleanup must not infer identity from a
+        /// label.
+        /// </summary>
+        public void RemoveRemotePlayer(CSteamID steamID)
+        {
+            if (steamID == CSteamID.Nil || playerListPanel == null)
+                return;
+
+            playerListPanel.RemovePlayerBySteamID(steamID);
+            CoopMod.Logger.LogInfo(
+                $"[ChatGUI] Removed remote player from list: {steamID}");
         }
 
         private bool CanKickPlayers()
@@ -657,6 +682,17 @@ namespace GraveyardKeeperCoop.UI
                 }
                 
                 chatPanel.AddMessage(formattedMessage);
+            }
+        }
+
+        /// <summary>
+        /// Adds a retained chat line with the sender identity it was stored with.
+        /// </summary>
+        public void AddIncomingMessage(GraveyardKeeperCoop.Utils.ChatMessageRecord record)
+        {
+            if (chatPanel != null && record != null)
+            {
+                chatPanel.AddMessage(record);
             }
         }
 

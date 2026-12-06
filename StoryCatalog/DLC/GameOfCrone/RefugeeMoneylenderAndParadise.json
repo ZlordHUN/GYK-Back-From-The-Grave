@@ -1,8 +1,11 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.refugee-moneylender-and-paradise",
   "campaign": "GameOfCrone",
   "chapter": "RefugeeMoneylenderDebtAndCampParadise",
+  "playerParameters": [
+
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_paradise",
@@ -69,7 +72,6 @@
       "cutsceneId": "game_of_crone_initialize_refugee_moneylender",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_moneylender_initialize",
         "npc_refugee_moneylender:initialize"
       ],
       "actors": ["npc_refugee_moneylender"],
@@ -86,13 +88,39 @@
         "when-the-Moneylender-script-is-registered-or-loaded-collapse-the-doubled-generic-interaction-Received-to-on_the_way_now-ParamFlag-edge-even-on-mature-saves-where-initialize-does-not-rerun",
         "keep-routine-Roll-home-idle-work-and-on_came_home-support-edges-outside-story-phase-accounting",
         "if-the-camp-deactivation-or-S54-terminal-is-durable-keep-prior-debt-receipts-historical-and-never-reinitialize-rearm-or-respawn-the-Moneylender"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_moneylender:initialize", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TryFreeIdlePoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_moneylender"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_refugee_moneylender_first_offer",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_moneylender_first_offer",
         "npc_refugee_moneylender:event_lender_1"
       ],
       "actors": ["initiating_player", "npc_refugee_moneylender"],
@@ -110,13 +138,39 @@
         "on-acceptance-finish-the-money-grant-and-SetDebd-state-journal-before-restoring-control",
         "on-decline-leave-debt-state-untouched-and-keep-the-later-borrow-topic-available",
         "restore-control-fire-on_talk_end-once-and-never-replay-the-offer-for-observers-or-late-joiners"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_moneylender:event_lender_1", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TryFreeIdlePoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_moneylender"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_refugee_moneylender_interaction",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_moneylender_interaction",
         "npc_refugee_moneylender:interaction"
       ],
       "actors": ["initiating_player", "npc_refugee_moneylender"],
@@ -135,13 +189,39 @@
         "serialize-the-shared-loan-or-repayment-mutation-but-route-every-money-grant-or-debit-to-the-profile-that-selected-the-option",
         "keep-repeatable-vendor-opening-not-now-leave-and-on-the-way-dialogue-outside-durable-story-progress",
         "restore-control-and-fire-on_talk_end-once-for-the-initiator"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_moneylender:interaction", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TryFreeIdlePoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_moneylender"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_refugee_moneylender_daily_interest",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_moneylender_interest",
         "npc_refugee_moneylender:CalculateInterestForNewDay"
       ],
       "actors": ["npc_refugee_moneylender"],
@@ -160,13 +240,39 @@
         "journal-the-canonical-morning-source-invocation-so-reconnect-replay-and-observers-cannot-compound-interest-again",
         "serialize-the-interest-read-add-write-with-loan-repayment-S53-debt-inspection-and-S54-retention-inspection_under-one-host-owned-debt-ledger",
         "after-camp-deactivation-do-not-run-new-morning-interest_but-do-not-block-a-retained-outstanding-debt-from-explicit-repayment"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_moneylender:CalculateInterestForNewDay", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TryFreeIdlePoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_moneylender"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_refugee_moneylender_departure_demand",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_moneylender_departure_demand",
         "npc_refugee_moneylender:event_lender_4"
       ],
       "actors": ["initiating_player", "npc_refugee_moneylender"],
@@ -183,13 +289,39 @@
         "for-pay-now-debit-the-exact-current-money_debd_amount-then-blacklist-refugee_lender_2_1a-and-run-CloseDebt-once",
         "for-defer-present-refugee_lender_4_6-refugee_lender_4_7-and-refugee_lender_4_8-with-the-two-source-one-second-waits-then-set-dlc_refugees_city_lender_4-Visible",
         "restore-control-and-fire-on_talk_end-once-without-claiming-the-S53-ceremony-or-S54-camp-deactivation-owned-by-BeatriceEvidence"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_moneylender:event_lender_4", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TryFreeIdlePoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_moneylender"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_refugee_camp_paradise_quality",
       "linkedQuestIds": ["dlc_refugees_paradise"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_camp_paradise",
         "RefugeesCampEngine:WorldZoneComputed:refugees_camp"
       ],
       "actors": ["refugees_camp", "refugee_camp_progress_obj"],
@@ -207,7 +339,20 @@
         "record-shared-eligibility-and-run-the-serialized-key-check-once-then-settle-the-platform-achievement-once-per-personal-profile",
         "never-run-the-physical-item-reconciliation-on-observers-or-after-the-durable-camp-deactivation-terminal",
         "restore-no-actors-or-dialogue-because-the-source-callback-is-a-state-only-achievement-check"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "RefugeesCampEngine:WorldZoneComputed:refugees_camp", "route": "unknown"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     }
   ],
   "storySteps": [
@@ -419,7 +564,6 @@
       "linkedQuestIds": [],
       "linkedTaskMilestoneIds": ["game_of_crone_moneylender_departure_debt_deferred"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_moneylender_interest",
         "npc_refugee_moneylender:CalculateInterestForNewDay"
       ],
       "triggerKeys": [
@@ -628,7 +772,6 @@
       "linkedQuestIds": ["dlc_refugees_paradise"],
       "linkedTaskMilestoneIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_camp_paradise",
         "RefugeesCampEngine:WorldZoneComputed:refugees_camp"
       ],
       "triggerKeys": [

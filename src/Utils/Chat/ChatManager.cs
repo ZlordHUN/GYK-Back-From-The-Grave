@@ -8,47 +8,89 @@ namespace GraveyardKeeperCoop.Utils
     /// </summary>
     public static class ChatManager
     {
-        private static List<string> allMessages = new List<string>();
         private const int MAX_MESSAGES = 100; // Keep more history than what's displayed
+
+        // Records, not strings: the sender known at delivery stays with the
+        // line, so no view has to infer an owner from a display name.
+        private static readonly ChatHistoryStore history = new ChatHistoryStore(MAX_MESSAGES);
 
         /// <summary>
         /// Add a message to the global chat history and notify all listeners
         /// </summary>
         public static void AddMessage(string message)
         {
-            allMessages.Add(message);
-            
-            // Trim old messages if we exceed the limit
-            if (allMessages.Count > MAX_MESSAGES)
-            {
-                allMessages.RemoveAt(0);
-            }
+            AddRecord(ChatMessageRecord.FromLegacy(message));
+        }
 
-            CoopMod.Logger.LogInfo($"[ChatManager] Message added: {message}");
+        /// <summary>
+        /// Add a line typed on this machine. The Steam ID must be the local
+        /// account's; it is retained with the line and is never derived from
+        /// the name.
+        /// </summary>
+        public static ChatMessageRecord AddPlayerMessage(ulong senderSteamId, string name, string body)
+        {
+            ChatMessageRecord record = ChatMessageRecord.Player(senderSteamId, name, body);
+            AddRecord(record);
+            return record;
+        }
+
+        /// <summary>
+        /// Add a live line received from a lobby member. The Steam ID must be
+        /// the transport-authenticated sender; the name inside the line is only
+        /// that sender's claim.
+        /// </summary>
+        public static ChatMessageRecord AddPlayerLine(ulong senderSteamId, string line)
+        {
+            ChatMessageRecord record = ChatMessageRecord.FromPeerLine(senderSteamId, line);
+            AddRecord(record);
+            return record;
+        }
+
+        /// <summary>
+        /// Show a line on this machine only. It is not kept in the chat history,
+        /// which the host sends to players who join later, so a note meant for this
+        /// player alone (such as an invite to another game) stays here.
+        /// </summary>
+        public static void ShowLocalNotice(string message)
+        {
+            ChatMessageRecord record = ChatMessageRecord.FromLegacy(message);
+            CoopMod.Logger.LogInfo($"[ChatManager] Local notice: {record.LegacyText}");
+            // The same views AddRecord tells, without the history.
+            if (LobbyGUI.Instance != null)
+                LobbyGUI.Instance.AddChatMessage(record);
+            if (ChatGUI.Instance != null)
+                ChatGUI.Instance.AddIncomingMessage(record);
+            if (ChatOverlay.Instance != null && record.Kind == ChatMessageKind.System)
+                ChatOverlay.Instance.AddSystemMessage(record.Body);
+        }
+
+        private static void AddRecord(ChatMessageRecord record)
+        {
+            // The store drops its oldest line once the limit is exceeded.
+            history.Add(record);
+
+            CoopMod.Logger.LogInfo($"[ChatManager] Message added: {record.LegacyText}");
 
             // Notify lobby chat
             if (LobbyGUI.Instance != null)
             {
-                LobbyGUI.Instance.AddChatMessage(message);
+                LobbyGUI.Instance.AddChatMessage(record);
             }
 
             // Notify in-game chat (ChatGUI tab)
             if (ChatGUI.Instance != null)
             {
-                ChatGUI.Instance.AddIncomingMessage("", message); // Empty name since message already formatted
+                ChatGUI.Instance.AddIncomingMessage(record);
             }
 
             // Player chat already reaches ChatOverlay through LobbyChatSync so
             // it can preserve sender identity and bubbles. System notifications
             // have no separate route; surface those here so sleep/ready/session
             // messages wake the dormant Minecraft-style overlay too.
-            const string systemPrefix = "[System]";
             if (ChatOverlay.Instance != null &&
-                !string.IsNullOrEmpty(message) &&
-                message.StartsWith(systemPrefix))
+                record.Kind == ChatMessageKind.System)
             {
-                ChatOverlay.Instance.AddSystemMessage(
-                    message.Substring(systemPrefix.Length).TrimStart());
+                ChatOverlay.Instance.AddSystemMessage(record.Body);
             }
         }
 
@@ -57,7 +99,15 @@ namespace GraveyardKeeperCoop.Utils
         /// </summary>
         public static List<string> GetAllMessages()
         {
-            return new List<string>(allMessages); // Return a copy
+            return history.ToLegacyStrings(); // Return a copy
+        }
+
+        /// <summary>
+        /// Get all retained lines with their sender identity, oldest first.
+        /// </summary>
+        public static IReadOnlyList<ChatMessageRecord> GetAllRecords()
+        {
+            return history.Snapshot(); // Return a copy
         }
 
         /// <summary>
@@ -65,7 +115,7 @@ namespace GraveyardKeeperCoop.Utils
         /// </summary>
         public static void ClearMessages()
         {
-            allMessages.Clear();
+            history.Clear();
             CoopMod.Logger.LogInfo("[ChatManager] All messages cleared");
 
             // Notify both UIs to clear their local message lists
@@ -87,18 +137,16 @@ namespace GraveyardKeeperCoop.Utils
         /// </summary>
         public static void SetMessagesFromHistory(List<string> historyMessages)
         {
-            // Save any local messages that were added after we started joining
-            // (e.g., "Joined X's lobby!", "Waiting for host...")
-            List<string> localMessages = new List<string>(allMessages);
-            
-            // Clear and rebuild: history first, then local messages
-            allMessages.Clear();
-            allMessages.AddRange(historyMessages);
-            allMessages.AddRange(localMessages);
-            if (allMessages.Count > MAX_MESSAGES)
-                allMessages.RemoveRange(0, allMessages.Count - MAX_MESSAGES);
-            
-            CoopMod.Logger.LogInfo($"[ChatManager] Set history: {historyMessages.Count} history + {localMessages.Count} local = {allMessages.Count} total messages");
+            // Local messages that were added after we started joining
+            // (e.g., "Joined X's lobby!", "Waiting for host...") are kept behind
+            // the host history. Replayed host lines carry no sender on the wire
+            // and stay unattributed.
+            int localCount = history.Count;
+            int historyCount = historyMessages != null ? historyMessages.Count : 0;
+            history.ReplaceWithHostHistory(historyMessages);
+            IReadOnlyList<ChatMessageRecord> allRecords = history.Snapshot();
+
+            CoopMod.Logger.LogInfo($"[ChatManager] Set history: {historyCount} history + {localCount} local = {allRecords.Count} total messages");
 
             // Update the lobby UI with all messages
             CoopMod.Logger.LogInfo($"[ChatManager] LobbyGUI.Instance: {(LobbyGUI.Instance != null ? "exists" : "null")}");
@@ -106,12 +154,12 @@ namespace GraveyardKeeperCoop.Utils
             {
                 CoopMod.Logger.LogInfo($"[ChatManager] LobbyGUI.activeSelf: {LobbyGUI.Instance.gameObject.activeSelf}");
                 LobbyGUI.Instance.ClearChatMessages();
-                foreach (string msg in allMessages)
+                for (int i = 0; i < allRecords.Count; i++)
                 {
-                    CoopMod.Logger.LogInfo($"[ChatManager] Adding message to UI: {msg}");
-                    LobbyGUI.Instance.AddChatMessage(msg);
+                    CoopMod.Logger.LogInfo($"[ChatManager] Adding message to UI: {allRecords[i].LegacyText}");
+                    LobbyGUI.Instance.AddChatMessage(allRecords[i]);
                 }
-                CoopMod.Logger.LogInfo($"[ChatManager] Finished adding {allMessages.Count} messages to UI");
+                CoopMod.Logger.LogInfo($"[ChatManager] Finished adding {allRecords.Count} messages to UI");
             }
             else
             {
@@ -124,13 +172,7 @@ namespace GraveyardKeeperCoop.Utils
         /// </summary>
         public static List<string> GetLastMessages(int count)
         {
-            int startIndex = System.Math.Max(0, allMessages.Count - count);
-            int messageCount = System.Math.Min(count, allMessages.Count);
-            
-            if (messageCount == 0)
-                return new List<string>();
-
-            return allMessages.GetRange(startIndex, messageCount);
+            return history.LastLegacyStrings(count);
         }
     }
 }

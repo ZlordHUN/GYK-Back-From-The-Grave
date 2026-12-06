@@ -1,8 +1,17 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.beatrice-evidence",
   "campaign": "GameOfCrone",
   "chapter": "BeatriceEvidenceRoutesThroughRefugeeCampShutdown",
+  "playerParameters": [
+    {"key": "has_refugee_cooking_table", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_need_activate_ev_s51", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_player_agreed_help_beatrice", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_s81_triggered", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_zone_ev_s55_active", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "refugee_cows_live", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "refugee_farm_live", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_s46_or_s53",
@@ -60,7 +69,7 @@
       "playerParamMinimums": [
         {
           "key": "is_player_agreed_help_beatrice",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -98,7 +107,7 @@
       "playerParamMinimums": [
         {
           "key": "is_player_agreed_help_beatrice",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -138,7 +147,7 @@
       "playerParamMinimums": [
         {
           "key": "is_player_agreed_help_beatrice",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -178,7 +187,7 @@
       "playerParamMinimums": [
         {
           "key": "is_player_agreed_help_beatrice",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -719,7 +728,20 @@
         "present_the_dialogue_owners_refugee_s42_1_1_and_2_thoughts_then_unlock_refugee_s42_1_3_without_completing_any_task_or_granting_any_item",
         "commit_gykmp_story_phase_game_of_crone_s42_koukol_probe_complete_after_the_topic_blacklist_followup_unlock_and_dialogue_owner_control_restore_are_durable",
         "leave_refugee_s42_1_3_as_a_separate_later_interaction_and_do_not_infer_betrayal_from_the_completed_probe"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s42_koukol_probe", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_betray_beatrice_to_koukol",
@@ -747,7 +769,20 @@
         "preserve_death_emulsion_as_an_unlocked_completed_one_time_craft_on_this_betrayal_route_and_do_not_apply_the_guard_routes_Flow_LockCraft_effect",
         "commit_gykmp_story_phase_game_of_crone_s42_koukol_betrayal_complete_only_after_all_three_old_tasks_the_new_Koukol_task_all_four_phrase_states_dialogue_and_control_restore_are_terminal",
         "for_legacy_saves_at_or_below_1304_treat_the_blacklisted_refugee_s42_1_3_and_completed_old_Koukol_task_as_recovery_evidence_only_not_as_proof_of_the_terminal_tail"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s42_koukol_betrayal", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_choose_the_s48_evidence_route",
@@ -755,7 +790,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s48_koukol_choice"
+        "npc_hunchback:@refugee_s48"
       ],
       "actors": [
         "initiating_player",
@@ -778,7 +813,40 @@
         "commit_gykmp_story_phase_game_of_crone_s48_parent_tail_complete_after_the_direct_task_and_control_tail_then_commit_s48_warn_teodoro_complete_only_after_joining_that_tail_with_gykmp_story_phase_game_of_crone_s51_prepared",
         "let_the_shared_s50_catalogue_own_all_7a_staging_dialogue_actor_cleanup_task_s51_handoff_and_control_restore_without_inventing_an_s48_terminal_before_it",
         "do_not_charge_money_consume_or_grant_an_item_change_relation_or_check_an_achievement_because_neither_s48_answer_has_an_AnswerData_price_or_reward"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_hunchback:@refugee_s48", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DestroyWGO",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_hunchback",
+          "refugee_ev_s50",
+          "refugee_ev_s51_prepare",
+          "refugee_ev_s81"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_seek_alarichs_advice_about_beatrice",
@@ -786,7 +854,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s42_alarich_advice"
+        "npc_alarich:@refugee_s42_2"
       ],
       "actors": [
         "initiating_player",
@@ -804,7 +872,100 @@
         "treat_the_entry_blacklist_and_early_task_completion_as_nonterminal_prefixes_then_present_refugee_s42_2_1_through_14_with_the_source_player_thought_and_speaker_order",
         "commit_gykmp_story_phase_game_of_crone_s42_alarich_advice_complete_only_after_all_fourteen_lines_and_dialogue_owner_control_restore",
         "leave_the_player_Koukol_and_guard_leads_open_and_apply_no_new_topic_task_script_item_craft_or_world_mutation"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_alarich:@refugee_s42_2", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "FlowScript_Blocks.Actions.Refugees.Flow_UpdateRefugeeHappiness",
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddLocalWeatherState",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_ChangeEnvironment",
+          "Flow_CheckKeyQuest",
+          "Flow_ClearWGOInventory",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropBody",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_LockCraftList",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_RemoveZombieWorkerToStock",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SetWeatherGlobalState",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StartCampLive",
+          "Flow_StartCraftByName",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "deactivate_refugee_camp",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_alarich",
+          "on_refugee_tent_build",
+          "refugee_ev_s19_about_gerry",
+          "refugee_ev_s36",
+          "refugee_ev_s37",
+          "refugee_ev_s47_spawn_bodies",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_deliver_death_emulsions_and_choose_codeword",
@@ -835,7 +996,20 @@
         "join_the_overlapping_parent_tail_with_s44_while_removing_death_emulsion_only_from_unlocked_crafts_preserving_completed_one_time_crafts_blacklisting_refugee_s42_2_and_refugee_s42_1_and_completing_the_Alarich_and_Koukol_s41_tasks",
         "preserve_the_source_quirk_that_an_already_unlocked_refugee_s42_1_3_is_not_blacklisted_by_the_guard_route_and_do_not_invent_cleanup_for_it",
         "commit_gykmp_story_phase_game_of_crone_s43_parent_tail_complete_only_after_the_item_transaction_topic_task_and_craft_removal_effects_are_durable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s43_guard_delivery", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_confront_beatrice_at_home",
@@ -843,7 +1017,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s44_beatrice_home"
+        "refugee_ev_s44"
       ],
       "actors": [
         "initiating_player",
@@ -867,7 +1041,30 @@
         "after_fade_finished_unlock_refugee_s45_show_npc_marquis_teodoro_jr_s_ev_44_teodoro_restore_every_participants_own_presentation_baseline_and_end_without_inventing_an_environment_preset_restore",
         "commit_gykmp_story_phase_game_of_crone_s44_complete_only_after_the_s43_parent_tail_and_s44_topic_task_actor_world_music_and_control_receipts_are_all_terminal",
         "do_not_check_dlc_refugees_s46_or_s53_here_because_the_serialized_achievement_checkpoint_occurs_later_in_the_s45_or_s53_followup"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s44", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_ChangeEnvironment",
+          "Flow_DestroyWGO",
+          "Flow_SetTaskState",
+          "Flow_SetWeatherGlobalState",
+          "Flow_SpawnNPC",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_s44"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_choose_the_s68_evidence_route",
@@ -875,7 +1072,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s68_koukol_plan"
+        "npc_hunchback:@refugee_s68"
       ],
       "actors": [
         "initiating_player",
@@ -903,7 +1100,40 @@
         "all_s68_task_reward_triples_are_zero_and_the_scroll_ghoul_is_dialogue_intent_only_here_so_do_not_grant_an_item_story_points_relation_or_achievement",
         "restore_each_observers_baseline_and_enable_the_dialogue_owner_only_after_the_selected_branch_specific_task_world_or_payment_pending_tail_is_durable",
         "keep_raw_npc_hunchback_refugee_s68_event_68_meet_next_night_refugee_ev_s50_and_refugee_ev_s51_prepare_identifiers_as_provenance_only"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_hunchback:@refugee_s68", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DestroyWGO",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_hunchback",
+          "refugee_ev_s50",
+          "refugee_ev_s51_prepare",
+          "refugee_ev_s81"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_run_the_s50_commander_confrontation",
@@ -911,7 +1141,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s50_commander_confrontation"
+        "refugee_ev_s50"
       ],
       "actors": [
         "initiating_player",
@@ -943,7 +1173,32 @@
         "do_not_treat_the_visible_tedoro_task_or_RunScript_Out_as_s51_completion_and_do_not_restore_control_until_the_shared_s51_prepared_receipt_exists",
         "commit_gykmp_story_phase_game_of_crone_s50_actor_cleanup_complete_when_all_five_temporary_tags_are_absent_and_restore_each_participant_from_its_own_baseline_at_the_branch_terminal",
         "do_not_add_items_currency_relation_counters_time_weather_music_or_story_rewards_because_s50_has_none"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s50", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_DestroyWGO",
+          "Flow_GoTo",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_s50",
+          "refugee_ev_s51_prepare"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_prepare_the_s51_teodoro_encounter",
@@ -951,7 +1206,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s51_prepare"
+        "refugee_ev_s51_prepare"
       ],
       "actors": [
         "initiating_player",
@@ -975,7 +1230,28 @@
         "recover_a_missing_or_delayed_npc_refugee_1_by_waiting_for_or_restoring_the_canonical_actor_then_converging_all_properties_without_replaying_the_zone_or_horadric_spawns",
         "commit_gykmp_story_phase_game_of_crone_s51_prepared_only_after_one_trigger_one_horadric_and_the_canonical_Teodoro_position_facing_animation_and_params_are_all_converged",
         "do_not_start_any_north_east_north_west_or_south_s51_zone_entry_script_in_this_unit_and_leave_the_prepared_world_staging_intact_at_the_terminal_boundary"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s51_prepare", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_s51_prepare"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_pay_koukol_after_s68",
@@ -983,7 +1259,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s68_koukol_payment"
+        "npc_hunchback:@refugee_s68_10"
       ],
       "actors": [
         "initiating_player",
@@ -1005,7 +1281,40 @@
         "persist_gykmp_story_phase_game_of_crone_s68_koukol_next_arrival_armed_independently_of_the_WGO_param_and_never_repair_the_param_after_refugee_s80_has_already_been_unlocked",
         "leave_Koukols_future_on_came_to_finish_schedule_transaction_and_refugee_s80_outside_this_unit_and_do_not_grant_scroll_ghoul_here",
         "enable_the_payer_after_the_task_arm_and_transaction_receipts_are_durable_and_restore_observers_from_their_independent_presentation_baselines"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_hunchback:@refugee_s68_10", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DestroyWGO",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_hunchback",
+          "refugee_ev_s50",
+          "refugee_ev_s51_prepare",
+          "refugee_ev_s81"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_report_refugee_safety_to_teodoro",
@@ -1013,7 +1322,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s45_teodoro_victory"
+        "npc_teodoro:@refugee_s45"
       ],
       "actors": [
         "initiating_player",
@@ -1038,7 +1347,97 @@
         "free_Camp_idle_points_then_for_refugee_indexes_one_through_ten_wait_the_source_random_zero_point_two_to_zero_point_five_seconds_set_refugee_unrollable_one_stop_movement_and_face_each_existing_refugee_toward_Teodoro",
         "commit_gykmp_story_phase_game_of_crone_s45_teodoro_handoff_only_after_the_reward_and_relationship_receipts_and_the_stop_all_refugees_function_return_then_hand_off_to_the_s45_assembly",
         "do_not_release_Teodoro_or_fire_on_talk_end_until_the_s45_assembly_child_has_reached_its_terminal_cleanup"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:@refugee_s45", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_FreeAllIdlePoints",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "activate_refugee_tent_place",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_teodoro",
+          "on_refugee_tent_build",
+          "refugee_ev_s27_2",
+          "refugee_ev_s45_part_2",
+          "refugee_ev_s53_part_2",
+          "refugee_ev_s53_try_give_tech_scrolls",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "refugee_unlock_campfire_2",
+          "refugee_unlock_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_hold_the_refugee_victory_assembly",
@@ -1046,7 +1445,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s45_refugee_assembly"
+        "refugee_ev_s45_part_2"
       ],
       "actors": [
         "initiating_player",
@@ -1072,7 +1471,28 @@
         "for_each_spawned_refugee_except_Alarich_reset_refugee_unrollable_to_zero_and_only_when_refugees_spawned_equals_zero_fire_on_go_home_and_despawn_once",
         "after_the_child_enables_the_player_and_ends_reset_canonical_Teodoro_refugee_unrollable_to_zero_fire_on_talk_end_and_restore_every_participants_independent_presentation_baseline",
         "commit_gykmp_story_phase_game_of_crone_s45_complete_only_after_achievement_task_phrase_actor_camera_control_and_parent_release_state_are_converged"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s45_part_2", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_CheckKeyQuest",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_s45_part_2"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_ask_alarich_about_his_final_plans",
@@ -1080,7 +1500,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s46_alarich_plans"
+        "npc_alarich:@refugee_s46"
       ],
       "actors": [
         "initiating_player",
@@ -1102,7 +1522,100 @@
         "unlock_Persistence_once_for_every_eligible_personal_profile_after_the_conditional_music_and_body_setup_dispatch_and_restore_each_participants_control_baseline",
         "commit_gykmp_story_phase_game_of_crone_s46_complete_only_after_the_relation_receipt_followup_phrase_conditional_route_side_effects_and_personal_tech_receipts_are_converged",
         "never_infer_the_relationship_body_scene_followup_phrase_or_Persistence_from_the_early_Complete_task_state_alone"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_alarich:@refugee_s46", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "FlowScript_Blocks.Actions.Refugees.Flow_UpdateRefugeeHappiness",
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddLocalWeatherState",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_ChangeEnvironment",
+          "Flow_CheckKeyQuest",
+          "Flow_ClearWGOInventory",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropBody",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_LockCraftList",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_RemoveZombieWorkerToStock",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SetWeatherGlobalState",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StartCampLive",
+          "Flow_StartCraftByName",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "deactivate_refugee_camp",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_alarich",
+          "on_refugee_tent_build",
+          "refugee_ev_s19_about_gerry",
+          "refugee_ev_s36",
+          "refugee_ev_s37",
+          "refugee_ev_s47_spawn_bodies",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_stage_the_s47_body_evidence",
@@ -1110,7 +1623,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s47_body_setup"
+        "refugee_ev_s47_spawn_bodies"
       ],
       "actors": [
         "initiating_player",
@@ -1132,7 +1645,27 @@
         "set_canonical_crafting_skull_3_is_zone_s47_active_to_one_only_after_the_body_and_note_world_state_is_complete",
         "commit_gykmp_story_phase_game_of_crone_s47_body_setup_complete_after_the_single_helper_three_bodies_note_allocations_counter_receipt_and_world_latch_are_converged",
         "leave_empty_s47_present_for_the_mortuary_discovery_scene_and_never_duplicate_bodies_or_note_allocations_during_restart_late_join_or_recovery"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s47_spawn_bodies", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_DropBody",
+          "Flow_DropItem",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_s47_spawn_bodies"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_discover_the_s47_bodies",
@@ -1161,7 +1694,20 @@
         "destroy_exactly_the_empty_s47_helper_after_the_second_thought_without_deleting_the_three_bodies_or_the_note_drop",
         "restore_every_participants_independent_control_and_cinematic_baseline_and_commit_gykmp_story_phase_game_of_crone_s47_discovery_complete",
         "recover_a_cleared_latch_with_an_incomplete_phase_by_replaying_only_the_missing_presentation_and_helper_cleanup_without_respawning_bodies_or_note_rewards"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s47_mortuary_discovery", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_read_the_unknown_s47_note",
@@ -1188,7 +1734,20 @@
         "set_is_note_from_unknown_1_red_once_to_one_after_the_personal_tech_unlock_then_restore_the_readers_control_and_commit_their_personal_first_read_receipt",
         "on_later_reads_skip_refugee_s47_8_the_bell_wait_and_tech_unlock_while_still_converging_the_flag_to_one",
         "do_not_consume_the_note_because_the_source_note_use_flow_contains_no_remove_item_node_and_do_not_change_tasks_relationships_or_achievements"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s47_unknown_note", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_hear_the_teodoro_alarich_history",
@@ -1196,7 +1755,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s46_alarich_history"
+        "npc_alarich:@refugee_s46_13"
       ],
       "actors": [
         "initiating_player",
@@ -1219,7 +1778,100 @@
         "journal_the_s55_2_spawn_before_creation_and_deduplicate_by_custom_tag_so_a_crash_between_the_param_and_spawn_or_a_late_join_cannot_create_an_extra_zone",
         "restore_every_participants_independent_control_and_music_presentation_baseline_then_commit_gykmp_story_phase_game_of_crone_s46_history_complete",
         "stop_at_the_armed_s55_2_trigger_boundary_and_do_not_start_or_claim_the_following_s55_zone_scene"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_alarich:@refugee_s46_13", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "FlowScript_Blocks.Actions.Refugees.Flow_UpdateRefugeeHappiness",
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddLocalWeatherState",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_ChangeEnvironment",
+          "Flow_CheckKeyQuest",
+          "Flow_ClearWGOInventory",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropBody",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_LockCraftList",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_RemoveZombieWorkerToStock",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SetWeatherGlobalState",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StartCampLive",
+          "Flow_StartCraftByName",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "deactivate_refugee_camp",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_alarich",
+          "on_refugee_tent_build",
+          "refugee_ev_s19_about_gerry",
+          "refugee_ev_s36",
+          "refugee_ev_s37",
+          "refugee_ev_s47_spawn_bodies",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_complete_the_s55_2_alarich_departure_cleanup",
@@ -1253,7 +1905,20 @@
         "when_refugee_camp_tent_2_is_absent_follow_the_sources_null_branch_without_spawning_a_replacement_or_clearing_an_unrelated_inventory",
         "commit_gykmp_story_phase_game_of_crone_s55_2_cleanup_complete_only_after_the_profile_latch_actor_craft_KnownNPC_tent_and_trigger_zone_terminal_state_is_converged",
         "do_not_change_tasks_phrases_achievements_relationships_personal_inventory_player_control_camera_weather_time_or_music_in_this_cleanup"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s55_2_alarich_departure_cleanup", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_s51_refugee_departure_warning",
@@ -1287,7 +1952,20 @@
         "persist_an_absolute_next_midnight_plus_thirty_seconds_deadline_before_firing_event_prepare_s52_on_canonical_npc_tavern_owner_so_restart_recovery_neither_loses_the_event_nor_pushes_it_to_another_day",
         "restore_control_only_after_actor_cleanup_both_completed_Teodoro_tasks_the_Horadric_task_and_the_durable_s52_timer_receipt_have_joined",
         "resolve_or_restore_every_strict_source_WGO_and_GD_point_before_use_because_a_missing_horadric_s51_npc_refugee_1_or_npc_tavern_owner_can_leave_the_raw_sequence_partially_mutated"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s51_refugee_warning", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_s52_horadric_escape_plan",
@@ -1314,7 +1992,20 @@
         "preserve_refugee_s52_1_through_16_and_the_initiators_source_Down_Up_Down_Up_direction_sequence_with_the_one_second_and_half_second_parallel_waits",
         "show_npc_captain_dlc_refugees_s_ev_52_apple_unlock_refugee_s52_2_set_exactly_npc_captain_is_able_to_talk_one_and_restore_control_only_at_the_terminal_phase",
         "do_not_bind_the_entire_tavern_owner_dialogue_graph_or_its_unrelated_topics_and_do_not_treat_the_early_task_or_blacklist_as_terminal_evidence"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s52_horadric_plan", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_s52_cure_the_captain",
@@ -1343,7 +2034,20 @@
         "at_the_one_point_five_second_fade_middle_remove_the_captain_to_stock_and_reset_the_camera_then_show_Teodoros_dlc_refugees_s_ev_52_rescue_and_Horadrics_dlc_refugees_s_ev_52_gold",
         "unlock_refugee_s52_3_and_refugee_s53_in_source_order_then_restore_every_participants_control_and_commit_the_terminal_phase",
         "never_infer_current_Golden_Apple_possession_or_consumption_from_the_complete_captain_task_and_recover_the_early_blacklist_task_or_post_removal_gap_from_synthetic_phases"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s52_captain_cure", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_s52_pay_horadric_for_the_plan",
@@ -1351,7 +2055,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s52_horadric_payment"
+        "npc_tavern owner:@refugee_s52_3"
       ],
       "actors": [
         "initiating_player",
@@ -1368,7 +2072,40 @@
         "journal_gykmp_story_transaction_game_of_crone_s52_horadric_payment_with_payer_intent_debited_and_converged_subreceipts_before_the_engine_debit_and_before_the_early_topic_blacklist",
         "blacklist_refugee_s52_3_complete_npc_tavern_owner_dlc_refugees_s_ev_52_gold_with_zero_rewards_then_preserve_refugee_s52_3_1_and_2_and_restore_the_payer",
         "charge_exactly_once_and_never_debit_the_host_for_a_remote_dialogue_owner_or_force_this_optional_payment_before_the_s53_departure"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@refugee_s52_3", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_BlackListPhrase",
+          "Flow_CheckKeyQuest",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherGlobalState",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "ev_s_s27_krezvold",
+          "npc_tavern owner"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_s53_refugee_departure",
@@ -1414,7 +2151,21 @@
         "for_every_spawned_refugee_other_than_Alarich_set_refugee_unrollable_zero_and_only_when_the_host_canonical_refugees_spawned_value_is_zero_fire_on_go_home_and_despawn",
         "set_the_camp_music_mode_Sad_and_start_dlc_refugee_theme_sad_from_the_part_two_immediate_Out_then_after_child_completion_set_Teodoro_refugee_unrollable_zero_fire_on_talk_end_restore_control_and_commit_the_terminal_phase",
         "treat_the_early_refugee_s53_blacklist_and_the_legacy_GameSave_blacklist_check_as_achievement_eligibility_only_never_as_departure_completion"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s53_departure_choice", "route": "placeholder"},
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s53_departure_resume", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_s54_alarich_farewell_and_camp_deactivation",
@@ -1422,7 +2173,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s54_alarich_farewell"
+        "npc_alarich:@refugee_s54"
       ],
       "actors": [
         "initiating_player",
@@ -1454,7 +2205,100 @@
         "spawn_exactly_one_refugee_purple_cloud_25_26_and_27_at_gd_refugee_cloud_25_26_and_27_and_collapse_the_duplicate_iterator_wiring_instead_of_spawning_extra_clouds",
         "independently_find_or_spawn_one_refugee_s55_trigger_zone_at_gd_refugee_camp_campfire_place_set_only_the_host_canonical_is_zone_ev_s55_active_latch_to_one_and_restore_control",
         "commit_the_s54_terminal_phase_only_after_dialogue_relation_note_handoff_full_camp_deactivation_single_s55_zone_and_control_restoration_have_all_joined"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_alarich:@refugee_s54", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "FlowScript_Blocks.Actions.Refugees.Flow_UpdateRefugeeHappiness",
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddLocalWeatherState",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_ChangeEnvironment",
+          "Flow_CheckKeyQuest",
+          "Flow_ClearWGOInventory",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropBody",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_LockCraftList",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_RemoveZombieWorkerToStock",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SetWeatherGlobalState",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StartCampLive",
+          "Flow_StartCraftByName",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "deactivate_refugee_camp",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_alarich",
+          "on_refugee_tent_build",
+          "refugee_ev_s19_about_gerry",
+          "refugee_ev_s36",
+          "refugee_ev_s37",
+          "refugee_ev_s47_spawn_bodies",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_s55_empty_camp_reflection",
@@ -1480,7 +2324,20 @@
         "collapse_the_duplicate_Right_and_Down_control_and_value_connections_to_one_logical_turn_each_so_the_wait_chain_and_thought_do_not_replay",
         "restore_each_participants_control_from_its_own_presentation_baseline_and_commit_the_terminal_phase_after_the_thought",
         "leave_refugee_s46_13_on_exit_refugee_s55_gd_zone_2_refugee_ev_s55_2_refugee_s55_trigger_zone_2_and_Alarich_tent_cleanup_to_the_shared_farewell_unit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s55_empty_camp_reflection", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_unlock_koukol_s80_on_arrival",
@@ -1508,7 +2365,20 @@
         "never_mirror_the_WGO_schedule_params_into_player_profiles_and_never_rearm_is_come_from_ev80_with_phrase_after_refugee_s80_is_unlocked_blacklisted_or_has_a_delivery_receipt",
         "preserve_the_unrelated_despawn_tail_that_sets_on_the_way_now_one_walks_Koukol_back_to_npc_hunchback_start_then_sets_on_the_way_now_zero_removes_him_to_stock_and_clears_is_in_outside",
         "do_not_claim_or_replay_the_generic_Koukol_interaction_shell_mountain_fort_unlock_teleport_spawn_vendor_or_other_dialogue_topics"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s80_koukol_arrival", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_receive_koukols_ghoul_scroll",
@@ -1540,7 +2410,20 @@
         "after_the_source_drop_branch_and_refugee_s80_9_both_finish_face_only_the_dialogue_owner_Down_present_Player_thoughts_refugee_s80_10_and_11_then_face_that_player_toward_Koukol_and_present_refugee_s80_12",
         "journal_gykmp_story_phase_game_of_crone_s80_to_s81_handoff_before_Flow_RunScript_refugee_ev_s81_and_do_not_treat_RunScript_Out_or_the_early_completed_Koukol_task_as_child_completion",
         "carry_the_dialogue_owners_peer_identity_into_the_child_without_enabling_any_player_between_s80_and_s81_and_keep_raw_npc_hunchback_and_refugee_ev_s81_names_as_provenance_only"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s80_scroll_delivery", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_survive_beatrices_s81_ambush",
@@ -1548,7 +2431,7 @@
         "dlc_refugees_s46_or_s53"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s81_beatrice_ambush"
+        "refugee_ev_s81"
       ],
       "actors": [
         "initiating_player",
@@ -1584,7 +2467,31 @@
         "after_canonical_Koukol_lines_33_34_Player_line_35_and_Koukol_line_36_stop_the_music_override_restore_playlist_camera_control_and_cinematic_baselines_mirror_is_s81_triggered_one_to_every_eligible_profile_unlock_refugee_s45_and_show_npc_marquis_teodoro_jr_s_ev_44_teodoro_Visible_with_zero_story_rewards",
         "commit_gykmp_story_phase_game_of_crone_s81_complete_only_after_the_scroll_entitlement_reward_actor_position_audio_topic_task_param_and_participant_cleanup_receipts_are_terminal",
         "do_not_check_dlc_refugees_s46_or_s53_here_do_not_add_relation_story_points_tech_or_crafts_and_stop_before_any_player_selects_refugee_s45"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s81", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_DestroyWGO",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SpawnNPC",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_s81"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -1738,7 +2645,7 @@
         "game_of_crone_beatrice_evidence_s50_teodoro_task_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s48_koukol_choice"
+        "npc_hunchback:@refugee_s48"
       ],
       "triggerKeys": [
         "npc_hunchback:@refugee_s48",
@@ -1837,7 +2744,7 @@
         "game_of_crone_beatrice_alarich_advice_completed"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s42_alarich_advice"
+        "npc_alarich:@refugee_s42_2"
       ],
       "triggerKeys": [
         "npc_master_alarich:@refugee_s42_2",
@@ -1903,7 +2810,7 @@
       ],
       "triggerScripts": [
         "gykmp_story_dispatch_game_of_crone_s43_guard_delivery",
-        "gykmp_story_dispatch_game_of_crone_s44_beatrice_home"
+        "refugee_ev_s44"
       ],
       "triggerKeys": [
         "npc_guard_6:@refugee_s43",
@@ -2067,7 +2974,7 @@
         "game_of_crone_beatrice_evidence_koukol_meeting_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s68_koukol_plan"
+        "npc_hunchback:@refugee_s68"
       ],
       "triggerKeys": [
         "npc_hunchback:@refugee_s68",
@@ -2413,7 +3320,7 @@
         "game_of_crone_beatrice_evidence_koukol_meeting_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s68_koukol_payment"
+        "npc_hunchback:@refugee_s68_10"
       ],
       "triggerKeys": [
         "npc_hunchback:@refugee_s68_10",
@@ -2498,7 +3405,7 @@
         "game_of_crone_beatrice_evidence_teodoro_victory_report_started"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s45_teodoro_victory"
+        "npc_teodoro:@refugee_s45"
       ],
       "triggerKeys": [
         "npc_teodoro:@refugee_s45",
@@ -2618,7 +3525,7 @@
         "game_of_crone_beatrice_evidence_alarich_finale_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s45_refugee_assembly"
+        "refugee_ev_s45_part_2"
       ],
       "triggerKeys": [
         "refugee_ev_s45_part_2",
@@ -2754,7 +3661,7 @@
         "game_of_crone_beatrice_evidence_alarich_finale_conversation_started"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s46_alarich_plans"
+        "npc_alarich:@refugee_s46"
       ],
       "triggerKeys": [
         "npc_alarich:@refugee_s46",
@@ -2869,7 +3776,7 @@
       ],
       "linkedTaskMilestoneIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s47_body_setup"
+        "refugee_ev_s47_spawn_bodies"
       ],
       "triggerKeys": [
         "refugee_ev_s47_spawn_bodies",
@@ -3102,7 +4009,7 @@
         "game_of_crone_beatrice_evidence_alarich_finale_conversation_started"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s46_alarich_history"
+        "npc_alarich:@refugee_s46_13"
       ],
       "triggerKeys": [
         "npc_alarich:@refugee_s46_13",
@@ -3508,7 +4415,7 @@
         "game_of_crone_refugee_departure_horadric_fee_paid"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s52_horadric_payment"
+        "npc_tavern owner:@refugee_s52_3"
       ],
       "triggerKeys": [
         "npc_tavern owner:@refugee_s52_3",
@@ -3723,7 +4630,7 @@
         "game_of_crone_refugee_departure_alarich_goodbye_completed"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s54_alarich_farewell"
+        "npc_alarich:@refugee_s54"
       ],
       "triggerKeys": [
         "npc_master_alarich:@refugee_s54",
@@ -4031,7 +4938,7 @@
         "game_of_crone_beatrice_teodoro_followup_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_s81_beatrice_ambush"
+        "refugee_ev_s81"
       ],
       "triggerKeys": [
         "refugee_ev_s81",

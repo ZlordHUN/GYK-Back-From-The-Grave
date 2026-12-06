@@ -35,37 +35,24 @@ namespace GraveyardKeeperCoop.Features
                 return;
             }
 
-            if (MainGame.me == null || MainGame.me.save == null)
-            {
-                CoopMod.Logger.LogError("[ManualSave] MainGame or save system not available!");
-                return;
-            }
-
-            bool completed = false;
             IsSaving = true;
-            ManualSaveIndicatorSync.BeginLocal();
+            CoopMod.Logger.LogInfo("[ManualSave] Starting native manual save...");
+            ManualSaveSlotManager.Instance.CreateManualSaveWithResult(
+                (succeeded, savedSlot, error) =>
+                {
+                    IsSaving = false;
+                    if (!succeeded)
+                    {
+                        CoopMod.Logger.LogError(
+                            "[ManualSave] Native save failed: " + error);
+                        return;
+                    }
 
-            try
-            {
-                CoopMod.Logger.LogInfo("[ManualSave] Starting quick save...");
-                
-                MainGame.me.save.QuickSave();
-                
-                CoopMod.Logger.LogInfo("[ManualSave] Game saved successfully!");
-                completed = true;
-            }
-            catch (Exception ex)
-            {
-                CoopMod.Logger.LogError($"[ManualSave] Error during save: {ex}");
-            }
-            finally
-            {
-                IsSaving = false;
-                ManualSaveIndicatorSync.EndLocal();
-            }
-
-            if (completed)
-                onComplete?.Invoke();
+                    CoopMod.Logger.LogInfo(
+                        "[ManualSave] Verified native save: " +
+                        savedSlot.filename_no_extension);
+                    onComplete?.Invoke();
+                });
         }
     }
 }

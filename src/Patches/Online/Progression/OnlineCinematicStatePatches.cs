@@ -29,6 +29,9 @@ namespace GraveyardKeeperCoop.Patches
             var player = MainGame.me?.player;
             if (player?.data == null)
                 return;
+            // Fail closed: the speed is the local player's saved personal state, written only under live personal authority.
+            if (!IsLocalPersonalWriteAllowed(player))
+                return;
 
             float currentSpeed = player.data.GetParam("speed", LazyConsts.PLAYER_SPEED);
             if (currentSpeed > 1.25f)
@@ -37,5 +40,9 @@ namespace GraveyardKeeperCoop.Patches
             player.data.SetParam("speed", LazyConsts.PLAYER_SPEED);
             CoopMod.Logger.LogInfo($"[OnlineCinematicState] Restored local speed after cinematic: {currentSpeed} -> {LazyConsts.PLAYER_SPEED}");
         }
+
+        // The live personal-write rule, shared with CutsceneSyncPatches (LivePersonalMutationAuthority).
+        private static bool IsLocalPersonalWriteAllowed(WorldGameObject player) =>
+            GraveyardKeeperCoop.Multiplayer.Characters.LivePersonalMutationAuthority.IsLocalPlayerPersonalWriteAllowed(player);
     }
 }

@@ -1,8 +1,38 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "base-game.prologue",
   "campaign": "BaseGame",
   "chapter": "CompletePrologueThroughGerrysBeer",
+  "playerParameters": [
+    {"key": "_rel_crafting_skull_3", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_blacksmith", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_tavern owner", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "before_talk_with_donkey", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "church_level", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 100},
+    {"key": "craft_tut", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "dig_graved_skull", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ghost_comes_2_home_after_1st_burial", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "go_to_mortuary_after_skull", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "go_to_talk_with_donkey_first_time", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "gone_out_from_house", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "goto_tavern", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "in_morgue", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "in_tutorial", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "met_bishop", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "met_donkey", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "not_available_throw_body", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "skull_digged", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "skull_talk_autopsi", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "skull_talk_body", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "skull_wait_in_cemetery", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "take_tools_from_grave_chest", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "test_tavern", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "tools_from_grave_chest_taken", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "tp_from_morgue_only_with_body", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "tp_to_morgue_locked", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "waiting_for_first_bureal", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "was_in_tavern", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "start",
@@ -55,9 +85,9 @@
         "arrowWgoCustomTag": "tp_house_a_",
         "arrowWgoObjectId": "",
         "successRewards": [
-          { "type": "dig_graved_skull", "amount": 1.0 }
+          { "type": "dig_graved_skull", "amount": 1.0, "ownership": "shared_campaign" }
         ],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"gone_out_from_house","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -68,21 +98,21 @@
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "gone_out_from_house", "value": 1.0 },
+            { "key": "gone_out_from_house", "value": 1.0, "ownership": "shared_campaign" },
             {
               "key": "lock_tp",
               "value": 1.0,
-              "unlessQuestSucceeded": ["go_to_talk_with_donkey_first_time"]
+              "unlessQuestSucceeded": ["go_to_talk_with_donkey_first_time"], "ownership": "session_runtime"
             }
           ],
           "playerParamMinimums": [
-            { "key": "dig_graved_skull", "value": 1.0 }
+            { "key": "dig_graved_skull", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "personalItemGrants": []
         }
       },
       "completionChecks": [
-        { "source": "player_param", "key": "gone_out_from_house", "comparison": ">=", "value": 1.0 }
+        { "source": "player_param", "key": "gone_out_from_house", "comparison": ">=", "value": 1.0, "ownership": "shared_campaign" }
       ]
     },
     {
@@ -101,7 +131,7 @@
         "arrowWgoCustomTag": "",
         "arrowWgoObjectId": "",
         "successRewards": [
-          { "type": "gone_out_from_house", "amount": 1.0 }
+          { "type": "gone_out_from_house", "amount": 1.0, "ownership": "shared_campaign" }
         ],
         "failureRewards": []
       },
@@ -114,13 +144,13 @@
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "gone_out_from_house", "value": 1.0 }
+            { "key": "gone_out_from_house", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "personalItemGrants": []
         }
       },
       "completionChecks": [
-        { "source": "player_param", "key": "gone_out_from_house", "comparison": ">=", "value": 1.0 }
+        { "source": "player_param", "key": "gone_out_from_house", "comparison": ">=", "value": 1.0, "ownership": "shared_campaign" }
       ]
     },
     {
@@ -139,7 +169,7 @@
         "arrowWgoCustomTag": "graved_skull",
         "arrowWgoObjectId": "",
         "successRewards": [],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"dig_graved_skull","ownership":"shared_campaign"},{"key":"skull_digged","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -150,7 +180,7 @@
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "skull_digged", "value": 1.0 }
+            { "key": "skull_digged", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "taskStateMinimums": [
             { "npcId": "player", "taskId": "player_gerry", "state": "Complete" }
@@ -159,7 +189,7 @@
         }
       },
       "completionChecks": [
-        { "source": "player_param", "key": "skull_digged", "comparison": ">=", "value": 1.0 }
+        { "source": "player_param", "key": "skull_digged", "comparison": ">=", "value": 1.0, "ownership": "shared_campaign" }
       ]
     },
     {
@@ -178,7 +208,7 @@
         "arrowWgoCustomTag": "donkey",
         "arrowWgoObjectId": "",
         "successRewards": [],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"go_to_talk_with_donkey_first_time","ownership":"shared_campaign"},{"key":"met_donkey","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -189,16 +219,16 @@
         "observerStart": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "go_to_talk_with_donkey_first_time", "value": 1.0 }
+            { "key": "go_to_talk_with_donkey_first_time", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "personalItemGrants": []
         },
         "observerSuccess": {
           "globalScripts": ["unlock_tps"],
           "playerParamRepairs": [
-            { "key": "met_donkey", "value": 1.0 },
-            { "key": "before_talk_with_donkey", "value": 0.0 },
-            { "key": "go_to_talk_with_donkey_first_time", "value": 0.0 }
+            { "key": "met_donkey", "value": 1.0, "ownership": "shared_campaign" },
+            { "key": "before_talk_with_donkey", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "go_to_talk_with_donkey_first_time", "value": 0.0, "ownership": "shared_campaign" }
           ],
           "unlockedCrafts": ["keeper_room_builddesk:p:keeper_room_picture_7"],
           "completedOneTimeCrafts": ["keeper_room_builddesk:p:keeper_room_picture_7"],
@@ -206,7 +236,7 @@
         }
       },
       "completionChecks": [
-        { "source": "player_param", "key": "met_donkey", "comparison": ">=", "value": 1.0 }
+        { "source": "player_param", "key": "met_donkey", "comparison": ">=", "value": 1.0, "ownership": "shared_campaign" }
       ]
     },
     {
@@ -225,7 +255,7 @@
         "arrowWgoCustomTag": "morgue",
         "arrowWgoObjectId": "",
         "successRewards": [],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"go_to_mortuary_after_skull","ownership":"shared_campaign"},{"key":"in_morgue","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -236,7 +266,7 @@
         "observerStart": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "go_to_mortuary_after_skull", "value": 1.0 },
+            { "key": "go_to_mortuary_after_skull", "value": 1.0, "ownership": "shared_campaign" },
             {
               "key": "skull_talk_body",
               "value": 1.0,
@@ -244,7 +274,7 @@
                 "on_skull_talk_autopsi",
                 "go_to_graveyard_and_talk_with_skull",
                 "skull_talk_after_burial"
-              ]
+              ], "ownership": "shared_campaign"
             }
           ],
           "personalItemGrants": []
@@ -252,7 +282,7 @@
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "go_to_mortuary_after_skull", "value": 1.0 },
+            { "key": "go_to_mortuary_after_skull", "value": 1.0, "ownership": "shared_campaign" },
             {
               "key": "skull_talk_body",
               "value": 1.0,
@@ -260,15 +290,15 @@
                 "on_skull_talk_autopsi",
                 "go_to_graveyard_and_talk_with_skull",
                 "skull_talk_after_burial"
-              ]
+              ], "ownership": "shared_campaign"
             },
-            { "key": "in_morgue", "value": 1.0 }
+            { "key": "in_morgue", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "personalItemGrants": []
         }
       },
       "completionChecks": [
-        { "source": "player_param", "key": "in_morgue", "comparison": ">=", "value": 1.0 }
+        { "source": "player_param", "key": "in_morgue", "comparison": ">=", "value": 1.0, "ownership": "shared_campaign" }
       ]
     },
     {
@@ -287,9 +317,9 @@
         "arrowWgoCustomTag": "",
         "arrowWgoObjectId": "",
         "successRewards": [
-          { "type": "in_morgue", "amount": 1.0 }
+          { "type": "in_morgue", "amount": 1.0, "ownership": "shared_campaign" }
         ],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"go_to_mortuary_after_skull","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -300,13 +330,13 @@
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "in_morgue", "value": 1.0 }
+            { "key": "in_morgue", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "personalItemGrants": []
         }
       },
       "completionChecks": [
-        { "source": "player_param", "key": "in_morgue", "comparison": ">=", "value": 1.0 }
+        { "source": "player_param", "key": "in_morgue", "comparison": ">=", "value": 1.0, "ownership": "shared_campaign" }
       ]
     },
     {
@@ -325,9 +355,9 @@
         "arrowWgoCustomTag": "",
         "arrowWgoObjectId": "",
         "successRewards": [
-          { "type": "skull_talk_autopsi", "amount": 0.0 }
+          { "type": "skull_talk_autopsi", "amount": 0.0, "ownership": "shared_campaign" }
         ],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"skull_talk_autopsi","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -338,10 +368,10 @@
         "observerStart": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "skull_talk_body", "value": 0.0 },
-            { "key": "skull_talk_autopsi", "value": 1.0 },
-            { "key": "lock_tp", "value": 1.0 },
-            { "key": "lock_tp_param", "value": 1.0 }
+            { "key": "skull_talk_body", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "skull_talk_autopsi", "value": 1.0, "ownership": "shared_campaign" },
+            { "key": "lock_tp", "value": 1.0, "ownership": "session_runtime" },
+            { "key": "lock_tp_param", "value": 1.0, "ownership": "session_runtime" }
           ],
           "taskStateMinimums": [
             { "npcId": "crafting_skull_3", "taskId": "skull_beer", "state": "Visible" }
@@ -353,15 +383,15 @@
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "skull_talk_body", "value": 0.0 },
-            { "key": "skull_talk_autopsi", "value": 0.0 },
+            { "key": "skull_talk_body", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "skull_talk_autopsi", "value": 0.0, "ownership": "shared_campaign" },
             {
               "key": "lock_tp",
               "value": 0.0,
               "unlessQuestReached": [
                 "go_to_graveyard_and_talk_with_skull",
                 "skull_talk_after_burial"
-              ]
+              ], "ownership": "session_runtime"
             },
             {
               "key": "lock_tp_param",
@@ -369,7 +399,7 @@
               "unlessQuestReached": [
                 "go_to_graveyard_and_talk_with_skull",
                 "skull_talk_after_burial"
-              ]
+              ], "ownership": "session_runtime"
             },
             {
               "key": "skull_wait_in_cemetery",
@@ -377,7 +407,7 @@
               "unlessQuestReached": [
                 "go_to_graveyard_and_talk_with_skull",
                 "skull_talk_after_burial"
-              ]
+              ], "ownership": "shared_campaign"
             },
             {
               "key": "tp_to_morgue_locked",
@@ -385,7 +415,7 @@
               "unlessQuestReached": [
                 "go_to_graveyard_and_talk_with_skull",
                 "skull_talk_after_burial"
-              ]
+              ], "ownership": "shared_campaign"
             },
             {
               "key": "tp_from_morgue_only_with_body",
@@ -393,7 +423,7 @@
               "unlessQuestReached": [
                 "go_to_graveyard_and_talk_with_skull",
                 "skull_talk_after_burial"
-              ]
+              ], "ownership": "shared_campaign"
             }
           ],
           "taskStateMinimums": [
@@ -405,8 +435,8 @@
         }
       },
       "completionChecks": [
-        { "source": "player_param", "key": "skull_talk_body", "comparison": "==", "value": 0.0 },
-        { "source": "player_param", "key": "skull_talk_autopsi", "comparison": "==", "value": 0.0 }
+        { "source": "player_param", "key": "skull_talk_body", "comparison": "==", "value": 0.0, "ownership": "shared_campaign" },
+        { "source": "player_param", "key": "skull_talk_autopsi", "comparison": "==", "value": 0.0, "ownership": "shared_campaign" }
       ]
     },
     {
@@ -425,7 +455,7 @@
         "arrowWgoCustomTag": "talking_skull",
         "arrowWgoObjectId": "",
         "successRewards": [],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"skull_wait_in_cemetery","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -436,24 +466,24 @@
         "observerStart": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "skull_talk_body", "value": 0.0 },
-            { "key": "skull_talk_autopsi", "value": 0.0 },
-            { "key": "lock_tp", "value": 0.0 },
-            { "key": "lock_tp_param", "value": 0.0 },
+            { "key": "skull_talk_body", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "skull_talk_autopsi", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "lock_tp", "value": 0.0, "ownership": "session_runtime" },
+            { "key": "lock_tp_param", "value": 0.0, "ownership": "session_runtime" },
             {
               "key": "skull_wait_in_cemetery",
               "value": 1.0,
-              "unlessQuestReached": ["skull_talk_after_burial"]
+              "unlessQuestReached": ["skull_talk_after_burial"], "ownership": "shared_campaign"
             },
             {
               "key": "tp_to_morgue_locked",
               "value": 1.0,
-              "unlessQuestReached": ["skull_talk_after_burial"]
+              "unlessQuestReached": ["skull_talk_after_burial"], "ownership": "shared_campaign"
             },
             {
               "key": "tp_from_morgue_only_with_body",
               "value": 1.0,
-              "unlessQuestReached": ["skull_talk_after_burial"]
+              "unlessQuestReached": ["skull_talk_after_burial"], "ownership": "shared_campaign"
             }
           ],
           "personalItemGrants": []
@@ -461,21 +491,21 @@
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "skull_wait_in_cemetery", "value": 0.0 },
+            { "key": "skull_wait_in_cemetery", "value": 0.0, "ownership": "shared_campaign" },
             {
               "key": "waiting_for_first_bureal",
               "value": 1.0,
-              "unlessQuestReached": ["skull_talk_after_burial"]
+              "unlessQuestReached": ["skull_talk_after_burial"], "ownership": "shared_campaign"
             },
             {
               "key": "tp_to_morgue_locked",
               "value": 1.0,
-              "unlessQuestReached": ["skull_talk_after_burial"]
+              "unlessQuestReached": ["skull_talk_after_burial"], "ownership": "shared_campaign"
             },
             {
               "key": "tp_from_morgue_only_with_body",
               "value": 1.0,
-              "unlessQuestReached": ["skull_talk_after_burial"]
+              "unlessQuestReached": ["skull_talk_after_burial"], "ownership": "shared_campaign"
             }
           ],
           "personalItemGrants": [
@@ -488,7 +518,7 @@
         }
       },
       "completionChecks": [
-        { "source": "player_param", "key": "skull_wait_in_cemetery", "comparison": "==", "value": 0.0 }
+        { "source": "player_param", "key": "skull_wait_in_cemetery", "comparison": "==", "value": 0.0, "ownership": "shared_campaign" }
       ]
     },
     {
@@ -507,9 +537,9 @@
         "arrowWgoCustomTag": "",
         "arrowWgoObjectId": "",
         "successRewards": [
-          { "type": "waiting_for_first_bureal", "amount": -1.0 }
+          { "type": "waiting_for_first_bureal", "amount": -1.0, "ownership": "shared_campaign" }
         ],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"waiting_for_first_bureal","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -520,16 +550,16 @@
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "skull_wait_in_cemetery", "value": 0.0 },
-            { "key": "waiting_for_first_bureal", "value": 0.0 },
-            { "key": "skull_talk_body", "value": 0.0 },
-            { "key": "skull_talk_autopsi", "value": 0.0 },
-            { "key": "tp_to_morgue_locked", "value": 0.0 },
-            { "key": "tp_from_morgue_only_with_body", "value": 0.0 }
+            { "key": "skull_wait_in_cemetery", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "waiting_for_first_bureal", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "skull_talk_body", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "skull_talk_autopsi", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "tp_to_morgue_locked", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "tp_from_morgue_only_with_body", "value": 0.0, "ownership": "shared_campaign" }
           ],
           "personalItemGrants": [
             {
-              "itemId": "item_scroll_2",
+              "itemId": "scroll_2",
               "count": 1,
               "receiptId": "gykmp_story_grant_prologue_first_burial_certificate"
             }
@@ -537,7 +567,7 @@
         }
       },
       "completionChecks": [
-        { "source": "player_param", "key": "waiting_for_first_bureal", "comparison": "==", "value": 0.0 }
+        { "source": "player_param", "key": "waiting_for_first_bureal", "comparison": "==", "value": 0.0, "ownership": "shared_campaign" }
       ]
     },
     {
@@ -556,10 +586,10 @@
         "arrowWgoCustomTag": "grave_chest",
         "arrowWgoObjectId": "",
         "successRewards": [
-          { "type": "tools_from_grave_chest_taken", "amount": -1.0 },
-          { "type": "take_tools_from_grave_chest", "amount": -1.0 }
+          { "type": "tools_from_grave_chest_taken", "amount": -1.0, "ownership": "shared_campaign" },
+          { "type": "take_tools_from_grave_chest", "amount": -1.0, "ownership": "shared_campaign" }
         ],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"take_tools_from_grave_chest","ownership":"shared_campaign"},{"key":"tools_from_grave_chest_taken","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -570,20 +600,20 @@
         "observerStart": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "take_tools_from_grave_chest", "value": 1.0 },
-            { "key": "not_available_throw_body", "value": 0.0 },
-            { "key": "in_tutorial", "value": 0.0 },
-            { "key": "do_not_show_wgo_qualities", "value": 0.0 },
+            { "key": "take_tools_from_grave_chest", "value": 1.0, "ownership": "shared_campaign" },
+            { "key": "not_available_throw_body", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "in_tutorial", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "do_not_show_wgo_qualities", "value": 0.0, "ownership": "local_configuration" },
             {
               "key": "goto_tavern",
               "value": 1.0,
-              "unlessQuestReached": ["goto_tavern_2", "goto_tavern_tech"]
+              "unlessQuestReached": ["goto_tavern_2", "goto_tavern_tech"], "ownership": "shared_campaign"
             }
           ],
           "playerParamMinimums": [
-            { "key": "met_bishop", "value": 1.0 },
-            { "key": "church_level", "value": 1.0 },
-            { "key": "craft_tut", "value": 1.0 }
+            { "key": "met_bishop", "value": 1.0, "ownership": "shared_campaign" },
+            { "key": "church_level", "value": 1.0, "ownership": "shared_campaign" },
+            { "key": "craft_tut", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "taskStateMinimums": [
             { "npcId": "npc_bishop", "taskId": "bishop_5_qual", "state": "Visible" }
@@ -596,21 +626,21 @@
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "take_tools_from_grave_chest", "value": 0.0 },
-            { "key": "tools_from_grave_chest_taken", "value": 0.0 },
-            { "key": "not_available_throw_body", "value": 0.0 },
-            { "key": "in_tutorial", "value": 0.0 },
-            { "key": "do_not_show_wgo_qualities", "value": 0.0 },
+            { "key": "take_tools_from_grave_chest", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "tools_from_grave_chest_taken", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "not_available_throw_body", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "in_tutorial", "value": 0.0, "ownership": "shared_campaign" },
+            { "key": "do_not_show_wgo_qualities", "value": 0.0, "ownership": "local_configuration" },
             {
               "key": "goto_tavern",
               "value": 1.0,
-              "unlessQuestReached": ["goto_tavern_2", "goto_tavern_tech"]
+              "unlessQuestReached": ["goto_tavern_2", "goto_tavern_tech"], "ownership": "shared_campaign"
             }
           ],
           "playerParamMinimums": [
-            { "key": "met_bishop", "value": 1.0 },
-            { "key": "church_level", "value": 1.0 },
-            { "key": "craft_tut", "value": 1.0 }
+            { "key": "met_bishop", "value": 1.0, "ownership": "shared_campaign" },
+            { "key": "church_level", "value": 1.0, "ownership": "shared_campaign" },
+            { "key": "craft_tut", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "taskStateMinimums": [
             { "npcId": "npc_bishop", "taskId": "bishop_5_qual", "state": "Visible" }
@@ -622,7 +652,7 @@
         }
       },
       "completionChecks": [
-        { "source": "player_param", "key": "take_tools_from_grave_chest", "comparison": "==", "value": 0.0 }
+        { "source": "player_param", "key": "take_tools_from_grave_chest", "comparison": "==", "value": 0.0, "ownership": "shared_campaign" }
       ]
     },
     {
@@ -641,9 +671,9 @@
         "arrowWgoCustomTag": "",
         "arrowWgoObjectId": "",
         "successRewards": [
-          { "type": "tools_from_grave_chest_taken", "amount": 1.0 }
+          { "type": "tools_from_grave_chest_taken", "amount": 1.0, "ownership": "shared_campaign" }
         ],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"take_tools_from_grave_chest","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -662,7 +692,7 @@
             {
               "key": "tools_from_grave_chest_taken",
               "value": 1.0,
-              "unlessQuestSucceeded": ["take_tools_from_grave_chest"]
+              "unlessQuestSucceeded": ["take_tools_from_grave_chest"], "ownership": "shared_campaign"
             }
           ],
           "personalItemGrants": [
@@ -712,7 +742,7 @@
         "arrowWgoCustomTag": "Tavern_1",
         "arrowWgoObjectId": "",
         "successRewards": [],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"goto_tavern","ownership":"shared_campaign"},{"key":"test_tavern","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -723,7 +753,7 @@
         "observerStart": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "goto_tavern", "value": 1.0 }
+            { "key": "goto_tavern", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "personalItemGrants": []
         },
@@ -733,11 +763,11 @@
             {
               "key": "goto_tavern",
               "value": 1.0,
-              "unlessQuestReached": ["goto_tavern_2", "goto_tavern_tech"]
+              "unlessQuestReached": ["goto_tavern_2", "goto_tavern_tech"], "ownership": "shared_campaign"
             }
           ],
           "playerParamMinimums": [
-            { "key": "test_tavern", "value": 1.0 }
+            { "key": "test_tavern", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "personalItemGrants": []
         }
@@ -760,9 +790,9 @@
         "arrowWgoCustomTag": "Tavern",
         "arrowWgoObjectId": "",
         "successRewards": [
-          { "type": "goto_tavern", "amount": -1.0 }
+          { "type": "goto_tavern", "amount": -1.0, "ownership": "shared_campaign" }
         ],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"was_in_tavern","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -773,27 +803,27 @@
         "observerStart": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "goto_tavern", "value": 1.0 }
+            { "key": "goto_tavern", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "playerParamMinimums": [
-            { "key": "test_tavern", "value": 1.0 }
+            { "key": "test_tavern", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "personalItemGrants": []
         },
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "goto_tavern", "value": 0.0 }
+            { "key": "goto_tavern", "value": 0.0, "ownership": "shared_campaign" }
           ],
           "playerParamMinimums": [
-            { "key": "test_tavern", "value": 1.0 },
-            { "key": "was_in_tavern", "value": 1.0 }
+            { "key": "test_tavern", "value": 1.0, "ownership": "shared_campaign" },
+            { "key": "was_in_tavern", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "personalItemGrants": []
         }
       },
       "completionChecks": [
-        { "source": "player_param", "key": "goto_tavern", "comparison": "==", "value": 0.0 }
+        { "source": "player_param", "key": "goto_tavern", "comparison": "==", "value": 0.0, "ownership": "shared_campaign" }
       ]
     },
     {
@@ -812,9 +842,9 @@
         "arrowWgoCustomTag": "",
         "arrowWgoObjectId": "",
         "successRewards": [
-          { "type": "was_in_tavern", "amount": 1.0 }
+          { "type": "was_in_tavern", "amount": 1.0, "ownership": "shared_campaign" }
         ],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"goto_tavern","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -825,16 +855,16 @@
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "was_in_tavern", "value": 1.0 }
+            { "key": "was_in_tavern", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "playerParamMinimums": [
-            { "key": "test_tavern", "value": 1.0 }
+            { "key": "test_tavern", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "personalItemGrants": []
         }
       },
       "completionChecks": [
-        { "source": "player_param", "key": "was_in_tavern", "comparison": ">=", "value": 1.0 }
+        { "source": "player_param", "key": "was_in_tavern", "comparison": ">=", "value": 1.0, "ownership": "shared_campaign" }
       ]
     }
   ],
@@ -845,24 +875,24 @@
       "taskId": "bishop_5_qual",
       "activeStates": ["Visible", "Complete"],
       "playerParamRepairs": [
-        { "key": "not_available_throw_body", "value": 0.0 },
-        { "key": "in_tutorial", "value": 0.0 },
-        { "key": "do_not_show_wgo_qualities", "value": 0.0 },
+        { "key": "not_available_throw_body", "value": 0.0, "ownership": "shared_campaign" },
+        { "key": "in_tutorial", "value": 0.0, "ownership": "shared_campaign" },
+        { "key": "do_not_show_wgo_qualities", "value": 0.0, "ownership": "local_configuration" },
         {
           "key": "take_tools_from_grave_chest",
           "value": 1.0,
-          "unlessQuestSucceeded": ["take_tools_from_grave_chest"]
+          "unlessQuestSucceeded": ["take_tools_from_grave_chest"], "ownership": "shared_campaign"
         },
         {
           "key": "goto_tavern",
           "value": 1.0,
-          "unlessQuestSucceeded": ["goto_tavern_2", "goto_tavern_tech"]
+          "unlessQuestSucceeded": ["goto_tavern_2", "goto_tavern_tech"], "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
-        { "key": "met_bishop", "value": 1.0 },
-        { "key": "church_level", "value": 1.0 },
-        { "key": "craft_tut", "value": 1.0 }
+        { "key": "met_bishop", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "church_level", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "craft_tut", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "unlockedTechs": ["Grave plate", "The idea of the stone", "The idea of the tree"],
       "unlockedCrafts": ["keeper_room_builddesk:p:keeper_room_picture_4"],
@@ -876,7 +906,7 @@
       "taskId": "skull_beer",
       "activeStates": ["Visible", "Complete"],
       "playerParamRepairs": [
-        { "key": "skull_talk_body", "value": 0.0 }
+        { "key": "skull_talk_body", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [],
       "wgoParamMinimums": [],
@@ -887,6 +917,7 @@
       "npcId": "npc_tavern owner",
       "taskId": "horadric_letter",
       "activeStates": ["Visible", "Complete"],
+      "sharedStoryTokenGrants": ["bs_letter"],
       "unlockedPhrases": ["@blacksmith_2_1a", "@horadric_2_1e"],
       "playerParamMinimums": [],
       "wgoParamMinimums": [
@@ -900,10 +931,10 @@
       "npcId": "npc_blacksmith",
       "taskId": "blacksmith_slimes",
       "activeStates": ["Visible", "Complete"],
+      "sharedStoryTokenConsumes": ["bs_letter"],
       "unlockedPhrases": ["@blacksmith_2_1e"],
       "playerParamMinimums": [
-        { "key": "_rel_npc_blacksmith", "value": 10.0 },
-        { "key": "key_to_cellar", "value": 1.0 }
+        { "key": "_rel_npc_blacksmith", "value": 10.0, "ownership": "shared_campaign" }
       ],
       "unlockedTechs": ["Gathering", "Bread"],
       "blacklistedPhrases": ["@blacksmith_2_1a", "@horadric_2_1e"],
@@ -943,15 +974,15 @@
       "taskId": "horadric_letter",
       "activeStates": ["Complete"],
       "playerParamRepairs": [
-        { "key": "skull_talk_body", "value": 0.0 },
-        { "key": "skull_talk_autopsi", "value": 0.0 },
-        { "key": "skull_wait_in_cemetery", "value": 0.0 },
-        { "key": "waiting_for_first_bureal", "value": 0.0 },
-        { "key": "tp_to_morgue_locked", "value": 0.0 },
-        { "key": "tp_from_morgue_only_with_body", "value": 0.0 }
+        { "key": "skull_talk_body", "value": 0.0, "ownership": "shared_campaign" },
+        { "key": "skull_talk_autopsi", "value": 0.0, "ownership": "shared_campaign" },
+        { "key": "skull_wait_in_cemetery", "value": 0.0, "ownership": "shared_campaign" },
+        { "key": "waiting_for_first_bureal", "value": 0.0, "ownership": "shared_campaign" },
+        { "key": "tp_to_morgue_locked", "value": 0.0, "ownership": "shared_campaign" },
+        { "key": "tp_from_morgue_only_with_body", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [
-        { "key": "_rel_npc_tavern owner", "value": 10.0 }
+        { "key": "_rel_npc_tavern owner", "value": 10.0, "ownership": "shared_campaign" }
       ],
       "wgoParamMinimums": [],
       "personalItemGrants": []
@@ -962,15 +993,15 @@
       "taskId": "skull_beer",
       "activeStates": ["Complete"],
       "playerParamRepairs": [
-        { "key": "skull_talk_body", "value": 0.0 },
-        { "key": "skull_talk_autopsi", "value": 0.0 },
-        { "key": "skull_wait_in_cemetery", "value": 0.0 },
-        { "key": "waiting_for_first_bureal", "value": 0.0 },
-        { "key": "tp_to_morgue_locked", "value": 0.0 },
-        { "key": "tp_from_morgue_only_with_body", "value": 0.0 }
+        { "key": "skull_talk_body", "value": 0.0, "ownership": "shared_campaign" },
+        { "key": "skull_talk_autopsi", "value": 0.0, "ownership": "shared_campaign" },
+        { "key": "skull_wait_in_cemetery", "value": 0.0, "ownership": "shared_campaign" },
+        { "key": "waiting_for_first_bureal", "value": 0.0, "ownership": "shared_campaign" },
+        { "key": "tp_to_morgue_locked", "value": 0.0, "ownership": "shared_campaign" },
+        { "key": "tp_from_morgue_only_with_body", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [
-        { "key": "_rel_crafting_skull_3", "value": 20.0 }
+        { "key": "_rel_crafting_skull_3", "value": 20.0, "ownership": "shared_campaign" }
       ],
       "unlockedPhrases": ["@skull_8_2a_wine"],
       "blacklistedPhrases": ["skull_8_2a"],
@@ -998,7 +1029,13 @@
         "restore_player_position",
         "remove_presentation_dummies",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "red_eye_talk_1", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "gerry_dig_up",
@@ -1011,7 +1048,13 @@
       "executionOwnerPolicy": "any_player",
       "dialogueOwnerPolicy": "initiating_player",
       "formationPolicy": "initiator_with_observer_follow",
-      "cleanupRequirements": ["restore_player_control", "restore_player_speed", "finalize_gerry_position", "close_letterbox"]
+      "cleanupRequirements": ["restore_player_control", "restore_player_speed", "finalize_gerry_position", "close_letterbox"],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "skull_spawn_after_dig", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gerry_before_donkey",
@@ -1024,7 +1067,13 @@
       "executionOwnerPolicy": "any_player",
       "dialogueOwnerPolicy": "initiating_player",
       "formationPolicy": "initiator_with_observer_follow",
-      "cleanupRequirements": ["restore_player_control", "finalize_gerry_position", "close_letterbox"]
+      "cleanupRequirements": ["restore_player_control", "finalize_gerry_position", "close_letterbox"],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "talking_skull:on_came_to_skull_talk_before_donkey_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "donkey_intro",
@@ -1037,7 +1086,13 @@
       "executionOwnerPolicy": "any_player",
       "dialogueOwnerPolicy": "initiating_player",
       "formationPolicy": "initiator_with_observer_follow",
-      "cleanupRequirements": ["restore_player_control", "finalize_donkey_position", "finalize_corpse_cart_state", "close_letterbox"]
+      "cleanupRequirements": ["restore_player_control", "finalize_donkey_position", "finalize_corpse_cart_state", "close_letterbox"],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_donkey:intro", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gerry_corpse_instruction",
@@ -1050,7 +1105,13 @@
       "executionOwnerPolicy": "any_player",
       "dialogueOwnerPolicy": "initiating_player",
       "formationPolicy": "initiator_with_observer_follow",
-      "cleanupRequirements": ["restore_player_control", "finalize_gerry_position", "close_letterbox"]
+      "cleanupRequirements": ["restore_player_control", "finalize_gerry_position", "close_letterbox"],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "talking_skull:on_came_to_skull_talk_point_1_rem", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gerry_autopsy_intro",
@@ -1063,7 +1124,13 @@
       "executionOwnerPolicy": "any_player",
       "dialogueOwnerPolicy": "initiating_player",
       "formationPolicy": "initiator_with_observer_follow",
-      "cleanupRequirements": ["restore_player_control", "restore_camera", "close_letterbox"]
+      "cleanupRequirements": ["restore_player_control", "restore_camera", "close_letterbox"],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:on_skull_talk_body", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gerry_post_autopsy",
@@ -1076,7 +1143,13 @@
       "executionOwnerPolicy": "any_player",
       "dialogueOwnerPolicy": "initiating_player",
       "formationPolicy": "initiator_with_observer_follow",
-      "cleanupRequirements": ["restore_player_control", "restore_teleports", "finalize_gerry_stock_state", "close_letterbox"]
+      "cleanupRequirements": ["restore_player_control", "restore_teleports", "finalize_gerry_stock_state", "close_letterbox"],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:on_skull_talk_autopsi", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gerry_cemetery_tutorial",
@@ -1089,7 +1162,13 @@
       "executionOwnerPolicy": "any_player",
       "dialogueOwnerPolicy": "initiating_player",
       "formationPolicy": "initiator_with_observer_follow",
-      "cleanupRequirements": ["restore_player_control", "deliver_party_shovels_exactly_once", "close_letterbox"]
+      "cleanupRequirements": ["restore_player_control", "deliver_party_shovels_exactly_once", "close_letterbox"],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "talking_skull:tutor_cemetery", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "first_burial_bishop_arrival",
@@ -1102,7 +1181,13 @@
       "executionOwnerPolicy": "any_player",
       "dialogueOwnerPolicy": "initiating_player",
       "formationPolicy": "initiator_with_observer_follow",
-      "cleanupRequirements": ["restore_player_control", "unlock_morgue_transitions", "finalize_bishop_position", "close_letterbox"]
+      "cleanupRequirements": ["restore_player_control", "unlock_morgue_transitions", "finalize_bishop_position", "close_letterbox"],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "on_after_first_bureal", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "yorick_first_sleep",
@@ -1129,10 +1214,16 @@
           "source": "player_param",
           "key": "ghost_comes_2_home_after_1st_burial",
           "comparison": "==",
-          "value": 0.0
+          "value": 0.0, "ownership": "shared_campaign"
         }
       ],
-      "cleanupRequirements": ["restore_player_control", "restore_player_facing", "deliver_exhumation_permission_to_party_exactly_once", "finalize_ghost_position", "close_letterbox"]
+      "cleanupRequirements": ["restore_player_control", "restore_player_facing", "deliver_exhumation_permission_to_party_exactly_once", "finalize_ghost_position", "close_letterbox"],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "ghost_comes_after_players_sleep", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "bishop_intro",
@@ -1145,7 +1236,13 @@
       "executionOwnerPolicy": "any_player",
       "dialogueOwnerPolicy": "initiating_player",
       "formationPolicy": "initiator_with_observer_follow",
-      "cleanupRequirements": ["restore_player_control", "restore_hud", "preserve_bishop_availability", "close_letterbox"]
+      "cleanupRequirements": ["restore_player_control", "restore_hud", "preserve_bishop_availability", "close_letterbox"],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_bishop:intro", "route": "open"}
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -1224,7 +1321,7 @@
       "triggerKeys": ["tp_mortuary", "item_scroll_2"],
       "expectedEffects": [
         { "kind": "inventory_item", "id": "shovel_0", "operation": "grant_exactly_once", "amount": 1.0, "ownership": "party_personal" },
-        { "kind": "inventory_item", "id": "item_scroll_2", "operation": "grant_exactly_once", "amount": 1.0, "ownership": "party_personal" },
+        { "kind": "inventory_item", "id": "scroll_2", "operation": "grant_exactly_once", "amount": 1.0, "ownership": "party_personal" },
         { "kind": "player_param", "id": "skull_wait_in_cemetery", "operation": "set", "amount": 0.0, "ownership": "shared_campaign" },
         { "kind": "player_param", "id": "waiting_for_first_bureal", "operation": "set", "amount": 0.0, "ownership": "shared_campaign" },
         { "kind": "player_param", "id": "skull_talk_body", "operation": "set", "amount": 0.0, "ownership": "shared_campaign" },
@@ -1247,7 +1344,7 @@
         { "kind": "one_time_craft", "id": "keeper_room_builddesk:p:keeper_room_picture_4", "operation": "unlock_and_complete", "amount": 1.0, "ownership": "shared_campaign" },
         { "kind": "npc_task", "id": "bishop_5_qual", "operation": "show", "amount": 1.0, "ownership": "shared_campaign" },
         { "kind": "player_param", "id": "church_level", "operation": "minimum", "amount": 1.0, "ownership": "shared_campaign" },
-        { "kind": "player_param", "id": "do_not_show_wgo_qualities", "operation": "set", "amount": 0.0, "ownership": "shared_campaign" },
+        { "kind": "player_param", "id": "do_not_show_wgo_qualities", "operation": "set", "amount": 0.0, "ownership": "local_configuration" },
         { "kind": "player_param", "id": "craft_tut", "operation": "minimum", "amount": 1.0, "ownership": "shared_campaign" },
         { "kind": "player_param", "id": "take_tools_from_grave_chest", "operation": "set", "amount": 1.0, "ownership": "shared_campaign" },
         { "kind": "player_param", "id": "goto_tavern", "operation": "set_until_tavern_entry", "amount": 1.0, "ownership": "shared_campaign" }
@@ -1267,7 +1364,7 @@
         { "kind": "inventory_item", "id": "repair_stn", "operation": "grant_exactly_once", "amount": 4.0, "ownership": "party_personal" },
         { "kind": "inventory_item", "id": "repair_wdn", "operation": "grant_exactly_once", "amount": 4.0, "ownership": "party_personal" }
       ],
-      "safeguards": ["opening_chest_completes_reminder", "tools_conserved_across_save_load", "no_duplicate_tool_grants"]
+      "safeguards": ["opening_chest_completes_reminder", "explicit_take_claims_party_starter_allocation", "tools_conserved_across_save_load", "no_duplicate_tool_grants"]
     },
     {
       "stepId": "visit_tavern_and_receive_horadric_letter",
@@ -1281,7 +1378,7 @@
         { "kind": "world_param", "id": "npc_tavern owner:letter_to_bs", "operation": "set", "amount": 1.0, "ownership": "shared_world" },
         { "kind": "dialogue_phrase", "id": "@blacksmith_2_1a", "operation": "unlock", "amount": 1.0, "ownership": "shared_campaign" },
         { "kind": "dialogue_phrase", "id": "@horadric_2_1e", "operation": "unlock", "amount": 1.0, "ownership": "shared_campaign" },
-        { "kind": "inventory_item", "id": "bs_letter", "operation": "grant_to_initiator", "amount": 1.0, "ownership": "shared_story_token" }
+        { "kind": "inventory_item", "id": "bs_letter", "operation": "project_one_per_player_while_task_active", "amount": 1.0, "ownership": "shared_story_token" }
       ],
       "safeguards": ["tavern_entry_state_repaired", "letter_not_regranted_after_consumption", "horadric_task_shared"]
     },
@@ -1293,7 +1390,7 @@
       "triggerScripts": [],
       "triggerKeys": ["horadric_letter", "blacksmith_slimes"],
       "expectedEffects": [
-        { "kind": "inventory_item", "id": "bs_letter", "operation": "consume_from_initiator", "amount": 1.0, "ownership": "shared_story_token" },
+        { "kind": "inventory_item", "id": "bs_letter", "operation": "consume_all_party_projections", "amount": 1.0, "ownership": "shared_story_token" },
         { "kind": "inventory_item", "id": "broken_sword", "operation": "grant_exactly_once", "amount": 1.0, "ownership": "party_personal" },
         { "kind": "inventory_item", "id": "pot_mana", "operation": "grant_exactly_once", "amount": 2.0, "ownership": "party_personal" },
         { "kind": "inventory_item", "id": "whetstone", "operation": "grant_exactly_once", "amount": 1.0, "ownership": "party_personal" },

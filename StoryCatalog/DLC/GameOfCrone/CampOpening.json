@@ -1,8 +1,16 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.camp-opening",
   "campaign": "GameOfCrone",
   "chapter": "FirstQualifyingSleepThroughRefugeeCampArrivalAndVampireSearchChoice",
+  "playerParameters": [
+    {"key": "dlc_refugees_started", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "do_spawn_refugees", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "event_s3_day_num", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000000},
+    {"key": "is_player_locked_by_cutscene", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "need_to_start_ev_s1", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "s_ev_6_shepherd_waits", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_s1",
@@ -95,7 +103,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "dlc_refugees_started", "value": 1.0 }
+        { "key": "dlc_refugees_started", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -131,7 +139,13 @@
         "unlock_the_refugee_camp_map_phrase_and_spawn_one_tp_refugee_point_a",
         "continue_into_refugee_ev_s2_without_rechecking_or_replaying_the_sleep_gate",
         "restore_camera_cinematic_state_and_player_control_on_every_exit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s1", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_alarich_tent_arrival",
@@ -153,7 +167,13 @@
         "attach_ev_city_1_1_to_the_same_vanilla_Teodoro_actor_once",
         "continue_into_refugee_ev_s3_once",
         "restore_camera_weather_and_player_control_on_every_exit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s2", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_alarich_camp_disclosure",
@@ -177,7 +197,13 @@
         "run_refugee_ev_s4_2_once_before_leaving_the_opening_disclosure",
         "return_the_player_to_the_outside_camp_environment",
         "restore_camera_weather_music_and_player_control_on_every_exit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s3", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_teodoro_post_disclosure",
@@ -199,7 +225,13 @@
         "do_not_spawn_Krezvold_or_begin_the_tavern_meeting_from_this_scene",
         "stop_the_refugee_theme_at_the_vanilla_boundary",
         "restore_camera_cinematic_state_and_player_control_on_every_exit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s4_2", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_krezvold_house_confrontation",
@@ -222,7 +254,13 @@
         "set_is_player_locked_by_cutscene_before_movement_to_the_tavern",
         "continue_into_refugee_ev_s5_once",
         "let_refugee_ev_s5_own_the_final_player_unlock"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s4_1", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_village_tavern_appeal",
@@ -262,7 +300,13 @@
         "leave_the_task_hidden_for_refugees_s5_37b_and_refugees_s5_37c",
         "never_infer_acceptance_from_the_dlc_refugees_s5_checkpoint_alone",
         "clear_is_player_locked_by_cutscene_and_restore_camera_music_and_player_control_on_every_answer"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s5", "route": "named"}
+        ]
+      }
     }
   ],
   "storySteps": [

@@ -10,6 +10,15 @@ namespace GraveyardKeeperCoop.Network
     /// </summary>
     public static class SteamJoinFlow
     {
+        public const string AuthorityConfigPresenceTail = "authority_config_tail";
+
+        public static string ReadAuthorityConfigPresence(CSteamID friend)
+        {
+            return AuthorityConfigIdentity.FromPresenceParts(
+                SteamFriends.GetFriendRichPresence(friend,
+                    SteamLobbyManager.LobbyDataAuthorityConfig),
+                SteamFriends.GetFriendRichPresence(friend, AuthorityConfigPresenceTail));
+        }
         private static Callback<GameRichPresenceJoinRequested_t> _callbackJoinRequested;
         private static bool _initialized;
         
@@ -91,6 +100,17 @@ namespace GraveyardKeeperCoop.Network
                 SteamFriends.SetRichPresence(
                     SteamLobbyManager.LobbyDataProtocolRevision,
                     CoopProtocol.Revision);
+                SteamFriends.SetRichPresence(
+                    SteamLobbyManager.LobbyDataGameBuild,
+                    SteamLobbyManager.LocalGameBuildToken);
+                SteamFriends.SetRichPresence(
+                    SteamLobbyManager.LobbyDataAuthorityConfig,
+                    AuthorityConfigIdentity.PresencePart(
+                        SteamLobbyManager.LocalAuthorityConfigToken, tail: false));
+                SteamFriends.SetRichPresence(
+                    AuthorityConfigPresenceTail,
+                    AuthorityConfigIdentity.PresencePart(
+                        SteamLobbyManager.LocalAuthorityConfigToken, tail: true));
 
                 // Publish the connect token last so anyone reacting to it can
                 // already read the compatibility metadata above.

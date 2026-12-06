@@ -1,8 +1,19 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "base-game.charm-vagner",
   "campaign": "BaseGame",
   "chapter": "CharmPerfumeStoryAlisaSongVagnerRescueAndBaseGameSideStoriesThroughGypsyBaronCrossoverFarmerRecipesKoukolMountainFortIntroductionAndEggSellerCuisine",
+  "playerParameters": [
+    {"key": "_rel_npc_actor", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_actress", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_astrologer", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_farmer", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_gypsy", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_inquisitor", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_mrs chain", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_witch", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "remove_actor_from_tavern", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "actor_remove_from_tavern_quest",
@@ -20,7 +31,7 @@
         "arrowWgoCustomTag": "",
         "arrowWgoObjectId": "",
         "successRewards": [],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"remove_actor_from_tavern","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -34,7 +45,7 @@
           "source": "player_param",
           "key": "remove_actor_from_tavern",
           "comparison": ">=",
-          "value": 1.0
+          "value": 1.0, "ownership": "shared_campaign"
         }
       ]
     }
@@ -47,7 +58,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 30.0 }
+        { "key": "_rel_npc_actress", "value": 30.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_money", "state": "Complete" }
@@ -76,7 +87,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 30.0 }
+        { "key": "_rel_npc_actress", "value": 30.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_money", "state": "Complete" },
@@ -97,8 +108,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 40.0 },
-        { "key": "_rel_npc_mrs chain", "value": 20.0 }
+        { "key": "_rel_npc_actress", "value": 40.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_mrs chain", "value": 20.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_necklace", "state": "Complete" },
@@ -125,7 +136,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 40.0 }
+        { "key": "_rel_npc_actress", "value": 40.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_parfume", "state": "Complete" }
@@ -145,7 +156,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 50.0 }
+        { "key": "_rel_npc_actress", "value": 50.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_parfume", "state": "Complete" },
@@ -169,7 +180,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 50.0 }
+        { "key": "_rel_npc_actress", "value": 50.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_story", "state": "Complete" }
@@ -189,9 +200,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 60.0 },
-        { "key": "_rel_npc_farmer", "value": 10.0 },
-        { "key": "_rel_npc_astrologer", "value": 60.0 }
+        { "key": "_rel_npc_actress", "value": 60.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_farmer", "value": 10.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_astrologer", "value": 60.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_story", "state": "Complete" },
@@ -219,7 +230,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 60.0 }
+        { "key": "_rel_npc_actress", "value": 60.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_alisa", "state": "Complete" }
@@ -239,7 +250,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 70.0 }
+        { "key": "_rel_npc_actress", "value": 70.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_aristocrat", "state": "Complete" }
@@ -259,7 +270,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actor", "value": 20.0 }
+        { "key": "_rel_npc_actor", "value": 20.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_song", "state": "Visible" }
@@ -279,7 +290,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actor", "value": 20.0 }
+        { "key": "_rel_npc_actor", "value": 20.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_song", "state": "Visible" }
@@ -337,7 +348,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 90.0 }
+        { "key": "_rel_npc_actress", "value": 90.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_aristocrat", "state": "Complete" },
@@ -364,7 +375,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 90.0 }
+        { "key": "_rel_npc_actress", "value": 90.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_song", "state": "Complete" },
@@ -390,7 +401,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 90.0 }
+        { "key": "_rel_npc_actress", "value": 90.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_song", "state": "Complete" },
@@ -416,8 +427,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 90.0 },
-        { "key": "_rel_npc_astrologer", "value": 70.0 }
+        { "key": "_rel_npc_actress", "value": 90.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_astrologer", "value": 70.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_song", "state": "Complete" },
@@ -439,8 +450,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 90.0 },
-        { "key": "_rel_npc_astrologer", "value": 70.0 }
+        { "key": "_rel_npc_actress", "value": 90.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_astrologer", "value": 70.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_song", "state": "Complete" },
@@ -463,8 +474,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 90.0 },
-        { "key": "_rel_npc_astrologer", "value": 75.0 }
+        { "key": "_rel_npc_actress", "value": 90.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_astrologer", "value": 75.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_song", "state": "Complete" },
@@ -493,8 +504,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 90.0 },
-        { "key": "_rel_npc_astrologer", "value": 75.0 }
+        { "key": "_rel_npc_actress", "value": 90.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_astrologer", "value": 75.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_song", "state": "Complete" },
@@ -524,8 +535,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 90.0 },
-        { "key": "_rel_npc_astrologer", "value": 80.0 }
+        { "key": "_rel_npc_actress", "value": 90.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_astrologer", "value": 80.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_song", "state": "Complete" },
@@ -556,8 +567,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 90.0 },
-        { "key": "_rel_npc_astrologer", "value": 80.0 }
+        { "key": "_rel_npc_actress", "value": 90.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_astrologer", "value": 80.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_song", "state": "Complete" },
@@ -589,8 +600,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 90.0 },
-        { "key": "_rel_npc_astrologer", "value": 90.0 }
+        { "key": "_rel_npc_actress", "value": 90.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_astrologer", "value": 90.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_song", "state": "Complete" },
@@ -623,8 +634,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 100.0 },
-        { "key": "_rel_npc_astrologer", "value": 100.0 }
+        { "key": "_rel_npc_actress", "value": 100.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_astrologer", "value": 100.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_song", "state": "Complete" },
@@ -674,7 +685,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_witch", "value": 20.0 }
+        { "key": "_rel_npc_witch", "value": 20.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": ["The Beginning Of Alchemy"],
@@ -796,7 +807,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_astrologer", "value": 50.0 }
+        { "key": "_rel_npc_astrologer", "value": 50.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_astrologer", "taskId": "astrologer_baron", "state": "Complete" }
@@ -816,7 +827,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_astrologer", "value": 60.0 }
+        { "key": "_rel_npc_astrologer", "value": 60.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_astrologer", "taskId": "astrologer_baron", "state": "Complete" },
@@ -921,7 +932,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_inquisitor", "value": 60.0 }
+        { "key": "_rel_npc_inquisitor", "value": 60.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -953,7 +964,13 @@
         "unlock_perfume_acquisition_branch_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_actress:@actress_money_back", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "mrs_chain_perfume_errand",
@@ -973,7 +990,13 @@
         "do_not_drop_one_basket_per_observer",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_mrs chain:@chain_parfume", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "charm_perfume_handoff",
@@ -996,7 +1019,13 @@
         "unlock_actress_story_gold_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_actress:@actress_parfume_ready", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "charm_gold_story_handoff",
@@ -1018,7 +1047,13 @@
         "unlock_actress_lute_done_and_farmer_alisa_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_actress:@actress_story_gold", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "farmer_alisa_family_visit",
@@ -1043,7 +1078,13 @@
         "restore_player_control",
         "restore_camera",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmer:@farmer_alisa", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "miller_alisa_repair_request",
@@ -1063,7 +1104,13 @@
         "restore_player_control",
         "restore_camera",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_miller:@miller_fix_mill", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "miller_repair_completion_scene",
@@ -1082,7 +1129,13 @@
         "restore_player_control",
         "restore_camera",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_miller:miller_after_fix", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "farmer_alisa_paper_reward",
@@ -1101,7 +1154,13 @@
         "do_not_drop_one_paper_per_observer",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmer:farmer_alisa_done", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "charm_alisa_paper_handoff",
@@ -1123,7 +1182,13 @@
         "unlock_actress_title_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_actress:@actress_lute_done", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "vagner_missing_note",
@@ -1143,7 +1208,13 @@
         "destroy_actors_fake_object_once",
         "do_not_respawn_consumed_note",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "actors_fake_object:disapearing", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "vagner_satyr_arrest",
@@ -1171,7 +1242,13 @@
         "preserve_actor_meeting_complete",
         "drop_one_actors_song_for_the_campaign",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "actor_satyr_cutscene", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "astrologer_vagner_rescue_plan",
@@ -1192,7 +1269,13 @@
         "unlock_astrolog_expedition_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_astrologer:@astrologer_charm_know", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "astrologer_rescue_expedition_briefing",
@@ -1213,7 +1296,13 @@
         "never_force_the_conditional_obsidian_research_phrase",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_astrologer:@astrolog_expedition", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "astrologer_silver_book_handoff",
@@ -1236,7 +1325,13 @@
         "do_not_repair_the_consumed_books_1_interaction_latch_from_task_state",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_astrologer:@astrologer_silver", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "astrologer_gold_book_request",
@@ -1255,7 +1350,13 @@
         "unlock_astrologer_gold_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_astrologer:astrologer_books_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "astrologer_gold_book_handoff",
@@ -1279,7 +1380,13 @@
         "do_not_repair_the_consumed_books_2_interaction_latch_from_task_state",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_astrologer:@astrologer_gold", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "astrologer_aristocrat_papers_request",
@@ -1298,7 +1405,13 @@
         "unlock_astrologer_title_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_astrologer:astrologer_books_2", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "astrologer_aristocrat_papers_handoff",
@@ -1320,7 +1433,13 @@
         "do_not_create_one_aristocrat_paper_per_observer",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_astrologer:@astrologer_title", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "vagner_archaeological_rescue",
@@ -1366,7 +1485,13 @@
         "do_not_repair_any_post_rescue_world_param_from_actress_Vagner_complete",
         "restore_pseudo_time_music_camera_and_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "archaeological_excavations", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "clotho_first_meeting",
@@ -1386,7 +1511,13 @@
         "never_force_witch_is_princess_from_task_state",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:intro", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "clotho_pumpkin_request",
@@ -1406,7 +1537,13 @@
         "never_rearm_clotho_recipe_from_task_state",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:clotho_recipe", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "clotho_pumpkin_handoff",
@@ -1426,7 +1563,13 @@
         "unlock_Vegetable_soups_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@clotho_resipe_done_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gypsy_fish_recipe_request",
@@ -1445,7 +1588,13 @@
         "unlock_gypsy_recipe_done_1_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_gypsy:gypsy_recipe_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gypsy_fish_recipe_handoff",
@@ -1465,7 +1614,13 @@
         "unlock_Fish_shish_kebab_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_gypsy:@gypsy_recipe_done_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "lightkeeper_first_meeting",
@@ -1484,7 +1639,13 @@
         "do_not_reunlock_the_optional_recipe_topic_from_lightkeeper_moth_state",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_light_keeper:intro", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "lightkeeper_moth_request",
@@ -1503,7 +1664,13 @@
         "show_lightkeeper_moth_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_light_keeper:@light_keeper_rode_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "lightkeeper_moth_handoff",
@@ -1524,7 +1691,13 @@
         "never_grant_the_fishing_rod_to_observers_or_from_task_state",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_light_keeper:@light_keeper_rode_done_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "astrologer_daughter_search_request",
@@ -1545,7 +1718,13 @@
         "unlock_actress_father_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_astrologer:@astrologer_charm", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "charm_father_interview",
@@ -1564,7 +1743,13 @@
         "do_not_infer_this_one_shot_interview_from_astrologer_daghter_visible_alone",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_actress:@actress_father", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "astrologer_daughter_report",
@@ -1585,7 +1770,13 @@
         "do_not_unlock_or_replay_astrologer_charm_know_from_daughter_completion",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_astrologer:@astrologer_charm_no", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "dig_first_meeting",
@@ -1603,7 +1794,13 @@
         "show_dig_honey_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_dig:intro", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "dig_honey_handoff",
@@ -1624,7 +1821,13 @@
         "never_consume_honey_from_observers_or_completed_task_state",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_dig:@dig_recipe_done_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "wood_cutter_first_meeting",
@@ -1642,7 +1845,13 @@
         "show_logger_axe_once",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_wood_cutter:intro", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "wood_cutter_axe_handoff",
@@ -1663,7 +1872,13 @@
         "never_consume_an_axe_from_observers_or_completed_task_state",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_wood_cutter:@logger_recipe_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gypsy_baron_esmeralda_request",
@@ -1683,7 +1898,13 @@
         "never_rearm_gypsy_esmeralda_again_from_visible_task_state_after_its_separate_dialogue_is_consumed",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_gypsy:@gypsy_esmeralda", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "inquisitor_gypsy_information_handoff",
@@ -1704,7 +1925,13 @@
         "never_regrant_story_points_or_rearm_gypsy_inquisitor_from_completed_task_state",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_inquisitor:@inquisitor_gypsy", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gypsy_baron_inquisitor_followup",
@@ -1723,7 +1950,13 @@
         "never_repair_the_followup_relation_reward_from_baron_help_task_state",
         "restore_player_control",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_gypsy:@gypsy_inquisitor", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "farmer_first_meeting",
@@ -1740,7 +1973,13 @@
         "unlock_farmer_farm_1_once",
         "continue_into_the_shared_farmer_dialogue_menu",
         "do_not_infer_the_optional_recipe_conversation_from_any_later_farmer_task"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmer:intro", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "farmer_vegetable_dishes_recipe",
@@ -1758,7 +1997,13 @@
         "unlock_Vegetable_dishes_once",
         "return_to_the_shared_farmer_dialogue_menu",
         "never_replay_the_recipe_dialogue_from_the_unlocked_technology"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmer:@farmer_farm_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "mrs_chain_frog_exchange",
@@ -1776,7 +2021,13 @@
         "apply_mrs_chain_relation_plus_10_once",
         "blacklist_chain_frog_once",
         "never_consume_frogs_or_reapply_relation_from_later_perfume_task_state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_mrs chain:@chain_frog", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "lightkeeper_fish_recipe",
@@ -1793,7 +2044,13 @@
         "blacklist_light_keeper_recipe_1_once",
         "unlock_Fish_once",
         "never_replay_the_optional_recipe_dialogue_from_lightkeeper_moth_task_state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_light_keeper:@light_keeper_recipe_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gypsy_baron_esmeralda_followup",
@@ -1811,7 +2068,13 @@
         "blacklist_gypsy_esmeralda_again_once",
         "unlock_astrologer_charm_once",
         "never_rearm_the_consumed_followup_from_baron_help_task_state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_gypsy:@gypsy_esmeralda_again", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "koukol_mountain_fort_first_interaction",
@@ -1836,7 +2099,13 @@
         "never_infer_or_repair_the_teleport_phrase_player_flag_naclase_blacklist_or_trade_phrase_from_later_vagner_task_state",
         "exclude_all_tr_quest_and_refugee_answer_branches",
         "restore_player_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_hunchback:interaction", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "egg_seller_first_use_cuisine_unlock",
@@ -1856,7 +2125,13 @@
         "exclude_the_refugee_tanner_answer_and_its_task_script",
         "never_infer_repair_or_replay_French_cuisine_or_its_recipes_from_get_out_from_house_vendor_trade_or_later_story_state",
         "restore_player_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "egg_seller:first_use", "route": "open"}
+        ]
+      }
     }
   ],
   "storySteps": [

@@ -1,8 +1,13 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.vampire-investigation",
   "campaign": "GameOfCrone",
   "chapter": "ShepherdAmbushThroughAlarichBloodRequest",
+  "playerParameters": [
+    {"key": "s8_start_param", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 3},
+    {"key": "s_10_need_wait_alarich", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "s_ev_6_shepherd_waits", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_s10",
@@ -94,7 +99,7 @@
       "taskId": "s_ev_6_chain_vampire",
       "activeStates": ["Visible", "Complete"],
       "playerParamRepairs": [
-        { "key": "s_ev_6_shepherd_waits", "value": 0.0 }
+        { "key": "s_ev_6_shepherd_waits", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [],
       "taskStateMinimums": [
@@ -279,7 +284,7 @@
       "taskId": "s_ev_9_2_night_wait",
       "activeStates": ["Complete"],
       "playerParamRepairs": [
-        { "key": "s_10_need_wait_alarich", "value": 0.0 }
+        { "key": "s_10_need_wait_alarich", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [],
       "taskStateMinimums": [
@@ -426,7 +431,17 @@
         "unlock_refugees_s7_1_refugees_s7_2_and_refugees_s7_3_once",
         "destroy_only_npc_shepherd_s6_and_restore_the_inventory_to_20_slots",
         "restore_camera_music_animation_and_player_control_on_every_exit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s6_NE", "route": "named"},
+          {"trigger": "refugee_ev_s6_NW", "route": "named"},
+          {"trigger": "refugee_ev_s6_SE", "route": "named"},
+          {"trigger": "refugee_ev_s6_SW", "route": "named"},
+          {"trigger": "refugee_ev_s6_main_part", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_chain_vampire_accusation",
@@ -444,7 +459,13 @@
         "present_refugees_s7_1_1_through_refugees_s7_1_3_once",
         "show_npc_tavern_owner_s_ev_7_1_say_sorry_then_unlock_refugees_s7_1_sorry",
         "return_control_without_advancing_the_other_two_witnesses"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_mrs chain:@refugees_s7_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_horadric_apology",
@@ -462,7 +483,13 @@
         "present_refugees_s7_1_sorry_1_through_refugees_s7_1_sorry_7_once",
         "show_npc_mrs_chain_s_ev_7_1_explanations_then_unlock_refugees_s7_1_explanations",
         "return_to_normal_Horadric_interaction"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@refugees_s7_1_sorry", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_chain_vampire_explanation",
@@ -480,7 +507,13 @@
         "present_refugees_s7_1_explanations_1_through_refugees_s7_1_explanations_9_once",
         "show_npc_astrologer_s_ev_7_1_astrologer_then_unlock_refugees_s_ev_7_1_1",
         "return_control_without_incrementing_s8_start_param_yet"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_mrs chain:@refugees_s7_1_explanations", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_astrologer_vampire_account",
@@ -499,7 +532,13 @@
         "increment_s8_start_param_once_through_ev_s8_check_start",
         "run_refugee_ev_s8_only_when_the_shared_counter_reaches_three",
         "never_replay_the_other_witness_dialogues_to_reconstruct_the_counter"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_astrologer:@refugees_s_ev_7_1_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_farmer_son_vampire_account",
@@ -517,7 +556,13 @@
         "present_refugees_s7_2_1_through_refugees_s7_2_12_once",
         "increment_s8_start_param_once_through_ev_s8_check_start",
         "run_refugee_ev_s8_only_when_the_shared_counter_reaches_three"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmers son:@refugees_s7_2", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_shepherd_wife_vampire_account",
@@ -537,7 +582,13 @@
         "increment_s8_start_param_once_through_ev_s8_check_start",
         "run_refugee_ev_s8_only_when_the_shared_counter_reaches_three",
         "restore_player_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_shepherds_wife:@refugees_s7_3", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_compare_vampire_witnesses",
@@ -557,7 +608,13 @@
         "unlock_refugees_s9_1_and_refugees_s9_2_once",
         "clear_is_before_disclosure_only_on_the_canonical_Alarich_WGO",
         "restore_player_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s8", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_teodoro_vampire_report",
@@ -574,7 +631,13 @@
         "blacklist_refugees_s9_1_and_complete_s_ev_8_teodoro_before_dialogue",
         "present_refugees_s9_1_1_through_refugees_s9_1_8_once",
         "return_to_normal_Teodoro_interaction_without_arming_the_night_gate"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_marquis_teodoro_jr:@refugees_s9_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_alarich_vampire_report",
@@ -593,7 +656,13 @@
         "show_s_ev_9_2_night_wait_before_arming_s_10_need_wait_alarich",
         "treat_s_10_need_wait_alarich_as_a_consumed_live_night_trigger_and_never_repair_it_from_visible_task_state",
         "restore_player_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_master_alarich:@refugees_s9_2", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_follow_alarich_at_night",
@@ -617,7 +686,13 @@
         "blacklist_refugees_s9_1_once",
         "preserve_the_first_serialized_alarich_bat_s10_spawn_the_temporary_Alarich_transformation_and_wind_s10_weather",
         "continue_into_refugee_ev_s11_once_without_restoring_control_between_scripts"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s10", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_alarich_shepherd_confrontation",
@@ -647,7 +722,13 @@
         "attach_event_after_s11_to_the_canonical_npc_shepherd_once",
         "continue_into_refugee_ev_s12_once",
         "restore_weather_sound_music_camera_and_player_control_through_the_chained_cleanup"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s11", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_alarich_recovery_disclosure",
@@ -665,7 +746,13 @@
         "show_npc_master_alarich_s_ev_12_details_once",
         "unlock_only_the_four_initial_topics_refugees_s12_q1_1_q2_1_q4_1_and_q6_1",
         "restore_Alarichs_camp_music_environment_camera_and_player_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s12", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_shepherd_post_reveal_reaction",
@@ -683,7 +770,13 @@
         "do_not_mutate_tasks_player_params_or_serialized_quest_keys",
         "never_reattach_event_after_s11_from_downstream_task_state",
         "restore_player_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_shepherd:event_after_s11", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_alarich_question_tree",
@@ -713,7 +806,20 @@
         "when_s12_q9_count_reaches_two_unlock_q9_and_complete_s_ev_12_details",
         "keep_q1_q4_q5_and_q8_optional_and_never_require_them_for_q9",
         "return_to_normal_Alarich_interaction_after_each_topic"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_master_alarich:@refugees_s12_q1_1", "route": "open"},
+          {"trigger": "npc_master_alarich:@refugees_s12_q2_1", "route": "open"},
+          {"trigger": "npc_master_alarich:@refugees_s12_q3_1", "route": "open"},
+          {"trigger": "npc_master_alarich:@refugees_s12_q4_1", "route": "open"},
+          {"trigger": "npc_master_alarich:@refugees_s12_q5_1", "route": "open"},
+          {"trigger": "npc_master_alarich:@refugees_s12_q6_1", "route": "open"},
+          {"trigger": "npc_master_alarich:@refugees_s12_q7_1", "route": "open"},
+          {"trigger": "npc_master_alarich:@refugees_s12_q8_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_alarich_truth_and_blood_request",
@@ -740,7 +846,13 @@
         "set_multianswer_type_to_one_only_after_both_blood_topics_are_unlocked",
         "never_duplicate_the_scroll_allocation_for_observers_reconnects_or_late_joiners",
         "restore_music_and_player_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_master_alarich:@refugees_s12_q9_1", "route": "open"}
+        ]
+      }
     }
   ],
   "storySteps": [

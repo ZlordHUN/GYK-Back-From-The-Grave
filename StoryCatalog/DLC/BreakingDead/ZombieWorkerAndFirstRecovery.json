@@ -1,0 +1,287 @@
+{
+  "schemaVersion": 6,
+  "catalogId": "dlc.breaking-dead.zombie-worker-and-first-recovery",
+  "campaign": "BreakingDead",
+  "chapter": "ZombieWorkerInterviewThroughFirstRecovery",
+  "playerParameters": [],
+  "quests": [],
+  "taskMilestones": [
+    {
+      "milestoneId": "zombie_worker_introduction_completed",
+      "npcId": "zombie_in_mortuary",
+      "taskId": "zombie_hit",
+      "activeStates": ["Complete"],
+      "playerParamRepairs": [],
+      "playerParamMinimums": [],
+      "taskStateMinimums": [
+        { "npcId": "player", "taskId": "zombie_blueprints", "state": "Visible" }
+      ],
+      "unlockedTechs": [],
+      "unlockedPhrases": [
+        "@zombie_help_1_1",
+        "@zombie_help_2_1"
+      ],
+      "blacklistedPhrases": [],
+      "unlockedCrafts": [],
+      "completedOneTimeCrafts": [],
+      "wgoParamMinimums": [],
+      "personalItemGrants": []
+    },
+    {
+      "milestoneId": "zombie_blueprints_discovered",
+      "npcId": "player",
+      "taskId": "zombie_blueprints",
+      "activeStates": ["Complete"],
+      "playerParamRepairs": [],
+      "playerParamMinimums": [],
+      "taskStateMinimums": [
+        { "npcId": "zombie_in_mortuary", "taskId": "zombie_hit", "state": "Complete" }
+      ],
+      "unlockedTechs": [],
+      "unlockedPhrases": ["@zombie_help_1_1"],
+      "blacklistedPhrases": ["@zombie_help_2_1"],
+      "unlockedCrafts": [],
+      "completedOneTimeCrafts": [],
+      "wgoParamMinimums": [],
+      "personalItemGrants": []
+    }
+  ],
+  "cutscenes": [
+    {
+      "cutsceneId": "zombie_worker_first_interview",
+      "linkedQuestIds": [],
+      "triggerScripts": ["zombie_after_hit_sword_cutscene"],
+      "actors": ["initiating_player", "zombie_in_mortuary"],
+      "observerPolicy": "all_loaded_party_members",
+      "lateJoinPolicy": "join_live_checkpoint_or_observe",
+      "remoteExecutionPolicy": "live_observation",
+      "executionOwnerPolicy": "any_player",
+      "dialogueOwnerPolicy": "initiating_player",
+      "formationPolicy": "initiator_with_observer_follow",
+      "cleanupRequirements": [
+        "run_one_authoritative_six_topic_zombie_interview_for_all_observers",
+        "unlock_zombie_help_1_1_and_zombie_help_2_1_once",
+        "arm_the_bookcase_show_tech_and_blockage_info_interactions_only_in_the_live_script",
+        "show_player_zombie_blueprints_once",
+        "never_register_zombie_in_mortuary_on_damage_zombie_as_a_second_cutscene_owner",
+        "never_repair_the_first_hit_or_interview_counter_latches",
+        "delegate_the_optional_DLC_zombie_greeter_branch_to_the_Stranger_Sins_tavern_operations_catalog",
+        "restore_player_control",
+        "close_letterbox"
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "zombie_after_hit_sword_cutscene", "route": "named"}
+        ]
+      }
+    },
+    {
+      "cutsceneId": "zombie_blockage_discovery",
+      "linkedQuestIds": [],
+      "triggerScripts": ["steep_yellow_blockage_R_o:found_steep"],
+      "actors": ["initiating_player", "steep_yellow_blockage_R_o"],
+      "observerPolicy": "all_loaded_party_members",
+      "lateJoinPolicy": "join_live_checkpoint_or_observe",
+      "remoteExecutionPolicy": "live_observation",
+      "executionOwnerPolicy": "any_player",
+      "dialogueOwnerPolicy": "initiating_player",
+      "formationPolicy": "initiator_with_observer_follow",
+      "cleanupRequirements": [
+        "start_find_zombie_in_steep_once_only_during_the_live_discovery",
+        "complete_player_zombie_blueprints_once",
+        "blacklist_zombie_help_2_1_once",
+        "never_replay_the_one_time_world_craft_from_completed_task_state",
+        "never_repair_zombie_was_found_or_the_registered_interaction_event",
+        "restore_player_control",
+        "close_letterbox"
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "steep_yellow_blockage_R_o:found_steep", "route": "open"}
+        ]
+      }
+    },
+    {
+      "cutsceneId": "breaking_dead_second_chance_reveal",
+      "linkedQuestIds": [],
+      "triggerScripts": ["bookcase_F_broken_custom_zombie:show_tech"],
+      "actors": ["initiating_player", "bookcase_F_broken_custom_zombie"],
+      "observerPolicy": "all_loaded_party_members",
+      "lateJoinPolicy": "join_live_checkpoint_or_observe",
+      "remoteExecutionPolicy": "live_observation",
+      "executionOwnerPolicy": "any_player",
+      "dialogueOwnerPolicy": "initiating_player",
+      "formationPolicy": "initiator_with_observer_follow",
+      "cleanupRequirements": [
+        "run_only_from_the_bookcase_interaction_armed_by_Gunters_first_interview",
+        "reveal_Second_chance_once_without_forcing_a_technology_unlock",
+        "show_the_non_silent_reveal_popup_to_the_initiator",
+        "treat_repeat_interaction_and_late_join_reconciliation_as_idempotent",
+        "do_not_replay_Gunters_interview_to_restore_the_bookcase_event"
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "bookcase_F_broken_custom_zombie:show_tech", "route": "open"}
+        ]
+      }
+    },
+    {
+      "cutsceneId": "breaking_dead_first_worker_recovery",
+      "linkedQuestIds": [],
+      "triggerScripts": ["on_craft_finished_steep_yellow_bl_R"],
+      "actors": [
+        "initiating_player",
+        "steep_yellow_blockage_R_o",
+        "worker_zombie_1"
+      ],
+      "observerPolicy": "all_loaded_party_members",
+      "lateJoinPolicy": "join_live_checkpoint_or_observe",
+      "remoteExecutionPolicy": "live_observation",
+      "executionOwnerPolicy": "any_player",
+      "dialogueOwnerPolicy": "initiating_player",
+      "formationPolicy": "initiator_with_observer_follow",
+      "cleanupRequirements": [
+        "spawn_one_worker_zombie_1_at_default_destroy_point_and_set_is_disabled_before_transforming_it",
+        "transform_the_same_worker_identity_to_working_zombie_on_ground_1",
+        "drop_the_returned_worker_item_once_at_steep_yellow_blockage_R_o_toward_the_initiator",
+        "reveal_the_ten_serialized_zombie_technologies_without_forcing_any_unlock",
+        "on_transform_failure_log_the_fatal_error_without_dropping_a_worker_or_revealing_technologies",
+        "never_fan_out_duplicate_workers_items_or_technology_popups_for_observers"
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "on_craft_finished_steep_yellow_bl_R", "route": "open"}
+        ]
+      }
+    }
+  ],
+  "storySteps": [
+    {
+      "stepId": "strike_zombie_worker_and_begin_blueprint_search",
+      "title": "Strike the trapped zombie worker and learn where to find his blueprints",
+      "linkedQuestIds": [],
+      "linkedTaskMilestoneIds": ["zombie_worker_introduction_completed"],
+      "triggerScripts": [
+        "zombie_in_mortuary:on_damage_zombie",
+        "zombie_after_hit_sword_cutscene"
+      ],
+      "triggerKeys": [
+        "zombie_asked_to_hit_him",
+        "is_first_hit",
+        "zombie_hit",
+        "zombie_after_hit_sword_cutscene",
+        "multianswer_1_check_param",
+        "@zombie_help_1_1",
+        "@zombie_help_2_1",
+        "zombie_blueprints",
+        "bookcase_F_broken_custom_zombie:show_tech",
+        "steep_yellow_blockage_R_o:info"
+      ],
+      "expectedEffects": [
+        { "kind": "npc_task", "id": "zombie_in_mortuary:zombie_hit", "operation": "complete_before_the_cutscene", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "cutscene_script", "id": "zombie_after_hit_sword_cutscene", "operation": "run_once_for_the_first_authorized_hit", "amount": 1.0, "ownership": "shared_world" },
+        { "kind": "dialogue_phrase", "id": "@zombie_help_1_1", "operation": "unlock_once", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "dialogue_phrase", "id": "@zombie_help_2_1", "operation": "unlock_once", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "world_interaction", "id": "bookcase_F_broken_custom_zombie:show_tech", "operation": "arm_only_during_live_cutscene", "amount": 1.0, "ownership": "shared_world" },
+        { "kind": "world_interaction", "id": "steep_yellow_blockage_R_o:info", "operation": "arm_only_during_live_cutscene", "amount": 1.0, "ownership": "shared_world" },
+        { "kind": "npc_task", "id": "player:zombie_blueprints", "operation": "show", "amount": 1.0, "ownership": "shared_campaign" }
+      ],
+      "safeguards": [
+        "the_outer_damage_event_runs_only_when_zombie_asked_to_hit_him_is_set_and_is_first_hit_is_clear",
+        "zombie_after_hit_sword_cutscene_is_the_only_catalog_cutscene_owner",
+        "never_repair_zombie_asked_to_hit_him_is_first_hit_or_multianswer_1_check_param",
+        "never_rearm_world_interactions_from_task_state",
+        "delegate_the_optional_DLC_zombie_greeter_effect_to_the_Stranger_Sins_tavern_operations_catalog"
+      ]
+    },
+    {
+      "stepId": "discover_zombie_blueprints_at_the_blockage",
+      "title": "Discover the zombie blueprints at the blocked tunnel",
+      "linkedQuestIds": [],
+      "linkedTaskMilestoneIds": [
+        "zombie_worker_introduction_completed",
+        "zombie_blueprints_discovered"
+      ],
+      "triggerScripts": ["steep_yellow_blockage_R_o:found_steep"],
+      "triggerKeys": [
+        "found_steep",
+        "find_zombie_in_steep",
+        "zombie_was_found",
+        "zombie_blueprints",
+        "@zombie_help_2_1"
+      ],
+      "expectedEffects": [
+        { "kind": "one_time_craft", "id": "find_zombie_in_steep", "operation": "start_only_during_live_discovery", "amount": 1.0, "ownership": "shared_world" },
+        { "kind": "world_param", "id": "steep_yellow_blockage_R_o:zombie_was_found", "operation": "set_only_during_live_discovery", "amount": 1.0, "ownership": "shared_world" },
+        { "kind": "npc_task", "id": "player:zombie_blueprints", "operation": "complete", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "dialogue_phrase", "id": "@zombie_help_2_1", "operation": "blacklist", "amount": 1.0, "ownership": "shared_campaign" }
+      ],
+      "safeguards": [
+        "run_the_discovery_once_for_all_observers",
+        "never_replay_find_zombie_in_steep_from_completed_task_state",
+        "never_repair_zombie_was_found_or_the_found_steep_registration",
+        "complete_only_the_shared_task_and_phrase_lifecycle_on_reconnect"
+      ]
+    },
+    {
+      "stepId": "reveal_second_chance_at_gunters_bookcase",
+      "title": "Inspect Gunter's bookcase and reveal Second chance",
+      "linkedQuestIds": [],
+      "linkedTaskMilestoneIds": ["zombie_worker_introduction_completed"],
+      "triggerScripts": ["bookcase_F_broken_custom_zombie:show_tech"],
+      "triggerKeys": [
+        "bookcase_F_broken_custom_zombie:show_tech",
+        "Second chance"
+      ],
+      "expectedEffects": [
+        { "kind": "technology", "id": "Second chance", "operation": "reveal_hidden_technology", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "technology_popup", "id": "Second chance", "operation": "show_non_silent_reveal_to_initiator", "amount": 1.0, "ownership": "live_presentation" }
+      ],
+      "safeguards": [
+        "require_the_bookcase_event_armed_by_the_live_Gunter_interview",
+        "reveal_the_hidden_tree_entry_without_unlocking_or_purchasing_it",
+        "do_not_add_Second_chance_to_unlockedTechs",
+        "keep_repeated_interaction_and_observer_reconciliation_idempotent"
+      ]
+    },
+    {
+      "stepId": "recover_the_first_zombie_worker",
+      "title": "Excavate the blockage and recover the first zombie worker",
+      "linkedQuestIds": [],
+      "linkedTaskMilestoneIds": ["zombie_blueprints_discovered"],
+      "triggerScripts": ["on_craft_finished_steep_yellow_bl_R"],
+      "triggerKeys": [
+        "find_zombie_in_steep",
+        "worker_zombie_1",
+        "working_zombie_on_ground_1",
+        "steep_yellow_blockage_R_o"
+      ],
+      "expectedEffects": [
+        { "kind": "worker", "id": "worker_zombie_1", "operation": "spawn_once_at_default_destroy_point_then_set_is_disabled", "amount": 1.0, "ownership": "shared_world" },
+        { "kind": "worker_item", "id": "working_zombie_on_ground_1", "operation": "transform_the_same_worker_then_drop_once_at_steep_yellow_blockage_R_o", "amount": 1.0, "ownership": "shared_world" },
+        { "kind": "technology", "id": "Zombie mining", "operation": "reveal_hidden_technology", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "technology", "id": "Zombie woodcuttering", "operation": "reveal_hidden_technology", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "technology", "id": "Zombie quarrying I", "operation": "reveal_hidden_technology", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "technology", "id": "Zombie quarrying II", "operation": "reveal_hidden_technology", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "technology", "id": "Zombie gardening", "operation": "reveal_hidden_technology", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "technology", "id": "Random text generator", "operation": "reveal_hidden_technology", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "technology", "id": "Zombie alchemy", "operation": "reveal_hidden_technology", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "technology", "id": "Zombie vineyard", "operation": "reveal_hidden_technology", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "technology", "id": "Zombie brewing", "operation": "reveal_hidden_technology", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "technology", "id": "Zombie winemaking", "operation": "reveal_hidden_technology", "amount": 1.0, "ownership": "shared_campaign" }
+      ],
+      "safeguards": [
+        "run_only_after_the_one_time_find_zombie_in_steep_craft_finishes_successfully",
+        "preserve_worker_zombie_1_as_one_identity_across_WGO_transformation_and_ground_item_serialization",
+        "never_mint_a_personal_item_grant_or_observer_copy_of_the_worker",
+        "reveal_hidden_technology_entries_without_unlocking_or_purchasing_them",
+        "do_not_add_any_of_the_ten_reveals_to_unlockedTechs",
+        "on_transform_failure_drop_nothing_reveal_nothing_and_end_after_the_fatal_log"
+      ]
+    }
+  ]
+}

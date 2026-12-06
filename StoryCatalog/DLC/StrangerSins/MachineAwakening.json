@@ -1,11 +1,18 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.stranger-sins.machine-awakening",
   "campaign": "StrangerSins",
   "chapter": "CellarMachineAwakeningThroughNineteenthMemoryNinthReplayAndTwentiethEnding",
+  "playerParameters": [
+    {"key": "cutscene_dlc_num", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "dig_waits_for_booze", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "rat_race_double_money", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_stories_cut_scene_1",
+      "definitionKind": "AchievementDefinition",
+      "counter": 1,
       "title": "Serialized first-memory key record (inert vanilla start)",
       "vanilla": {
         "startTrigger": "",
@@ -45,6 +52,8 @@
     },
     {
       "questId": "dlc_stories_cut_scene_6",
+      "definitionKind": "AchievementDefinition",
+      "counter": 1,
       "title": "Serialized sixth-memory key record (inert vanilla start)",
       "vanilla": {
         "startTrigger": "",
@@ -84,6 +93,8 @@
     },
     {
       "questId": "dlc_stories_cut_scene_10",
+      "definitionKind": "AchievementDefinition",
+      "counter": 1,
       "title": "Serialized tenth-memory key record (inert vanilla start)",
       "vanilla": {
         "startTrigger": "",
@@ -178,7 +189,7 @@
         "arrowWgoCustomTag": "",
         "arrowWgoObjectId": "",
         "successRewards": [],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"dig_waits_for_booze","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -218,6 +229,8 @@
     },
     {
       "questId": "dlc_stories_first_rat_race",
+      "definitionKind": "AchievementDefinition",
+      "counter": 1,
       "title": "Serialized first-rat-race key record (inert vanilla start)",
       "vanilla": {
         "startTrigger": "",
@@ -361,6 +374,8 @@
     },
     {
       "questId": "dlc_stories_cut_scene_14",
+      "definitionKind": "AchievementDefinition",
+      "counter": 1,
       "title": "Serialized fourteenth-memory key record (inert vanilla start)",
       "vanilla": {
         "startTrigger": "",
@@ -453,6 +468,8 @@
     },
     {
       "questId": "dlc_stories_cut_scene_18",
+      "definitionKind": "AchievementDefinition",
+      "counter": 1,
       "title": "Serialized eighteenth-memory key record (inert vanilla start)",
       "vanilla": {
         "startTrigger": "",
@@ -492,6 +509,8 @@
     },
     {
       "questId": "dlc_stories_cut_scene_9",
+      "definitionKind": "AchievementDefinition",
+      "counter": 1,
       "title": "Serialized ninth-memory key record (inert vanilla start)",
       "vanilla": {
         "startTrigger": "",
@@ -828,7 +847,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 1.0 }
+        { "key": "cutscene_dlc_num", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "crafting_skull_3", "taskId": "dlc_stories_gerry_statuette", "state": "Visible" },
@@ -849,7 +868,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 1.0 }
+        { "key": "cutscene_dlc_num", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_gerry_statuette", "state": "Complete" }
@@ -869,7 +888,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 1.0 }
+        { "key": "cutscene_dlc_num", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_wine_flask", "state": "Visible" }
@@ -893,7 +912,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 1.0 }
+        { "key": "cutscene_dlc_num", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_wine_flask", "state": "Complete" }
@@ -917,7 +936,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 1.0 }
+        { "key": "cutscene_dlc_num", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_wine_flask", "state": "Complete" },
@@ -945,7 +964,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 1.0 }
+        { "key": "cutscene_dlc_num", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_wine_flask", "state": "Complete" },
@@ -975,7 +994,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_wine_flask", "state": "Complete" },
@@ -1002,7 +1021,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_wine_flask", "state": "Complete" },
@@ -1029,7 +1048,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_wine_flask", "state": "Complete" },
@@ -1057,7 +1076,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_wine_flask", "state": "Complete" },
@@ -1086,7 +1105,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_wine_fl_to_gerry", "state": "Complete" },
@@ -1112,7 +1131,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_witch", "taskId": "dlc_stories_carrot_to_clotho", "state": "Visible" }
@@ -1132,7 +1151,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_witch", "taskId": "dlc_stories_carrot_to_clotho", "state": "Visible" },
@@ -1157,7 +1176,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_witch", "taskId": "dlc_stories_carrot_to_clotho", "state": "Visible" },
@@ -1182,7 +1201,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_witch", "taskId": "dlc_stories_carrot_to_clotho", "state": "Visible" },
@@ -1209,7 +1228,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_witch", "taskId": "dlc_stories_carrot_to_clotho", "state": "Visible" },
@@ -1236,7 +1255,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_witch", "taskId": "dlc_stories_carrot_to_clotho", "state": "Visible" },
@@ -1263,7 +1282,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_carpenter", "taskId": "dlc_stories_tress_advice", "state": "Complete" },
@@ -1284,7 +1303,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_engineer", "taskId": "dlc_stories_lucrative_deal", "state": "Complete" }
@@ -1304,7 +1323,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_carpenter", "taskId": "dlc_stories_tress_advice", "state": "Complete" },
@@ -1325,7 +1344,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_engineer", "taskId": "dlc_stories_lucrative_deal", "state": "Complete" },
@@ -1350,7 +1369,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_witch", "taskId": "dlc_stories_carrot_to_clotho", "state": "Visible" }
@@ -1370,7 +1389,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_witch", "taskId": "dlc_stories_carrot_to_clotho", "state": "Visible" },
@@ -1391,7 +1410,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 2.0 }
+        { "key": "cutscene_dlc_num", "value": 2.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_witch", "taskId": "dlc_stories_carrot_to_clotho", "state": "Complete" },
@@ -1428,7 +1447,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_hinge", "state": "Complete" },
@@ -1453,7 +1472,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_hinge", "state": "Complete" },
@@ -1498,7 +1517,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_miller", "taskId": "dlc_stories_ancient_lock", "state": "Visible" }
@@ -1518,7 +1537,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_miller", "taskId": "dlc_stories_ancient_lock", "state": "Visible" },
@@ -1539,7 +1558,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_miller", "taskId": "dlc_stories_miller_territory", "state": "Complete" }
@@ -1559,7 +1578,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_miller", "taskId": "dlc_stories_miller_territory", "state": "Complete" },
@@ -1580,7 +1599,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_miller", "taskId": "dlc_stories_lighthouse_keeper", "state": "Complete" },
@@ -1601,7 +1620,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_light_keeper", "taskId": "dlc_stories_comic_show", "state": "Visible" },
@@ -1626,7 +1645,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_light_keeper", "taskId": "dlc_stories_comic_show", "state": "Complete" },
@@ -1651,7 +1670,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_miller", "taskId": "dlc_stories_miller_invitation", "state": "Visible" },
@@ -1679,7 +1698,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_miller", "taskId": "dlc_stories_miller_invitation", "state": "Complete" },
@@ -1707,7 +1726,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_lockpick_to_gerry", "state": "Visible" },
@@ -1736,7 +1755,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 6.0 }
+        { "key": "cutscene_dlc_num", "value": 6.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_lockpick_to_gerry", "state": "Visible" },
@@ -1766,7 +1785,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_dig", "taskId": "dlc_stories_medalion_of_priest", "state": "Visible" }
@@ -1820,7 +1839,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_dig", "taskId": "dlc_stories_booze_for_dig", "state": "Visible" },
@@ -1857,7 +1876,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_dig", "taskId": "dlc_stories_bring_booze_dig", "state": "Visible" },
@@ -1882,7 +1901,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_dig", "taskId": "dlc_stories_bring_booze_dig", "state": "Complete" },
@@ -1907,7 +1926,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 4.0 }
+        { "key": "cutscene_dlc_num", "value": 4.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "tavern_skull", "taskId": "dlc_stories_medallion_for_gerry", "state": "Visible" },
@@ -1936,7 +1955,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 7.0 }
+        { "key": "cutscene_dlc_num", "value": 7.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
       ],
@@ -2218,7 +2237,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 8.0 }
+        { "key": "cutscene_dlc_num", "value": 8.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
       ],
@@ -2379,7 +2398,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 10.0 }
+        { "key": "cutscene_dlc_num", "value": 10.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -2537,7 +2556,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 11.0 }
+        { "key": "cutscene_dlc_num", "value": 11.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -2762,7 +2781,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 12.0 }
+        { "key": "cutscene_dlc_num", "value": 12.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -3035,7 +3054,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 14.0 }
+        { "key": "cutscene_dlc_num", "value": 14.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -3273,7 +3292,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 15.0 }
+        { "key": "cutscene_dlc_num", "value": 15.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -3529,7 +3548,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 17.0 }
+        { "key": "cutscene_dlc_num", "value": 17.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -3681,7 +3700,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "rat_race_double_money", "value": 1.0 }
+        { "key": "rat_race_double_money", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_dig", "taskId": "dlc_stories_rat_for_dig", "state": "Complete" }
@@ -3701,7 +3720,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "rat_race_double_money", "value": 1.0 }
+        { "key": "rat_race_double_money", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_dig", "taskId": "dlc_stories_priests_signet", "state": "Complete" }
@@ -3721,7 +3740,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 18.0 }
+        { "key": "cutscene_dlc_num", "value": 18.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -3755,7 +3774,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "cutscene_dlc_num", "value": 19.0 }
+        { "key": "cutscene_dlc_num", "value": 19.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -3817,7 +3836,13 @@
         "show_the_break_machine_wall_task_only_after_the_wall_conversion",
         "remove_only_event_after_first_barman_talk_from_WGO_custom_tag_tp_tavern_to_cellar_b_",
         "return_to_the_tavern_skull_talk_menu_without_triggering_on_time_machine_digged"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@about_machine_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_cellar_time_machine_awakening",
@@ -3839,7 +3864,13 @@
         "show_the_Horadric_statuette_task_before_returning_the_camera_and_unlocking_both_followup_topics",
         "restore_the_initiating_players_control_and_cinematic_state_after_the_camera_return_and_phrase_unlocks",
         "exclude_the_unconnected_inventors_corpse_task_node"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "on_time_machine_digged", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_horadric_statuette_referral",
@@ -3857,7 +3888,13 @@
         "preserve_tr_quest_hor_stat_2_through_tr_quest_hor_stat_7_in_serialized_order",
         "show_npc_mrs_chain_dlc_stories_statuette_chain_before_unlocking_tr_quest_ch_stat_1",
         "return_to_the_Horadric_talk_menu_without_invoking_Mrs_Chain_or_starting_mrs_chain_outside_talking"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@tr_quest_hor_stat_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_chain_statuette_answer",
@@ -3875,7 +3912,13 @@
         "preserve_tr_quest_ch_stat_2_through_tr_quest_ch_stat_6_in_serialized_order",
         "fire_mrs_chain_outside_talking_only_after_tr_quest_ch_stat_6_finishes",
         "do_not_show_dlc_stories_nice_trip_or_move_Mrs_Chain_until_the_custom_event_owns_the_staged_transition"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_mrs chain:@tr_quest_ch_stat_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_chain_staged_tavern_trip",
@@ -3897,7 +3940,13 @@
         "set_Mrs_Chain_on_the_way_now_to_one_then_move_her_at_speed_1_4_to_tavern_mrs_chain_idle_6_with_on_came_to_tavern_as_the_finish_event",
         "restore_the_initiating_players_control_immediately_after_dispatching_the_move_without_waiting_for_Mrs_Chain_to_arrive",
         "on_came_to_tavern_only_clears_Mrs_Chain_on_the_way_now_to_zero_and_must_not_repeat_dialogue_or_task_writes"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "mrs_chain_outside_talking", "route": "unknown"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_horadric_trip_referral",
@@ -3915,7 +3964,13 @@
         "preserve_tr_quest_about_trip_2_through_tr_quest_about_trip_4_with_line_4_as_the_initiating_players_Think_line",
         "show_npc_blacksmith_dlc_stories_krezvold_trip_before_unlocking_tr_quest_krezvold_trip_1",
         "return_to_the_Horadric_talk_menu_without_invoking_the_blacksmith_topic"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@tr_quest_about_trip_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_krezvold_trip_answer",
@@ -3934,7 +3989,13 @@
         "play_the_blacksmith_mustache_animation_Together_on_line_6_and_the_initiating_players_Think_delivery_on_line_8",
         "show_npc_blacksmith_dlc_stories_krezvold_trip_once_more_before_unlocking_tr_quest_krezvold_once_more_1",
         "restore_the_initiating_players_control_after_the_followup_topic_unlock"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_blacksmith:@tr_quest_krezvold_trip_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_krezvold_followup_answer",
@@ -3952,7 +4013,13 @@
         "preserve_tr_quest_krezvold_once_more_2_through_tr_quest_krezvold_once_more_4_in_serialized_order",
         "show_npc_mrs_chain_dlc_stories_horadrics_secret_before_unlocking_tr_quest_horadrics_secret_1",
         "restore_the_initiating_players_control_without_invoking_Mrs_Chain"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_blacksmith:@tr_quest_krezvold_once_more_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_chain_horadric_secret_and_red_eye",
@@ -3977,7 +4044,13 @@
         "run_the_two_second_InOut_exit_fade_and_at_middle_teleport_the_initiator_to_tp_tavern_enter_outside_set_preset__none_weather_RealTime_in_tavern_zero_stop_tavern_override_music_with_play_false_and_return_Mrs_Chain_to_tavern_mrs_chain_idle_6_facing_Down",
         "restore_the_initiating_players_control_at_fade_finished_on_the_staged_brawl_branch_while_preserving_the_independent_point_five_second_artifact_branch_without_inventing_a_join",
         "exclude_the_unconnected_anonymous_gerry_before_1cs_1_unlock_and_the_flow_disconnected_player_GoTo_tp_tavern_enter_inside_node"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_mrs chain:@tr_quest_horadrics_secret_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_first_memory_handoff",
@@ -4003,7 +4076,13 @@
         "the_Flow_RunScript_Immediate_Out_clears_the_outer_cinematic_flag_but_only_the_RunScript_OnFinished_branch_may_invoke_after_1st_cutscene",
         "do_not_attempt_Flow_CheckKeyQuest_dlc_stories_cut_scene_1_until_the_nested_memory_script_finishes_and_never_claim_its_inert_start_succeeds",
         "if_debited_without_the_first_Gerry_blacklist_refund_exactly_once_and_mark_refunded_if_the_blacklist_occurs_transition_to_entered_resume_required_never_refund_and_retain_until_a_guarded_terminal_aftermath_checkpoint_then_complete_clear"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_1cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_first_ancient_villa_memory",
@@ -4031,7 +4110,13 @@
         "at_unload_start_stop_dlc_scene_1_ambient_reenable_weather_set_pseudo_time_minus_two_restore_the_stored_environment_and_preset_stop_the_calm_override_and_remove_widescreen",
         "after_unfade_restore_each_presenting_players_control_end_the_script_and_let_only_the_authoritative_outer_RunScript_OnFinished_dispatch_after_1st_cutscene",
         "exclude_the_unconnected_no_id_wait_branch_orphan_blah_blah_nodes_orphan_duplicate_rep_14_rep_15_and_dead_start_legionaries_walking_rep_20_guard_body"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_1", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_first_memory_aftermath",
@@ -4055,7 +4140,13 @@
         "never_spawn_one_tr_red_eye_per_observer_or_infer_the_machine_drop_from_the_earlier_gerry_task_completion",
         "restore_the_initiating_players_control_with_cinematic_state_only_after_gerry_for_2tq_8",
         "guard_the_inert_non_one_time_hidden_quest_check_attempt_and_the_cost_return_transaction_against_duplicate_after_1st_cutscene_dispatch"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_1st_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_potter_wine_flask_hint",
@@ -4073,7 +4164,13 @@
         "preserve_tr_quest_wine_fl_about_2_through_tr_quest_wine_fl_about_9_with_source_speakers_player_player_Potter_player_Potter_player_Potter_player",
         "restore_the_initiating_players_control_with_AffectCinematic_false_after_line_9",
         "the_topic_function_writes_no_task_item_or_reward_the_interaction_wrapper_sets_the_initiators_players_tavern_quality_to_zero_before_the_menu_but_do_not_repair_that_non_route_specific_param_from_this_topic_or_infer_the_hint_was_seen_when_the_Farmers_Son_later_blacklists_it"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_potter:@tr_quest_wine_fl_about_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_miller_wine_flask_hint",
@@ -4091,7 +4188,13 @@
         "preserve_tr_quest_wine_fl_miller_2_through_tr_quest_wine_fl_miller_8_with_source_speakers_player_Miller_Miller_Miller_player_Miller_player",
         "return_to_the_Miller_talk_menu_after_line_8",
         "do_not_write_any_task_item_param_or_reward_and_do_not_infer_that_this_optional_hint_was_seen_when_the_Farmers_Son_later_blacklists_it"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_miller:@tr_quest_wine_fl_miller_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_farmers_son_wine_flask_recovery",
@@ -4111,7 +4214,13 @@
         "complete_tavern_skull_dlc_stories_wine_flask_then_show_tavern_skull_dlc_stories_wine_fl_to_gerry_then_unlock_tr_quest_fl_snitch_1",
         "task_completion_proves_the_physical_drop_call_ran_not_pickup_current_possession_or_which_player_later_holds_the_flask",
         "never_create_a_personal_tr_flask_grant_or_replay_the_physical_drop_for_observers_and_preserve_the_source_lack_of_a_live_recovery_redrop"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmers son:@tr_quest_wine_fl_ferm_son_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_optional_farmer_son_snitch",
@@ -4130,7 +4239,13 @@
         "present_tr_quest_fl_snitch_2_and_3_as_player_lines_then_add_twenty_to_the_farmer_WGO__rel_npc_farmer_value_without_replacing_its_prior_value",
         "present_tr_quest_fl_snitch_4_through_6_as_Farmer_lines_then_show_npc_farmer_dlc_stories_wine_fl_5slv_and_unlock_tr_quest_fl_pay5slv",
         "do_not_make_this_branch_a_prerequisite_for_the_wine_flask_handoff_or_second_memory"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmer:@tr_quest_fl_snitch_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_optional_farmer_son_restitution",
@@ -4148,7 +4263,13 @@
         "blacklist_tr_quest_fl_pay5slv_then_complete_npc_farmer_dlc_stories_wine_fl_5slv",
         "never_replay_the_price_or_relationship_reward_for_observers",
         "allow_an_already_open_restitution_topic_to_remain_optional_after_the_second_memory_handoff_because_that_handoff_only_blacklists_the_snitch_topic"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmer:@tr_quest_fl_pay5slv", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_second_memory_handoff",
@@ -4179,7 +4300,13 @@
         "only_RunScript_OnFinished_may_call_after_2nd_cutscene_and_no_dlc_stories_cut_scene_2_quest_or_CheckKeyQuest_exists",
         "do_not_require_consume_return_or_repair_tr_red_eye_or_insert_tr_red_eye_for_this_second_memory_transaction",
         "if_debited_without_the_first_Gerry_blacklist_refund_exactly_once_and_mark_refunded_if_the_blacklist_occurs_transition_to_entered_resume_required_never_refund_and_retain_until_a_guarded_terminal_aftermath_checkpoint_then_complete_clear"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_2cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_second_witch_hill_memory",
@@ -4222,7 +4349,13 @@
         "after_unfade_restore_each_presenting_players_control_with_AffectCinematic_false_EndScript_and_allow_only_the_authoritative_outer_RunScript_OnFinished_to_dispatch_after_2nd_cutscene",
         "do_not_create_a_watched_flag_quest_check_or_quest_write_because_none_exists_in_the_second_memory",
         "exclude_the_orphan_wait_GoTo_pair_the_disconnected_older_impudent_man_body_the_unreachable_no_never_iterate_component_and_duplicate_serialized_edges"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_2", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_second_memory_aftermath",
@@ -4254,7 +4387,13 @@
         "restore_the_initiating_players_control_with_cinematic_state_only_after_the_craft_unlock",
         "never_infer_or_repair_the_pile_hinge_three_phrase_unlocks_returned_flask_or_insert_tr_flask_from_the_earlier_hinge_or_helmet_task_writes",
         "guard_the_shared_pile_item_topic_unlocks_and_physical_flask_return_against_duplicate_after_2nd_cutscene_dispatch"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_2nd_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_hinge_pile_pickup",
@@ -4272,12 +4411,18 @@
         "treat_the_task_write_as_proof_that_the_pickup_hook_ran_not_that_the_same_player_still_holds_the_hinge_after_the_later_priced_handoff",
         "never_create_a_personal_tr_door_hinge_grant_or_replay_the_shared_pile_pickup_for_observers",
         "do_not_reunlock_gerry_before_3cs_1_or_gerry_before_4cs_1_fake_from_the_persistent_Complete_task_because_the_third_handoff_later_blacklists_both"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "on_picked_hinge", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_farmer_house_visit_staging",
       "linkedQuestIds": [],
-      "triggerScripts": ["sleep", "place_farmer_near_pl_house"],
+      "triggerScripts": ["place_farmer_near_pl_house"],
       "actors": ["initiating_player", "npc_farmer", "tavern_skull", "hero_house_before_stairs"],
       "observerPolicy": "all_loaded_party_members",
       "lateJoinPolicy": "join_live_checkpoint_or_observe",
@@ -4292,7 +4437,13 @@
         "when_player_snitched_about_son_is_at_least_one_run_no_placement_branch",
         "do_not_make_house_placement_a_prerequisite_for_the_unconditionally_unlocked_Farmer_visit_topic_or_repair_any_staging_param_from_campaign_tasks",
         "the_source_has_no_staging_specific_clear_and_on_the_way_now_at_least_one_diverts_later_Farmer_interaction_to_npc_on_the_way"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "place_farmer_near_pl_house", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_farmer_house_visit_scene",
@@ -4314,7 +4465,15 @@
         "fire_the_Farmers_send_to_home_from_pl_house_event_with_zero_delay_then_fly_the_camera_back_to_the_player_without_an_instant_move",
         "restore_the_initiating_players_control_with_cinematic_state_only_after_the_camera_return",
         "never_replay_the_additive_twenty_relationship_change_or_the_send_home_event_for_observers_or_from_task_recovery"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "on_enter_house_outside_gd_zone", "route": "named"},
+          {"trigger": "farmer_comes_to_pl_house", "route": "named"},
+          {"trigger": "send_to_home_from_pl_house", "route": "unknown"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_farmer_clotho_referral",
@@ -4336,7 +4495,13 @@
         "return_to_the_Farmer_talk_menu_without_item_cost_reward_movement_or_visit_specific_task",
         "never_repair_Witch_relation_house_staging_params_the_branch_specific_defer_flag_or_the_post_task_phrase_unlock_from_the_carrot_task_milestone",
         "exclude_the_disconnected_anonymous_duplicate_FindWGO_npc_witch_node"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmer:@tr_quest_4_farmer_visit_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_clotho_recommends_cory",
@@ -4354,7 +4519,13 @@
         "show_npc_engineer_dlc_stories_suggest_cory_then_unlock_tr_quest_4_cory_clot_date_1",
         "return_to_the_Witch_talk_menu_without_checking_or_consuming_any_carrot_item_or_completing_dlc_stories_carrot_to_clotho",
         "do_not_repair_the_post_task_Cory_topic_unlock_from_suggest_cory_Visible"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@tr_quest_4_clotho_carrot_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_cory_recommends_tress",
@@ -4373,7 +4544,13 @@
         "show_npc_carpenter_dlc_stories_tress_advice_then_unlock_tr_quest_4_tress_advice_1",
         "return_to_the_Cory_talk_menu_without_invoking_Tress",
         "suggest_cory_Complete_precedes_all_dialogue_and_the_Tress_task_and_proves_none_of_them"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_engineer:@tr_quest_4_cory_clot_date_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_tress_date_advice_choice",
@@ -4394,7 +4571,13 @@
         "return_to_the_Tress_talk_menu_and_never_open_both_branches_from_the_one_time_blacklisted_advice_topic",
         "never_replay_the_5a_price_or_additive_Tress_money_transfer_for_observers_and_do_not_infer_either_choice_from_tress_advice_Complete",
         "each_branch_task_write_precedes_its_phrase_unlock_so_do_not_forward_repair_that_unlock_from_the_task_milestone"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_carpenter:@tr_quest_4_tress_advice_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_cory_lucrative_date_plan",
@@ -4412,7 +4595,13 @@
         "from_line_5_Immediate_complete_npc_engineer_dlc_stories_lucrative_deal_while_line_5_OnFinished_continues_to_lines_6_and_7_without_an_explicit_join",
         "after_line_7_show_npc_witch_dlc_stories_date_success_then_unlock_tr_quest_4_success_date_1",
         "return_to_the_Cory_talk_menu_and_do_not_infer_the_date_task_or_topic_from_the_earlier_lucrative_deal_Complete_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_engineer:@tr_quest_4_lucrative_deal_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_clotho_date_denial_response",
@@ -4430,7 +4619,13 @@
         "from_line_3_Immediate_complete_npc_witch_dlc_stories_date_deny_while_line_3_OnFinished_continues_the_remaining_dialogue_without_an_explicit_join",
         "after_line_8_unlock_tr_quest_4_success_date_6_directly_without_creating_or_completing_dlc_stories_date_success",
         "return_to_the_Witch_talk_menu_and_do_not_infer_the_common_success_topic_unlock_from_the_earlier_date_deny_Complete_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@tr_quest_4_deny_date_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_clotho_successful_date_setup",
@@ -4448,7 +4643,13 @@
         "from_line_4_Immediate_complete_npc_witch_dlc_stories_date_success_while_line_4_OnFinished_continues_to_line_5_without_an_explicit_join",
         "after_line_5_unlock_tr_quest_4_success_date_6_then_return_to_the_Witch_talk_menu",
         "do_not_infer_the_common_success_topic_unlock_from_date_success_Complete"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@tr_quest_4_success_date_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_clotho_giant_carrot_reward",
@@ -4468,7 +4669,13 @@
         "unlock_tr_quest_4_carrot_done_1_only_after_both_task_writes_then_return_to_the_Witch_menu",
         "never_replay_the_carrot_crop_price_create_a_personal_huge_carrot_grant_or_treat_either_task_as_proof_of_pickup_current_overhead_or_possession",
         "the_common_topic_is_reached_from_either_the_paid_success_date_path_or_the_free_date_denial_path_so_do_not_force_the_other_branchs_task_state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@tr_quest_4_success_date_6", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_farmer_giant_carrot_delivery",
@@ -4488,7 +4695,14 @@
         "from_line_2_Immediate_complete_self_owned_npc_farmer_dlc_stories_big_carrot_done_while_OnFinished_continues_the_remaining_dialogue_without_an_explicit_join",
         "return_to_Farmer_interaction_without_blacklisting_tr_quest_4_carrot_done_1_the_cleared_overhead_is_the_live_availability_gate",
         "never_replay_the_relationship_reward_or_synthesize_remove_or_restore_a_huge_carrot_for_observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmer:check_carrot_overhead", "route": "open"},
+          {"trigger": "npc_farmer:@tr_quest_4_carrot_done_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_legionary_helmet_pickup",
@@ -4507,7 +4721,13 @@
         "treat_the_task_write_as_proof_that_the_pickup_hook_ran_not_current_possession_third_or_fourth_memory_progress_or_the_later_Gerry_handoff",
         "the_real_fourth_topic_redundantly_writes_the_same_Complete_state_after_its_priced_helmet_consumption_so_task_state_cannot_distinguish_pickup_from_handoff",
         "never_reopen_blacklist_or_complete_any_third_or_fourth_memory_topic_and_never_create_a_personal_tr_helmet_grant_from_this_persistent_task"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "on_picked_helmet", "route": "unknown"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_fake_fourth_memory_helmet_refund",
@@ -4529,7 +4749,13 @@
         "the_fake_topic_is_repeatable_until_the_third_handoff_blacklists_it_and_each_attempt_must_have_one_authoritative_refund_not_one_per_observer",
         "collapse_the_four_duplicate_typed_WGO_bindings_into_one_logical_machine_drop",
         "for_debited_state_spawn_or_reconcile_exactly_one_authoritative_refund_atomically_mark_refunded_and_only_then_complete_clear_the_receipt"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_4cs_1_fake", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_third_memory_handoff",
@@ -4559,7 +4785,13 @@
         "no_dlc_stories_cut_scene_3_quest_CheckKeyQuest_or_watched_flag_exists",
         "never_repair_or_recreate_the_consumed_hinge_from_its_persistent_Complete_task",
         "if_debited_without_the_first_Gerry_blacklist_refund_exactly_once_and_mark_refunded_if_the_blacklist_occurs_transition_to_entered_resume_required_never_refund_and_retain_until_a_guarded_terminal_aftermath_checkpoint_then_complete_clear"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_3cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_third_aqueduct_memory",
@@ -4595,7 +4827,13 @@
         "after_unfade_restore_each_presenting_players_control_with_AffectCinematic_false_EndScript_and_allow_only_the_authoritative_outer_RunScript_OnFinished_to_dispatch_after_3rd_cutscene",
         "do_not_create_any_watched_flag_quest_check_task_write_player_param_or_campaign_marker_inside_the_memory",
         "exclude_the_zero_inbound_alternate_rep_3_component_the_isolated_rep_7_node_the_dead_rep_20_through_22_chain_and_duplicate_serialized_edges"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_3", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_third_memory_aftermath",
@@ -4616,7 +4854,13 @@
         "restore_the_initiating_players_control_with_cinematic_state_only_after_the_craft_unlock",
         "do_not_infer_the_real_fourth_topic_returned_hinge_or_craft_unlock_from_any_pre_memory_task_or_player_param",
         "guard_the_real_topic_unlock_physical_hinge_return_and_craft_unlock_against_duplicate_after_3rd_cutscene_callbacks"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_3rd_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_fourth_memory_handoff",
@@ -4648,7 +4892,13 @@
         "no_dlc_stories_cut_scene_4_quest_CheckKeyQuest_watched_flag_or_launch_marker_exists",
         "helmet_task_Complete_is_pre_memory_and_must_not_repair_the_scroll_presentation_memory_aftermath_or_physical_helmet_return",
         "if_debited_without_the_first_Gerry_blacklist_refund_exactly_once_and_mark_refunded_if_the_blacklist_occurs_transition_to_entered_resume_required_never_refund_and_retain_until_a_guarded_terminal_aftermath_checkpoint_then_complete_clear_never_infer_consumption_from_task_or_phrase_state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_4cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_fourth_legionary_parade_memory",
@@ -4686,7 +4936,13 @@
         "after_unfade_clear_the_music_override_restore_each_presenting_players_control_with_AffectCinematic_false_EndScript_and_allow_only_the_authoritative_outer_RunScript_OnFinished_to_dispatch_after_4th_cutscene",
         "treat_all_Fostus_march_and_rendezvous_params_as_presentation_local_choreography_not_campaign_completion_markers",
         "collapse_duplicate_serialized_edges_into_one_intended_action_and_exclude_only_the_disconnected_clumsy_speed_constants_duplicate_marching_relays_isolated_Return_and_orphan_numeric_constants"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_4", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_fourth_memory_aftermath",
@@ -4719,7 +4975,13 @@
         "the_first_post_callback_task_marker_occurs_after_the_physical_helmet_drop_and_craft_unlock_but_before_all_later_tasks_and_topic_unlocks",
         "never_grant_or_redrop_a_personal_helmet_from_later_task_state_and_never_set_an_already_advanced_artifact_task_back_to_Visible",
         "guard_the_helmet_return_craft_unlock_three_task_writes_and_six_topic_unlocks_against_duplicate_after_4th_cutscene_callbacks"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_4th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_miller_ancient_lock_search",
@@ -4757,7 +5019,16 @@
         "set_the_Beekeepers_on_the_way_now_to_one_stop_face_Down_teleport_to_gd_miller_event_beekeeper_spawn_then_after_dialogue_move_him_at_speed_1_5_to_gd_beekeeper_finish",
         "set_the_Lighthouse_Keepers_on_the_way_now_and_searching_for_hook_to_one_stop_and_teleport_to_gd_lightkeeper_finish_then_fire_goto_search_hook",
         "never_replay_the_thirty_currency_rope_drop_or_any_search_spot_for_observers_from_task_state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_miller:@tr_quest_6_anc_lock_1", "route": "open"},
+          {"trigger": "tr_quest_6_empty_obj:quest_item_1", "route": "open"},
+          {"trigger": "tr_quest_6_empty_obj:quest_item_2", "route": "open"},
+          {"trigger": "tr_quest_6_empty_obj:quest_item_3", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_lighthouse_keeper_hook_search",
@@ -4791,7 +5062,14 @@
         "unlock_players_tavern_builddesk_tavern_stand_up_then_set_first_lightkeepers_stand_up_to_one_and_send_the_Lighthouse_Keeper_home",
         "do_not_treat_comic_show_Visible_as_proof_of_the_later_craft_unlock_or_first_standup_flag",
         "exclude_the_disconnected_five_second_event_and_standalone_GoTo_residue"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "on_enter_sea_house_yard", "route": "unknown"},
+          {"trigger": "npc_light_keeper:goto_search_hook_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_lightkeeper_first_standup",
@@ -4806,7 +5084,7 @@
       "observerPolicy": "all_loaded_party_members",
       "lateJoinPolicy": "join_live_checkpoint_or_observe",
       "remoteExecutionPolicy": "live_observation",
-      "executionOwnerPolicy": "any_player",
+      "executionOwnerPolicy": "lobby_host",
       "dialogueOwnerPolicy": "initiating_player",
       "formationPolicy": "initiator_with_observer_follow",
       "cleanupRequirements": [
@@ -4817,7 +5095,38 @@
         "unlock_tr_quest_6_miller_inv_1_after_the_task_write_then_destroy_only_the_event_Lighthouse_Keeper_WGO",
         "never_mint_an_invitation_per_observer_or_infer_current_possession_from_miller_invitation_Visible",
         "do_not_run_the_disconnected_lighthouse_keeper_after_1st_standup_fallback_as_a_second_reward_path"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "tavern_stand_up", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddWGOParam",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOsListIfNotNull",
+          "Flow_DropItem",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnWGO",
+          "Flow_TavernEngineRemoveVisitors",
+          "Flow_TavernEventReport",
+          "Flow_TavernEventSpawnVisitors",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "lighthouse_keeper_after_1st_standup",
+          "on_tavern_stand_up_finished",
+          "tavern_stand_up"
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_miller_invitation_exchange",
@@ -4844,7 +5153,13 @@
         "show_tavern_skull_dlc_stories_lockpick_to_gerry_then_complete_npc_miller_dlc_stories_ancient_lock",
         "never_replay_the_relation_change_or_picklock_drop_and_never_infer_current_item_possession_from_either_task",
         "retain_the_transaction_receipt_until_the_authoritative_exchange_reaches_its_terminal_task_writes"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_miller:@tr_quest_6_miller_inv_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_fake_seventh_memory_medallion_refund",
@@ -4868,7 +5183,13 @@
         "spawn_exactly_one_new_authoritative_tr_medallion_refund_from_tavern_time_machine_ToPlayer_then_return_to_start_talk",
         "keep_the_fake_topic_repeatable_until_the_real_sixth_handoff_blacklists_it",
         "never_infer_the_price_or_refund_from_task_state_and_never_create_a_per_observer_medallion"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_7cs_1_fake", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_sixth_memory_handoff",
@@ -4900,7 +5221,13 @@
         "clear_only_the_outer_cinematic_flag_from_RunScript_Out_and_dispatch_after_6th_cutscene_only_from_OnFinished",
         "do_not_treat_lockpick_to_gerry_Complete_or_the_inert_dlc_stories_cut_scene_6_check_as_memory_completion",
         "if_debited_before_the_first_blacklist_refund_once_otherwise_retain_the_entered_receipt_until_guarded_aftermath_completion"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_6cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_sixth_portal_memory",
@@ -4940,7 +5267,13 @@
         "allow_only_the_authoritative_outer_RunScript_OnFinished_to_dispatch_after_6th_cutscene",
         "exclude_the_inputless_actorless_duplicate_rep_8_the_dead_rep_10_through_12_Fostus_Jove_Fostus_chain_the_dead_rep_13_Krezvold_and_rep_14_Jove_chain_the_inputless_horadric_finished_gd_5_ParamFlag_wait_camera_and_wait_Fostus_face_Right_components_and_six_idless_SetWGOParam_remnants",
         "record_no_nested_task_quest_item_phrase_watched_param_or_completion_write_because_none_exists"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_6", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_sixth_memory_aftermath",
@@ -4967,7 +5300,13 @@
         "unlock_real_gerry_before_7cs_1_then_unlock_insert_tr_picklock_and_restore_control",
         "never_infer_the_picklock_return_real_topic_or_craft_from_lockpick_to_gerry_Complete",
         "guard_the_physical_return_and_both_unlocks_against_duplicate_callbacks_and_complete_the_handoff_receipt_only_here"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_6th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_dig_priest_medallion_request",
@@ -4987,7 +5326,13 @@
         "set_only_the_initiating_players_dig_waits_for_booze_param_to_one_after_both_topic_unlocks",
         "do_not_charge_or_require_cake_because_the_serialized_topic_has_no_price_or_reward",
         "do_not_treat_the_player_param_as_shared_item_or_campaign_completion_state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_dig:@tr_quest_7_cake_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_snake_booze_wait",
@@ -5020,7 +5365,15 @@
         "show_npc_dig_dlc_stories_bring_booze_dig_after_the_physical_bottle_drop",
         "recognize_the_external_set_task_booze_after_week_event_can_make_the_task_Visible_without_the_initial_Snake_blacklist",
         "never_create_a_personal_bottle_grant_or_infer_current_possession_from_either_Cultist_or_Dig_task"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_cultist:@tr_quest_7_snake_booze_1", "route": "open"},
+          {"trigger": "npc_cultist:@tr_quest_7_about_booze_again_1", "route": "open"},
+          {"trigger": "npc_cultist:@tr_quest_7_booze_after_week_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_dig_booze_pickup_record",
@@ -5040,7 +5393,13 @@
         "do_not_consume_duplicate_or_grant_the_bottle_from_the_pickup_script",
         "do_not_claim_the_hidden_quest_succeeds_or_finishes_because_both_success_and_failure_expressions_are_empty_zero",
         "keep_task_state_as_the_durable_observer_effect_without_using_it_as_a_quest_completion_check"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "on_booze_picked_for_dig", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_dig_booze_delivery",
@@ -5069,7 +5428,13 @@
         "after_one_second_drop_exactly_one_authoritative_tr_medallion_ToPlayer_and_present_player_line_8_from_line_7_OnFinished",
         "show_tavern_skull_dlc_stories_medallion_for_gerry_then_clear_the_Cultist_wait_flag_blacklist_both_late_Snake_topics_complete_the_Cultist_task_and_finally_complete_the_priest_medallion_lead",
         "never_replay_the_bottle_price_relation_change_or_medallion_drop_and_never_infer_current_possession_from_the_terminal_tasks"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_dig:@tr_quest_7_booze_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_seventh_memory_handoff",
@@ -5100,7 +5465,13 @@
         "dispatch_after_7th_cutscene_only_from_the_authoritative_RunScript_OnFinished",
         "treat_medallion_for_gerry_Complete_as_an_early_handoff_receipt_not_proof_of_scroll_memory_returned_item_or_aftermath",
         "do_not_infer_the_Dig_acquisition_route_from_the_handoff_task_because_the_real_topic_can_write_it_from_Unknown"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_7cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_seventh_colosseum_memory",
@@ -5139,7 +5510,13 @@
         "allow_only_the_authoritative_outer_RunScript_OnFinished_to_dispatch_after_7th_cutscene",
         "exclude_only_the_disconnected_send_citizens_to_home_subgraph_and_its_orphan_no_id_call_and_return_event",
         "treat_Dig_and_Master_fs_colosseum_on_as_presentation_only_and_record_no_nested_task_quest_item_phrase_craft_player_param_watched_or_completion_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_7", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_seventh_memory_aftermath",
@@ -5165,7 +5542,13 @@
         "unlock_real_gerry_before_8cs_1_then_unlock_insert_tr_medallion_and_restore_control",
         "never_infer_the_returned_medallion_real_eighth_topic_or_craft_from_medallion_for_gerry_Complete",
         "guard_the_physical_return_and_both_unlocks_against_duplicate_callbacks_and_complete_the_handoff_receipt_only_here"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_7th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_krezvold_dagger_request",
@@ -5183,7 +5566,13 @@
         "show_npc_actress_dlc_stories_persuade_charm_after_dialogue",
         "unlock_tr_quest_8_singing_charm_1_only_after_the_task_write",
         "do_not_advance_the_dagger_task_or_create_either_dagger_in_this_referral"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_blacksmith:@tr_quest_8_krezvold_dgr_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_charm_singing_persuasion",
@@ -5206,7 +5595,14 @@
         "for_the_free_choice_only_unlock_tr_quest_8_singing_charm_8_then_on_that_followup_blacklist_it_and_perform_the_same_two_task_writes_and_phrase_unlock",
         "never_replay_or_refund_or_normalize_the_selected_money_price_because_no_durable_choice_receipt_exists",
         "do_not_blacklist_the_free_followup_for_observers_when_persuade_charm_Complete_does_not_identify_the_selected_route"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_actress:@tr_quest_8_singing_charm_1", "route": "open"},
+          {"trigger": "npc_actress:@tr_quest_8_singing_charm_8", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_krezvold_dagger_reward",
@@ -5233,7 +5629,13 @@
         "fire_npc_gypsy_teleport_near_stump_then_unlock_players_tavern_builddesk_tavern_sharmel_song",
         "never_replay_the_additive_relation_or_dagger_drop_and_never_infer_current_possession_from_dlc_stories_dagger_Complete",
         "do_not_assume_dagger_Complete_and_the_two_post_dialogue_Visible_tasks_imply_one_another_because_the_source_branches_are_parallel"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_blacksmith:@tr_quest_8_krez_after_charm_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gypsy_rare_dagger_staging",
@@ -5262,7 +5664,15 @@
         "show_npc_gypsy_dlc_stories_cory_and_l_dagger_then_unlock_logger_dagger_1_and_cory_dagger_1",
         "send_the_Gypsy_home_after_both_topic_unlocks_fly_the_camera_back_restore_the_initiator_with_AffectCinematic_true_and_end_the_script",
         "do_not_use_the_cleared_transient_param_as_a_completion_receipt_or_relaunch_a_crashed_scene_without_an_explicit_phase_record"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "npc_gypsy:teleport_near_stump", "route": "open"},
+          {"trigger": "on_enter_gypsy_stump_dg_zone", "route": "unknown"},
+          {"trigger": "gypsy_talk_2nd_dagger", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_logger_and_cory_rare_dagger_referrals",
@@ -5291,7 +5701,14 @@
         "present_Cory_lines_2_player_3_Cory_4_player_5_Cory_and_6_player_Think",
         "show_npc_carpenter_dlc_stories_tress_dagger_then_unlock_tr_quest_8_tress_dagger_1",
         "recognize_shared_Gypsy_task_Complete_is_ambiguous_between_the_Logger_and_Cory_routes_and_never_force_Cory_Complete_from_it"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_wood_cutter:@tr_quest_8_logger_dagger_1", "route": "open"},
+          {"trigger": "npc_engineer:@tr_quest_8_cory_dagger_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_tress_rare_dagger_reward",
@@ -5316,7 +5733,13 @@
         "present_line_8_as_player_Think_then_complete_npc_blacksmith_dlc_stories_2nd_dagger",
         "keep_dagger_baron_distinct_from_tr_dagger_because_it_is_never_a_Gerry_handoff_price",
         "never_regrant_the_rare_dagger_from_either_Tress_Complete_or_2nd_dagger_Complete"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_carpenter:@tr_quest_8_tress_dagger_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_fake_eighth_memory_dagger_refund",
@@ -5340,7 +5763,13 @@
         "spawn_exactly_one_new_authoritative_tr_dagger_refund_from_tavern_time_machine_ToPlayer_then_return_to_start_talk",
         "keep_the_fake_topic_repeatable_until_the_real_seventh_handoff_blacklists_it",
         "never_infer_the_price_or_refund_from_task_state_and_never_create_a_per_observer_dagger"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_8cs_1_fake", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_eighth_memory_handoff",
@@ -5370,7 +5799,13 @@
         "clear_only_the_outer_cinematic_flag_from_RunScript_Out_and_dispatch_after_8th_cutscene_only_from_OnFinished",
         "treat_dagger_to_gerry_Complete_as_an_early_handoff_receipt_not_proof_of_scroll_memory_returned_item_or_aftermath",
         "require_the_real_topic_opened_by_the_seventh_aftermath_not_merely_dagger_acquisition"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_8cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_eighth_aqueduct_memory",
@@ -5406,7 +5841,13 @@
         "allow_only_the_authoritative_outer_RunScript_OnFinished_to_dispatch_after_8th_cutscene",
         "exclude_all_thirty_seven_unreachable_old_dialogue_staging_talk_iterate_and_alternate_flying_body_nodes",
         "record_no_nested_task_quest_item_phrase_watched_param_craft_or_completion_write_because_none_exists"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_8", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_eighth_memory_aftermath",
@@ -5436,7 +5877,13 @@
         "unlock_in_order_tr_quest_10_logger_buckle_1_tr_quest_11_adam_postsherds_1_and_gerry_before_11cs_1_fake_then_restore_control",
         "preserve_the_source_postsherds_spelling_and_never_run_later_phrase_repairs_from_the_earlier_Visible_task_markers",
         "guard_the_return_craft_two_task_writes_and_four_phrase_unlocks_against_duplicate_callbacks_and_complete_the_handoff_receipt_only_here"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_8th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_logger_buckle_request",
@@ -5459,7 +5906,13 @@
         "set_npc_beekeeper_tr_q10_finished_talk_to_logger_to_one_after_all_six_lines",
         "if_npc_beekeeper_come_to_dest_10_tr_is_already_set_fire_tr_quest_10_beekeeper_1_without_running_the_dialogue_twice",
         "do_not_infer_any_task_or_item_state_from_this_topic_because_the_arrival_and_conversation_are_separate_events"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_wood_cutter:@tr_quest_10_logger_buckle_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_beekeeper_buckle_intervention",
@@ -5496,7 +5949,14 @@
         "send_the_Beekeeper_toward_gd_beekeeper_finish_set_on_the_way_now_and_spawn_exactly_one_authoritative_pile_on_ground_at_gd_pile_with_honey_tr_10_spawn_containing_honey_barrel_x1",
         "restore_the_initiating_player_after_the_staged_world_sequence_then_on_Beekeeper_arrival_home_set_on_the_way_now_zero_and_is_in_home_zero_and_never_spawn_the_barrel_pile_per_observer",
         "journal_arrival_dialogue_pile_spawn_and_complete_phases_because_the_two_rendezvous_params_are_split_across_separate_events_never_clear_and_the_Visible_task_precedes_the_pile"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_beekeeper:spawn_to_the_10_tr_quest", "route": "open"},
+          {"trigger": "npc_beekeeper:tr_quest_10_beekeeper_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_beekeeper_honey_plaster_reward",
@@ -5523,7 +5983,13 @@
         "after_line_6_spawn_exactly_one_authoritative_honey_plaster_ToPlayer_from_the_delayed_parallel_branch",
         "show_npc_wood_cutter_dlc_stories_logger_plaster_then_unlock_tr_quest_10_logger_plaster_1",
         "treat_honey_barrel_Complete_as_an_early_receipt_not_proof_of_the_plaster_drop_or_followup_task_and_never_grant_a_plaster_per_observer"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_beekeeper:@tr_quest_10_honey_found_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_logger_buckle_reward",
@@ -5552,7 +6018,13 @@
         "preserve_the_no_join_between_the_line_3_Out_item_task_branch_and_the_line_3_OnFinished_dialogue_handoff_branch_so_neither_belt_task_may_repair_the_other",
         "belt_from_logger_Complete_proves_item_issuance_not_current_possession_and_belt_to_gerry_Visible_proves_only_its_own_post_dialogue_branch",
         "never_replay_the_plaster_debit_or_create_a_buckle_for_each_observer"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_wood_cutter:@tr_quest_10_logger_plaster_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_potter_shards_request",
@@ -5575,7 +6047,13 @@
         "show_npc_potter_dlc_stories_tavern_enhance_then_unlock_tr_quest_11_tavern_40_done_1",
         "unlock_players_tavern_builddesk_tavern_upgrade_last",
         "preserve_the_source_postsherds_spelling_and_do_not_infer_the_later_phrase_or_craft_from_the_earlier_Visible_task_marker"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_potter:@tr_quest_11_adam_postsherds_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_tavern_upgrade_rebuild",
@@ -5606,7 +6084,13 @@
         "add_TavernEngine_points_players_tavern_idle_6_then_players_tavern_idle_9_unlock_players_tavern_builddesk_p_tavern_barrel_place_and_run_tavern_quality_achievment_check",
         "restore_control_on_fade_completion_and_never_replay_this_world_rebuild_or_its_material_cost_from_any_Potter_task_marker",
         "keep_Adams_followup_gate_on_players_tavern_quality_at_least_forty_because_it_does_not_check_this_craft_or_tavern_upgraded"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "tavern_upgrade", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_potter_tavern_upgrade_report",
@@ -5631,7 +6115,13 @@
         "set_npc_potter_need_to_launch_11tr_cutscene_to_one_only_after_the_task_and_trigger_write",
         "the_tavern_upgrade_craft_itself_costs_wooden_plank_x30_stone_plate_1_x30_and_detail_1_x12_and_must_remain_an_initiating_player_world_transaction",
         "do_not_infer_the_enabled_trigger_or_launch_param_from_save_adam_Visible_because_both_are_later_writes"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_potter:@tr_quest_11_tavern_40_done_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_potter_ghost_rescue",
@@ -5666,7 +6156,18 @@
         "destroy_only_the_spawned_ghost_complete_npc_potter_dlc_stories_save_adam_show_dlc_stories_problem_solved_and_unlock_tr_quest_11_adam_after_ghost_1",
         "disable_the_trigger_GDPoint_return_the_camera_and_restore_player_control",
         "never_spawn_or_destroy_a_ghost_per_observer_and_do_not_use_the_pre_scene_cleared_param_as_a_completion_receipt"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "stranger_sins_potter_ghost_rescue",
+        "triggers": [
+          {"trigger": "on_enter_potter_gd_zone_left", "route": "named"},
+          {"trigger": "on_enter_potter_gd_zone_right", "route": "named"},
+          {"trigger": "npc_potter:run_11tr_cutscene_left", "route": "open"},
+          {"trigger": "npc_potter:run_11tr_cutscene_right", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_potter_shards_reward",
@@ -5691,7 +6192,13 @@
         "present_Potter_line_7_then_show_tavern_skull_dlc_stories_bring_postherds",
         "postsherds_from_adam_Complete_proves_item_issuance_not_current_possession_and_the_later_handoff_task_is_the_post_dialogue_boundary",
         "never_regrant_the_stack_one_zero_base_price_discardable_shards_from_task_state_or_per_observer"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_potter:@tr_quest_11_adam_after_ghost_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_fake_eleventh_memory_shards_refund",
@@ -5715,7 +6222,13 @@
         "spawn_exactly_one_new_authoritative_tr_clay_shards_refund_from_tavern_time_machine_ToPlayer_then_return_to_start_talk",
         "keep_the_fake_topic_repeatable_until_the_real_tenth_handoff_blacklists_it",
         "never_infer_the_price_or_refund_from_task_state_and_never_create_a_per_observer_shards_item"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_11cs_1_fake", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_tenth_memory_handoff",
@@ -5745,7 +6258,13 @@
         "clear_only_the_outer_cinematic_flag_from_RunScript_Out_and_dispatch_after_10th_cutscene_only_from_OnFinished",
         "treat_belt_to_gerry_Complete_as_an_early_handoff_receipt_not_proof_of_scroll_memory_returned_item_craft_or_real_eleventh_topic",
         "do_not_infer_the_Logger_Beekeeper_acquisition_route_from_the_directly_enterable_real_topic"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_10cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_tenth_colosseum_memory",
@@ -5780,7 +6299,13 @@
         "unload_camera_to_player_reenable_weather_set_pseudo_time_minus_two_restore_the_saved_environment_state_and_preset_remove_widescreen_stop_ambient_and_crowd_audio_resume_the_playlist_and_restore_each_presenting_player",
         "allow_only_the_authoritative_outer_RunScript_OnFinished_to_dispatch_after_10th_cutscene",
         "record_no_nested_task_quest_item_phrase_watched_param_craft_or_completion_write_because_all_nested_WGO_params_are_presentation_local"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_10", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_tenth_memory_aftermath",
@@ -5807,7 +6332,13 @@
         "unlock_insert_tr_buckle_then_unlock_real_gerry_before_11cs_1_and_restore_control",
         "never_infer_the_buckle_return_real_topic_or_craft_from_belt_to_gerry_Complete",
         "guard_the_inert_quest_check_physical_return_and_both_unlocks_against_duplicate_callbacks_and_complete_the_handoff_receipt_only_here"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_10th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_eleventh_memory_handoff",
@@ -5837,7 +6368,13 @@
         "clear_only_the_outer_cinematic_flag_from_RunScript_Out_and_dispatch_after_11th_cutscene_only_from_OnFinished",
         "treat_bring_postherds_Complete_as_an_early_handoff_receipt_not_proof_of_scroll_memory_returned_item_aftermath_or_next_leads",
         "do_not_infer_the_fake_eleventh_blacklist_or_tenth_memory_state_from_this_separate_direct_entry_point"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_11cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_eleventh_ancient_villa_memory",
@@ -5871,7 +6408,13 @@
         "unload_camera_to_player_reenable_weather_set_pseudo_time_minus_two_restore_the_saved_environment_state_and_preset_remove_widescreen_stop_dlc_scene_11_ambient_and_override_music_and_restore_each_presenting_player",
         "allow_only_the_authoritative_outer_RunScript_OnFinished_to_dispatch_after_11th_cutscene",
         "record_no_nested_task_quest_item_phrase_watched_param_craft_or_completion_write_because_all_nested_actor_params_are_presentation_local"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_11", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_eleventh_memory_aftermath",
@@ -5909,7 +6452,13 @@
         "never_infer_the_real_eleventh_handoff_param_or_returned_shards_from_the_directly_enterable_aftermath_or_its_later_lead_tasks",
         "the_amulet_Visible_task_precedes_the_shackles_task_and_both_precede_the_two_real_topics_and_all_piles_so_do_not_widen_their_milestone_repairs",
         "guard_the_return_craft_task_phrase_and_three_shared_world_pile_writes_against_duplicate_callbacks_and_never_spawn_piles_per_observer"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_11th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_lightkeeper_amulet_inquiry",
@@ -5928,7 +6477,13 @@
         "show_npc_cultist_dlc_stories_steal_amulet_only_after_all_nine_lines",
         "unlock_tr_quest_12_snake_asking_1_after_the_Visible_task_write",
         "do_not_repair_the_downstream_Snake_phrase_from_the_earlier_Visible_task_marker"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_light_keeper:@tr_quest_12_lighthouse_am_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_cultist_amulet_plan",
@@ -5951,7 +6506,14 @@
         "below_ninety_present_the_5a_branch_fire_place_logger_in_tavern_and_unlock_the_alias_locked_by_GameRes_rel_ninety",
         "on_the_alias_blacklist_only_the_alias_present_tr_quest_12_snake_asking_after_refuse_then_rejoin_the_5b_branch",
         "do_not_infer_the_optional_Logger_detour_original_phrase_or_alias_blacklist_from_the_organize_task_because_the_functions_are_directly_enterable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_cultist:@tr_quest_12_snake_asking_1", "route": "open"},
+          {"trigger": "npc_cultist:@tr_quest_12_snake_asking_1_alias", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_logger_amulet_materials_detour",
@@ -5975,7 +6537,17 @@
         "unlock_curtain_blue_then_roof_tile_1_roof_tile_2_roof_tile_3_before_showing_npc_wood_cutter_dlc_stories_roof_curtains",
         "unlock_tr_quest_12_roof_tiles_then_tr_quest_12_curtains_after_the_task_write",
         "send_the_Logger_home_clear_busy_and_way_state_and_restore_the_initiating_player_without_replaying_world_placement_per_observer"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "stranger_sins_logger_amulet_materials_detour",
+        "triggers": [
+          {"trigger": "npc_wood_cutter:place_logger_in_tavern", "route": "open"},
+          {"trigger": "on_enter_tavern_12tr_logger_gd_zone", "route": "named"},
+          {"trigger": "tr_12_logger_in_tavern", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_logger_amulet_materials_reward",
@@ -5998,7 +6570,14 @@
         "at_counter_two_or_more_complete_dlc_stories_roof_curtains_before_presenting_after_items_lines_1_player_then_2_through_4_Logger",
         "after_line_2_drop_exactly_one_authoritative_golden_apple_ToPlayer_and_never_grant_it_from_the_early_Complete_marker",
         "leave_the_existing_BaseGame_SnakeCellar_golden_apple_handoff_as_the_authority_for_its_later_debit_and_relationship_progress"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_wood_cutter:@tr_quest_12_roof_tiles", "route": "open"},
+          {"trigger": "npc_wood_cutter:@tr_quest_12_curtains", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_rat_race_table_build",
@@ -6017,7 +6596,13 @@
         "preserve_the_existing_tavern_quality_achievement_check_without_replaying_the_build_for_observers",
         "after_the_quality_check_unlock_players_tavern_builddesk_tavern_rat_race_to_enable_the_repeatable_event",
         "do_not_treat_the_build_as_first_rat_race_completion_or_as_proof_of_any_Cultist_followup"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "place_rat_race_table", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_first_rat_race_story_completion",
@@ -6037,7 +6622,13 @@
         "after_that_report_increment_only_the_initiators_rat_race_count_then_check_dlc_stories_event_and_dlc_stories_rat_race_in_source_order",
         "treat_dlc_stories_first_rat_race_as_an_inert_serialized_key_record_not_a_nested_completion_receipt",
         "do_not_duplicate_the_repeatable_tavern_event_visitors_report_or_rewards_for_observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "tavern_rat_race:on_event_finished", "route": "unknown"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_cultist_amulet_reward",
@@ -6056,7 +6647,13 @@
         "show_tavern_skull_dlc_stories_bring_amulet_to_gerry_then_complete_npc_light_keeper_dlc_stories_amulet_searching",
         "only_after_both_early_task_markers_drop_exactly_one_authoritative_tr_red_eye_amulet_ToPlayer",
         "never_infer_current_possession_or_regrant_the_amulet_from_return_bring_or_search_task_state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_cultist:@tr_quest_12_after_first_rat_race_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_obsidian_shackles_search_completion",
@@ -6074,7 +6671,13 @@
         "record_no_phrase_item_param_craft_or_dialogue_side_effect_in_this_tiny_script",
         "recognize_that_the_real_thirteenth_handoff_writes_the_same_Complete_state_later",
         "never_use_this_non_unique_task_marker_to_repair_the_real_topic_blacklist_cutscene_number_memory_or_aftermath"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "on_picked_obsidian", "route": "unknown"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_obsidian_research_pickup_gate",
@@ -6093,7 +6696,13 @@
         "otherwise_unlock_tr_quest_13_research_1_immediately",
         "keep_observerStart_repairs_empty_because_no_single_phrase_or_WGO_write_is_universal_across_the_three_branches",
         "do_not_treat_this_optional_hidden_quest_as_machine_memory_thirteen_progress"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "on_obsidian_research_picked_up", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_astrologer_obsidian_research_exchange",
@@ -6113,7 +6722,13 @@
         "present_tr_quest_13_research_lines_3_Astrologer_4_player_and_5_through_8_Astrologer",
         "complete_npc_astrologer_astrologer_sbook_then_set_npc_astrologer_tr_13_research_gave_to_one",
         "never_infer_or_advance_the_separate_handcuff_handoff_from_this_optional_cross_quest_substitution"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_astrologer:@tr_quest_13_research_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_fake_thirteenth_memory_shackles_refund",
@@ -6132,7 +6747,13 @@
         "spawn_exactly_one_new_authoritative_tr_handcuff_refund_from_tavern_time_machine_ToPlayer_then_return_to_start_talk",
         "keep_the_fake_topic_repeatable_until_the_real_twelfth_handoff_blacklists_it",
         "never_infer_the_price_or_refund_from_shackles_searching_Complete_and_never_create_a_per_observer_handcuff"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_13cs_1_fake", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_twelfth_memory_handoff",
@@ -6162,7 +6783,13 @@
         "clear_only_the_outer_cinematic_flag_from_RunScript_Out_and_dispatch_after_12th_cutscene_only_from_OnFinished",
         "treat_bring_amulet_to_gerry_Complete_as_an_early_receipt_for_only_param_twelve_and_the_two_preceding_blacklists",
         "do_not_infer_the_Cultist_Logger_rat_race_acquisition_route_scroll_nested_memory_returned_amulet_craft_or_real_thirteenth_topic"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_12cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_twelfth_swamp_memory",
@@ -6196,7 +6823,13 @@
         "glitch_out_unload_camera_to_player_set_pseudo_time_minus_two_reenable_weather_restore_the_saved_environment_state_and_preset_remove_widescreen_stop_ambient_clear_override_music_and_restore_each_presenting_player",
         "allow_only_the_authoritative_outer_RunScript_OnFinished_to_dispatch_after_12th_cutscene",
         "record_no_nested_task_quest_item_phrase_craft_player_param_watched_or_completion_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_12", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_twelfth_memory_aftermath",
@@ -6217,7 +6850,13 @@
         "do_not_blacklist_the_fake_thirteenth_topic_here_because_the_real_twelfth_handoff_already_did_so",
         "never_infer_the_real_twelfth_handoff_param_or_returned_amulet_from_the_directly_enterable_aftermath_or_later_real_topic",
         "guard_the_one_for_one_return_real_topic_and_craft_unlock_exactly_once"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_12th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_thirteenth_memory_handoff",
@@ -6244,7 +6883,13 @@
         "clear_only_the_outer_cinematic_flag_from_RunScript_Out_and_dispatch_after_13th_cutscene_only_from_OnFinished",
         "never_use_shackles_searching_Complete_as_a_handoff_receipt_because_on_picked_obsidian_writes_it_first_and_the_handoff_task_write_precedes_param_thirteen",
         "do_not_infer_the_real_blacklist_param_nested_memory_returned_handcuff_craft_or_next_leads_from_that_non_unique_task_state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_13cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_thirteenth_dungeon_memory",
@@ -6283,7 +6928,13 @@
         "on_unload_restore_environment_and_preset_remove_widescreen_clear_override_stop_ambient_then_on_unfade_unpause_music_restore_each_presenting_player_and_end",
         "allow_only_the_authoritative_outer_RunScript_OnFinished_to_dispatch_after_13th_cutscene",
         "record_no_nested_durable_task_quest_item_phrase_craft_player_param_watched_or_completion_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_13", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_thirteenth_memory_aftermath",
@@ -6317,7 +6968,13 @@
         "the_three_Visible_tasks_precede_every_topic_and_the_resin_pile_so_they_cannot_repair_those_downstream_effects",
         "never_infer_the_real_thirteenth_handoff_param_or_returned_handcuff_from_the_directly_enterable_aftermath_or_later_leads",
         "guard_the_return_craft_three_task_writes_five_phrase_unlocks_and_shared_resin_pile_against_duplicate_callbacks_and_never_spawn_items_per_observer"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_13th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_resin_pot_pickup_completion",
@@ -6335,7 +6992,13 @@
         "apply_only_that_unconditional_task_completion_to_observers_from_the_hidden_one_time_quest_start",
         "treat_the_task_as_a_pickup_hook_receipt_not_proof_of_current_tr_resin_pot_possession_or_sixteenth_handoff_progress",
         "never_respawn_the_shared_Witch_Hill_pile_regrant_the_tar_pot_or_infer_any_Gerry_topic_param_memory_or_aftermath"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "on_picked_tr_resin_pot", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_koukol_pickaxe_inquiry",
@@ -6353,7 +7016,13 @@
         "present_lines_2_Koukol_3_player_4_Koukol_5_player_and_6_through_8_Koukol",
         "show_npc_witch_dlc_stories_help_koukol_then_unlock_tr_quest_14_help_koukol_1",
         "allow_the_ask_task_receipt_to_repair_only_its_preceding_blacklist_and_never_the_later_dialogue_task_or_phrase"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_hunchback:@tr_quest_14_koukol_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_clotho_koukol_scroll_request",
@@ -6373,7 +7042,13 @@
         "only_when_the_initiators_player_knows_about_dark_organs_is_zero_present_line_9_player_then_10_and_11_Witch",
         "show_npc_hunchback_dlc_stories_bring_scroll_then_unlock_tr_quest_14_scroll_show_1",
         "never_infer_or_regrant_the_scroll_from_help_Complete_or_bring_scroll_Visible"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@tr_quest_14_help_koukol_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_koukol_scroll_and_organ_choice",
@@ -6392,7 +7067,13 @@
         "map_answers_6a_6b_6c_to_npc_hunchback_dark_organ_to_bring_values_zero_one_two_without_collapsing_the_choice",
         "present_line_7_as_Koukol_then_set_npc_hunchback_tr_14_next_week_come_to_one_and_show_dlc_stories_koukol_next_week",
         "never_repair_dark_organ_to_bring_from_task_state_and_never_restore_next_week_come_to_one_after_the_arrival_gate_legitimately_resets_it"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_hunchback:@tr_quest_14_scroll_show_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_koukol_next_arrival_gate",
@@ -6409,7 +7090,13 @@
         "when_npc_hunchback_tr_14_next_week_come_is_at_least_one_reset_it_to_zero_then_unlock_tr_quest_14_koukol_next_w_1",
         "preserve_zero_as_the_legitimate_post_arrival_value_while_the_next_week_task_can_still_be_Visible",
         "do_not_repair_the_flag_from_task_state_reunlock_the_topic_after_it_is_blacklisted_or_replay_the_arrival_hook"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_hunchback:on_came_to_finish", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_koukol_next_week_organ_reward",
@@ -6428,7 +7115,13 @@
         "continue_dialogue_through_tr_quest_14_koukol_next_w_3_through_8_then_puff_and_tr_quest_14_after_scroll_1_through_12",
         "unlock_players_tavern_builddesk_p_tavern_table_2_place_then_show_npc_hunchback_dlc_stories_improve_tavern",
         "never_replay_the_choice_dependent_organ_grant_from_next_week_Complete_or_improve_tavern_Visible"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_hunchback:@tr_quest_14_koukol_next_w_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_tavern_table_two_build_gate",
@@ -6446,7 +7139,13 @@
         "preserve_the_table_custom_tag_variation_tavern_engine_points_quality_check_and_obj_id_switch",
         "only_for_obj_id_tavern_table_2_when_the_source_tr_14_koukol_once_time_flag_binding_is_zero_set_it_one_then_unlock_tr_quest_14_after_tavern_improve_1",
         "end_without_reunlocking_when_the_once_flag_is_already_set_and_never_reconsume_build_inputs_for_observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "on_tavern_table_built", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_koukol_pickaxe_reward",
@@ -6464,7 +7163,13 @@
         "present_line_2_as_player_and_3_as_Koukol_then_drop_exactly_one_authoritative_tr_pickaxe_ToPlayer",
         "show_tavern_skull_dlc_stories_bring_pickaxe_tg_only_after_the_pickaxe_drop",
         "never_grant_a_pickaxe_from_improve_tavern_Complete_or_bring_pickaxe_tg_Visible"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_hunchback:@tr_quest_14_after_tavern_improve_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_fourteenth_memory_handoff",
@@ -6485,7 +7190,13 @@
         "wait_point_seven_call_time_machine_start_anim_wait_two_seconds_then_launch_DLC_stories_DLC_cutscene_14",
         "clear_only_the_outer_cinematic_flag_from_RunScript_Out_and_dispatch_after_14th_cutscene_only_from_OnFinished",
         "use_bring_pickaxe_tg_Complete_to_repair_only_param_fourteen_and_the_two_preceding_blacklists_not_the_scroll_nested_memory_returned_pickaxe_or_aftermath"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_14cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_fourteenth_ancient_bridge_memory",
@@ -6525,7 +7236,13 @@
         "on_unfaded_clear_grim_override_music_reenable_each_presenting_player_with_AffectCinematic_false_and_call_EndScript",
         "allow_only_the_authoritative_outer_RunScript_OnFinished_to_dispatch_after_14th_cutscene",
         "record_no_nested_durable_task_quest_item_phrase_craft_player_param_watched_or_completion_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_14", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_fourteenth_memory_aftermath",
@@ -6545,7 +7262,13 @@
         "present_after_14cs_2_as_player_and_3_through_5_as_Gerry_then_unlock_real_gerry_before_15cs_1_and_insert_tr_pickaxe",
         "restore_control_only_after_both_unlocks_and_guard_the_one_for_one_return_topic_and_craft_against_duplicate_aftermath_callbacks",
         "never_infer_the_aftermath_from_bring_pickaxe_tg_Complete_or_claim_that_the_inert_repeatable_quest_succeeded"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_14th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_adam_house_entry_gate",
@@ -6563,7 +7286,13 @@
         "disable_tr_15_adam_key_gd_point_only_after_the_task_write_then_end_and_end_immediately_when_the_flag_is_already_at_least_one",
         "allow_enter_adam_h_Complete_to_repair_only_the_preceding_first_entry_flag_not_the_later_GD_point_disable_or_chest_inventory",
         "never_treat_house_entry_as_proof_that_tr_key_was_collected_or_any_vase_chain_or_memory_handoff_ran"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "on_enter_adam_tr_15_gd_zone", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_adam_ancient_keys_pitch",
@@ -6581,7 +7310,13 @@
         "show_npc_potter_dlc_stories_bring_vase_ta_then_unlock_tr_quest_15_adam_vases_1",
         "keep_the_independent_enter_adam_h_task_separate_because_this_topic_neither_checks_nor_completes_it",
         "allow_bring_vase_ta_Visible_to_repair_only_the_preceding_topic_blacklist_not_the_following_phrase_unlock"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_potter:@tr_quest_15_about_ancient_keys_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_adam_first_vase_delivery",
@@ -6600,7 +7335,13 @@
         "let_answer_8_reward_the_initiator_money_plus_five_or_answer_9_refund_exactly_ceramic_3_x3_then_converge_on_player_thought_line_10",
         "show_npc_merchant_dlc_stories_buy_vase_from_m_then_unlock_tr_quest_15_merchant_vase_1",
         "never_replay_either_mutually_exclusive_answer_reward_from_task_state_or_for_observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_potter:@tr_quest_15_adam_vases_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_merchant_vase_referral",
@@ -6618,7 +7359,13 @@
         "present_lines_2_player_3_Merchant_4_player_and_5_Merchant",
         "show_npc_beekeeper_dlc_stories_buy_vase_from_bk_then_unlock_tr_quest_15_beekeeper_vase_1",
         "do_not_infer_the_Beekeeper_topic_unlock_from_its_preceding_Visible_task_or replay_dialogue_for_observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:@tr_quest_15_merchant_vase_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_beekeeper_vase_setup",
@@ -6636,7 +7383,13 @@
         "present_tr_quest_15_beekeeper_vase_2_through_14_with_their_source_Beekeeper_and_player_speakers",
         "show_npc_dig_dlc_stories_dig_bee_poison_then_fire_prepare_dig_for_15tr_cutscene",
         "the_Dig_task_Visible_write_precedes_all_staging_mutations_and_cannot_repair_or_replay_them"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_beekeeper:@tr_quest_15_beekeeper_vase_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_dig_poisoned_pie_staging",
@@ -6654,7 +7407,13 @@
         "set_Dig_is_busy_one_then_on_the_way_now_zero_enable_gd_tr_15_dig_cutscene_and_set_tr_15_cutscene_flag_active_one",
         "spawn_exactly_one_authoritative_pie_on_tray_at_gd_tr_15_cake_spawn",
         "journal_staging_and_spawn_once_because_the_earlier_Visible_task_is_not_a_receipt_and_observers_must_not_duplicate_the_tray"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_dig:prepare_dig_for_15tr_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_dig_poisoned_pie_scene",
@@ -6674,7 +7433,14 @@
         "drop_exactly_one_authoritative_pie_with_poison_at_pie_on_tray_direction_None_then_destroy_the_tray",
         "complete_npc_dig_dlc_stories_dig_bee_poison_show_npc_beekeeper_dlc_stories_bring_bee_poison_then_unlock_tr_quest_15_poisoned_pie_1",
         "set_Dig_is_busy_zero_return_camera_and_control_and_never_infer_collection_or_regrant_the_ground_pie_from_either_task_marker"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "on_enter_dig_tr_15_gd_zone", "route": "named"},
+          {"trigger": "tr_15_dig_and_cake", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_beekeeper_poisoned_pie_exchange",
@@ -6693,7 +7459,13 @@
         "show_npc_potter_dlc_stories_vases_to_adam_then_drop_exactly_one_authoritative_vases_with_poison_direction_None",
         "unlock_tr_quest_15_vases_again_1_only_after_the_drop",
         "never_infer_or_regrant_the_poisoned_vases_from_bring_bee_poison_Complete_or_vases_to_adam_Visible"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_beekeeper:@tr_quest_15_poisoned_pie_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_adam_poisoned_vases_return",
@@ -6711,7 +7483,13 @@
         "blacklist_tr_quest_15_vases_again_1_then_complete_npc_potter_dlc_stories_vases_to_adam",
         "present_lines_2_and_3_player_then_4_through_6_Adam",
         "never_reapply_the_additive_relationship_reward_from_task_state_and_record_no_explicit_key_task_phrase_craft_or_door_write_here"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_potter:@tr_quest_15_vases_again_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_adam_house_ancient_key_source",
@@ -6729,7 +7507,13 @@
         "record_that_no_tr_key_pickup_quest_script_or_task_writer_exists_and_enter_adam_h_Complete_precedes_actual_looting",
         "treat_tr_key_as_one_shared_world_story_artifact_and_never_restock_the_whole_chest_or_grant_a_key_per_observer",
         "do_not_infer_key_possession_from_house_entry_the_vase_chain_or_the_later_find_keys_Complete_handoff_receipt"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "adams_house_chest", "route": "unknown"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_fake_fifteenth_memory_key_refund",
@@ -6747,7 +7531,13 @@
         "present_gerry_wrong_trigger_item_without_blacklisting_the_topic_or_writing_any_task_param_quest_or_craft_state",
         "return_exactly_one_new_authoritative_tr_key_from_tavern_time_machine_ToPlayer_then_return_to_start_talk",
         "keep_the_fake_topic_repeatable_until_the_real_fourteenth_handoff_blacklists_it_and_never_refund_one_key_per_observer"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_15cs_1_fake", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_fifteenth_memory_handoff",
@@ -6768,7 +7558,13 @@
         "wait_point_seven_call_time_machine_start_anim_wait_two_seconds_then_launch_DLC_stories_DLC_cutscene_15",
         "clear_only_the_outer_cinematic_flag_from_RunScript_Out_and_dispatch_after_15th_cutscene_only_from_OnFinished",
         "use_the_unique_find_keys_Complete_write_to_repair_only_param_fifteen_and_the_two_preceding_blacklists_not_the_scroll_nested_memory_returned_key_or_aftermath"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_15cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_fifteenth_royal_jail_memory",
@@ -6802,7 +7598,13 @@
         "preserve_the_cleanup_reference_to_dlc_scene_15_ambient_cavenight_even_though_no_matching_live_start_node_exists",
         "exclude_the_single_disconnected_idless_instrumental_disturbing_override_music_node",
         "allow_only_the_authoritative_outer_RunScript_OnFinished_to_dispatch_after_15th_cutscene_and_record_no_nested_durable_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_15", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_fifteenth_memory_aftermath",
@@ -6822,7 +7624,13 @@
         "unlock_in_order_gerry_before_16cs_1_then_gerry_before_16cs_1wrong_1_wrong_2_wrong_3_then_insert_tr_key",
         "restore_control_only_after_all_five_unlocks_and_guard_the_return_topics_and_craft_against_duplicate_callbacks",
         "never_infer_or_regrant_the_aftermath_from_cutscene_dlc_num_fifteen_find_keys_Complete_or_insert_tr_key"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_15th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_sixteenth_memory_wrong_offerings",
@@ -6845,7 +7653,15 @@
         "recognize_that_the_later_real_topic_blacklists_all_three_so_no_single_wrong_blacklist_is_a_unique_payment_receipt",
         "exclude_unreachable_gerry_before_16cs_1_fake_which_has_no_menu_answer_call_price_or_blacklist_and_would_mint_repeatable_tr_resin_pot_if_exposed",
         "never_charge_or_blacklist_unselected_wrong_answers_for_observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_16cs_1wrong_1", "route": "open"},
+          {"trigger": "tavern_skull:@gerry_before_16cs_1wrong_2", "route": "open"},
+          {"trigger": "tavern_skull:@gerry_before_16cs_1wrong_3", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_sixteenth_memory_handoff",
@@ -6866,7 +7682,13 @@
         "clear_only_the_outer_cinematic_flag_from_RunScript_Out_and_dispatch_after_16th_cutscene_only_from_OnFinished",
         "there_is_no_task_receipt_so_param_sixteen_may_repair_only_the_four_preceding_blacklists_and_never_pickup_state_nested_memory_returned_pot_craft_or_next_leads",
         "do_not_blacklist_or_execute_the_unreachable_fake_sixteenth_topic"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_16cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_sixteenth_witch_hill_memory",
@@ -6904,7 +7726,13 @@
         "on_unload_restore_weather_environment_and_preset_set_pseudo_time_minus_two_destroy_the_white_object_remove_widescreen_stop_stun_unpause_music_and_restore_each_presenting_player",
         "exclude_the_four_idless_widescreen_old_random_null_GD_point_and_gd_dlc_16_horadric_1_remnants_plus_disconnected_trigger_animation_nodes_443_and_447",
         "allow_only_the_authoritative_outer_RunScript_OnFinished_to_dispatch_after_16th_cutscene_and_record_no_nested_durable_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_16", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_sixteenth_memory_aftermath",
@@ -6927,7 +7755,13 @@
         "restore_control_only_after_all_four_leads_and_guard_the_one_for_one_pot_return_craft_tasks_and_topics_against_duplicate_callbacks",
         "the_two_Visible_tasks_can_repair_the_earlier_insert_tr_resin_pot_craft_and_the_second_can_repair_the_first_but_neither_proves_any_following_phrase_or_real_handoff",
         "stop_before_executing_the_farmer_ring_Gerry_seventeen_Dig_signet_or_fake_eighteen_routes"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_16th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_farmer_bella_inquiry",
@@ -6945,7 +7779,13 @@
         "present_line_2_Farmer_3_player_then_add_Farmer_relationship_twenty_once_for_the_initiator_before_lines_4_Farmer_5_player_6_and_7_Farmer_and_8_player_Think",
         "show_npc_farmers_son_dlc_stories_son_mother_then_unlock_tr_quest_17_son_mother_1",
         "never_replay_the_additive_relationship_reward_from_the_completed_Farmer_task"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmer:@tr_quest_17_farmers_wife_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_farmers_son_bella_history",
@@ -6962,7 +7802,13 @@
         "blacklist_tr_quest_17_son_mother_1_then_complete_npc_farmers_son_dlc_stories_son_mother",
         "present_lines_2_Son_3_player_4_through_6_Son_and_7_player_Think",
         "show_npc_miller_dlc_stories_miller_mother_then_unlock_tr_quest_17_miller_mother_1"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmers son:@tr_quest_17_son_mother_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_miller_bella_history",
@@ -6979,7 +7825,13 @@
         "blacklist_tr_quest_17_miller_mother_1_then_complete_npc_miller_dlc_stories_miller_mother",
         "present_line_2_Miller_3_player_and_4_through_7_Miller",
         "show_npc_witch_dlc_stories_clotho_mother_then_unlock_tr_quest_17_clotho_mother_1"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_miller:@tr_quest_17_miller_mother_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_clotho_bella_history",
@@ -6996,7 +7848,13 @@
         "blacklist_tr_quest_17_clotho_mother_1_then_complete_npc_witch_dlc_stories_clotho_mother",
         "present_lines_2_player_3_Clotho_4_and_5_player_6_through_11_Clotho_12_player_13_Clotho_and_14_player_Think",
         "show_npc_farmer_dlc_stories_farmer_mother_2_then_unlock_tr_quest_17_farmer_again_1"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@tr_quest_17_clotho_mother_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_farmer_bella_return",
@@ -7014,7 +7872,13 @@
         "present_line_2_Farmer_3_and_4_player_5_through_7_Farmer_and_8_player_Think",
         "show_npc_farmer_dlc_stories_farmer_once_more_before_attaching_interaction_event_tr_quest_17_farmer_once_more_1",
         "farmer_once_more_Visible_cannot_repair_or_infer_the_later_interaction_event"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmer:@tr_quest_17_farmer_again_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_farmer_bellas_ring_choice",
@@ -7035,7 +7899,13 @@
         "the_primary_direct_purchase_and_free_placement_answers_are_exclusive_and_only_within_the_free_branch_are_corpse_insertion_and_empty_object_spawn_exclusive_the_later_fallback_purchase_can_coexist_with_the_placed_ring",
         "after_either_primary_answer_converges_restore_the_initiator_with_PlayerEnable_true_Affect_cinematic_true",
         "journal_the_direct_money_and_ring_reward_as_one_exactly_once_transaction_separately_from_any_later_fallback_purchase_and_never_repeat_shared_corpse_object_or_drop_mutations_for_observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmer:tr_quest_17_farmer_once_more_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_bellas_ring_empty_object_pickup",
@@ -7052,7 +7922,13 @@
         "drop_exactly_one_authoritative_tr_bellas_ring_ToPlayer_from_the_spawned_empty_object",
         "blacklist_tr_quest_17_farmer_once_more_9_then_show_tavern_skull_dlc_stories_bring_ring",
         "destroy_the_single_empty_object_after_the_drop_and_never_duplicate_it_for_remote_observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tr_quest_17_empty_obj:spawn_ring", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_bellas_ring_fallback_purchase",
@@ -7070,7 +7946,13 @@
         "blacklist_tr_quest_17_farmer_once_more_9_then_present_player_line_6_and_Farmer_lines_7_and_8",
         "show_tavern_skull_dlc_stories_bring_ring_without_replaying_the_currency_or_reward_on_observers",
         "journal_prepared_debited_rewarded_refunded_and_complete_phases_around_this_separate_fallback_money_and_ring_transaction"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_farmer:@tr_quest_17_farmer_once_more_9", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_bellas_ring_pickup_completion",
@@ -7087,7 +7969,13 @@
         "on_the_hidden_quests_once_start_show_tavern_skull_dlc_stories_bring_ring_then_blacklist_tr_quest_17_farmer_once_more_9_and_EndScript",
         "mirror_only_those_two_durable_start_effects_and_never_grant_reinsert_or_respawn_the_ring",
         "the_pickup_quest_does_not_prove_current_possession_or_the_later_memory_handoff"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "on_picked_tr_bellas_ring", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_seventeenth_memory_handoff",
@@ -7107,7 +7995,13 @@
         "move_the_initiator_Direct_speed_two_to_gd_player_near_time_machine_point_2_face_Up_wait_point_seven_start_the_machine_wait_two_and_run_DLC_stories_DLC_cutscene_17",
         "RunScript_Out_clears_only_the_outer_cinematic_flag_and_only_OnFinished_dispatches_after_17th_cutscene",
         "journal_prepared_debited_refunded_entered_and_complete_phases_around_the_exact_one_tr_bellas_ring_answer_price_and_never_grant_rand_alchemy_unlock_per_observer"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_17cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_seventeenth_swamp_memory",
@@ -7133,7 +8027,13 @@
         "after_rep_17_run_the_closing_VCR_and_glitch_out_then_unload_set_pseudo_time_minus_two_restore_environment_enable_weather_destroy_red_eye_restore_preset_remove_widescreen_stop_ambient17_and_ambient12_clear_override_music_unpause_playlist_music_restore_each_player_and_EndScript",
         "exclude_disconnected_ids_197_199_201_203_205_unused_relay_sinks_343_and_351_and_the_two_idless_duplicate_instrumental_sad_and_wait_point_five_remnants_while_retaining_live_Wait_74_as_an_effectless_terminal",
         "record_no_nested_durable_task_item_quest_phrase_craft_or_player_param_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_17", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_seventeenth_memory_aftermath",
@@ -7152,7 +8052,13 @@
         "present_lines_2_Gerry_3_player_4_and_5_Gerry_6_player_and_7_Gerry",
         "unlock_real_gerry_before_18cs_1_then_insert_tr_bellas_ring_and_restore_control",
         "there_is_no_quest_check_task_or_aftermath_receipt_so_guard_the_return_topic_and_craft_against_duplicate_callbacks"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_17th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_dig_priest_signet_inquiry",
@@ -7169,7 +8075,13 @@
         "blacklist_tr_quest_18_priests_signet_1_then_present_line_2_Dig_3_through_5_player_and_6_through_9_Dig",
         "show_npc_light_keeper_dlc_stories_farmer_rat_then_unlock_tr_quest_18_keeper_rat_1",
         "the_original_priests_signet_task_remains_Visible_until_the_later_Dig_rat_exchange"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_dig:@tr_quest_18_priests_signet_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_lightkeeper_rat_referral",
@@ -7186,7 +8098,13 @@
         "blacklist_tr_quest_18_keeper_rat_1_then_complete_npc_light_keeper_dlc_stories_farmer_rat",
         "present_lines_2_and_3_Lightkeeper_4_player_5_and_6_Lightkeeper_7_player_and_8_Lightkeeper",
         "show_npc_hunchback_dlc_stories_koukol_rat_then_unlock_tr_quest_18_dig_rat_1"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_light_keeper:@tr_quest_18_keeper_rat_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_koukol_rat_referral",
@@ -7203,7 +8121,13 @@
         "blacklist_tr_quest_18_dig_rat_1_then_complete_npc_hunchback_dlc_stories_koukol_rat",
         "present_lines_2_and_3_Koukol_4_player_and_5_through_8_Koukol",
         "show_npc_gypsy_dlc_stories_baron_rat_then_unlock_tr_quest_18_baron_rat_1"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_hunchback:@tr_quest_18_dig_rat_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gypsy_rat_purchase",
@@ -7222,7 +8146,14 @@
         "the_later_tr_quest_18_baron_rat_12_topic_also_costs_money_one_hundred_blacklists_itself_and_joins_at_line_10",
         "both_paid_paths_complete_npc_gypsy_dlc_stories_baron_rat_then_add_money_one_hundred_to_the_owning_npc_gypsy_WGO_drop_one_rat_for_dig_ToPlayer_unlock_tr_quest_18_dig_accept_rat_1_and_show_npc_dig_dlc_stories_rat_for_dig",
         "the_NPC_money_write_is_a_real_shared_purse_transfer_not_a_player_refund_and_no_task_receipt_may_replay_either_additive_side"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_gypsy:@tr_quest_18_baron_rat_1", "route": "open"},
+          {"trigger": "npc_gypsy:@tr_quest_18_baron_rat_12", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_dig_rat_for_signet_exchange",
@@ -7241,7 +8172,13 @@
         "present_lines_2_and_3_Dig_4_player_5_Dig_6_player_7_Dig_8_player_and_9_through_12_Dig",
         "drop_exactly_one_authoritative_tr_signet_ToPlayer_set_the_initiators_rat_race_double_money_to_one_complete_npc_dig_dlc_stories_priests_signet_and_show_tavern_skull_dlc_stories_signet_to_gerry",
         "never_reconsume_the_rat_reapply_relationship_or_regrant_the_signet_from_any_later_task_receipt"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_dig:@tr_quest_18_dig_accept_rat_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_fake_eighteenth_memory_signet_refund",
@@ -7258,7 +8195,13 @@
         "consume_one_tr_signet_from_the_initiating_player_via_the_AnswerData_shared_by_the_fake_and_real_topics_present_gerry_wrong_trigger_item_then_return_exactly_one_tr_signet_from_the_machine_ToPlayer",
         "call_start_talk_without_blacklisting_the_fake_topic_or_writing_any_task_quest_param_phrase_or_craft_state",
         "journal_the_consume_and_return_as_one_net_zero_transaction_until_memory_seventeen_blacklists_this_fake_topic"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_18cs_1_fake", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_eighteenth_memory_handoff",
@@ -7278,7 +8221,13 @@
         "RunScript_Out_clears_only_the_outer_cinematic_flag_and_only_OnFinished_dispatches_after_18th_cutscene",
         "dlc_stories_signet_to_gerry_Complete_may_repair_only_the_real_topic_blacklist_and_cutscene_dlc_num_at_least_eighteen_never_the_scroll_nested_scene_or_aftermath",
         "journal_prepared_debited_refunded_entered_and_complete_phases_around_the_exact_one_tr_signet_answer_price_and_never_grant_rand_alchemy_unlock_per_observer"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_18cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_eighteenth_between_worlds_memory",
@@ -7305,7 +8254,13 @@
         "on_unload_restore_weather_environment_preset_and_pseudo_time_minus_two_remove_widescreen_stop_portal_ambient_unpause_music_clear_override_and_restore_each_player",
         "exclude_the_idful_dead_local_weather_GetTimeOfDay_FloatAdd_priest3_relay_sixth_rep3_the_disconnected_duplicate_Red_Eye_lookup_and_its_palms_on_node_plus_the_four_idless_weather_and_portal_sound_remnants_while_retaining_live_common_char_movespeed_nodes_339_and_342",
         "record_no_nested_durable_task_item_quest_phrase_craft_or_player_param_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_18", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_eighteenth_memory_aftermath",
@@ -7326,7 +8281,13 @@
         "spawn_exactly_one_tr_quest_19_empty_obj_at_gd_tr_19_quest_spawn_brick_and_attach_give_brick_to_player_after_the_Visible_task_write",
         "get_brick_Visible_may_repair_only_the_earlier_craft_and_topic_and_never_the_returned_signet_spawned_object_interaction_or_brick",
         "the_authoritative_callback_must_guard_the_signet_return_craft_topic_task_object_spawn_event_attachment_and_player_restoration_against_duplicate_execution"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_18th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_final_brick_object_pickup",
@@ -7343,7 +8304,13 @@
         "drop_exactly_one_authoritative_tr_brick_ToPlayer_then_destroy_the_single_spawned_empty_object",
         "there_is_no_pickup_quest_task_write_or_per_player_item_grant",
         "never_respawn_the_object_or_duplicate_the_brick_for_observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tr_quest_19_empty_obj:give_brick_to_player", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_nineteenth_memory_handoff",
@@ -7362,7 +8329,13 @@
         "drop_exactly_one_authoritative_rand_alchemy_unlock_Down_then_present_gerry_before_19cs_2_as_Gerry_activate_the_machine_and_run_DLC_stories_DLC_cutscene_19",
         "only_the_authoritative_RunScript_OnFinished_dispatches_after_19th_cutscene",
         "journal_prepared_debited_refunded_entered_and_complete_phases_around_the_exact_one_tr_brick_answer_price_and_never_grant_rand_alchemy_unlock_per_observer"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_skull:@gerry_before_19cs_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_nineteenth_church_memory",
@@ -7383,7 +8356,13 @@
         "after_the_closing_glitch_unload_the_subscene_with_camera_to_player_set_pseudo_time_minus_two_reenable_weather_restore_engine_and_preset_remove_letterbox_stop_ambient_clear_calm_restore_each_player_and_EndScript",
         "exclude_the_single_idless_disconnected_CameraCinematicFly_duration_one_remnant",
         "record_no_nested_durable_task_item_quest_phrase_craft_param_or_reward_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_19", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_nineteenth_memory_aftermath_and_ninth_replay_launch",
@@ -7402,7 +8381,13 @@
         "run_start_play_9th_cutscene_and_from_its_immediate_RunScript_Out_remove_tavern_skull_to_stock_then_set_only_the_initiators_player_saw_9cs_to_one",
         "player_saw_9cs_is_only_a_ninth_sequence_launch_receipt_and_never_proves_the_replayed_memory_aftermath_pile_chest_history_unlocks_or_money_reward",
         "guard_machine_stop_brick_return_craft_unlock_replay_launch_stock_mutation_and_personal_param_write_against_duplicate_callbacks"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "after_19th_cutscene", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_ninth_memory_replay_and_aftermath",
@@ -7423,7 +8408,13 @@
         "after_9cs_Visible_has_no_conservative_repair_payload_and_cannot_prove_the_pile_spawn_phrase_unlocks_or_history_param",
         "exclude_the_idless_disconnected_RemoveNPCToStock_and_the_unreachable_GetTimeOfDay_FireEvent_talk_to_gerry_after_9cs_island_including_its_repeatable_gerry_morgue_after_9cs_topic",
         "guard_temporary_and_stock_skulls_task_pile_spawn_history_unlock_dispatch_and_player_restoration_against_duplicate_or_observer_owned_world_mutations"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "start_play_9th_cutscene", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_replayed_ninth_bathhouse_memory",
@@ -7444,7 +8435,13 @@
         "after_glitch_out_unload_to_player_set_pseudo_time_minus_two_restore_engine_preset_and_music_override_remove_letterbox_stop_ambient_unpause_playlist_restore_each_player_and_EndScript",
         "exclude_isolated_sword_out_soft_nodes_137_and_139_the_zero_speed_GoTo_island_246_to_248_and_two_idless_relay_outputs",
         "record_no_nested_durable_task_item_quest_phrase_craft_param_or_reward_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_stories/DLC_cutscene_9", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_previous_keeper_histories_unlock",
@@ -7462,7 +8459,13 @@
         "only_after_all_four_phrase_unlocks_log_the_source_text_and_set_the_initiators_about_old_keepers_unlocked_to_one",
         "about_old_keepers_unlocked_may_repair_only_the_four_preceding_phrase_unlocks_and_never_any_optional_history_presentation",
         "guard_the_four_shared_phrase_unlocks_and_personal_param_write_against_duplicate_replay"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "unlock_about_previous_keepers", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_buried_chest_epilogue",
@@ -7483,7 +8486,13 @@
         "after_9cs_Complete_has_no_conservative_repair_payload_and_occurs_too_early_to_prove_the_empty_chest_or_money_delivery",
         "journal_the_one_thousand_money_reward_exactly_once_and_guard_both_pile_changes_stock_skull_mutations_temporary_skull_and_control_cleanup",
         "exclude_dead_GoTo_89_to_direction_91_and_isolated_DestroyWGO_105"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "on_pile_diegged_with_chest", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_horadric_previous_keeper_history",
@@ -7501,7 +8510,13 @@
         "disable_HUD_open_the_illustration_GUI_wait_one_second_and_iterate_illustration_1_1_through_illustration_1_4_for_two_seconds_each",
         "close_the_GUI_wait_point_five_restore_HUD_and_player_control",
         "keep_the_topic_repeatable_with_no_blacklist_task_param_craft_item_money_or_reward_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:HoradricAboutOldKeeper", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_chain_previous_keeper_history",
@@ -7518,7 +8533,13 @@
         "present_chain_about_old_keeper_2_as_player_and_3_as_Chain_then_disable_HUD_open_the_illustration_GUI_and_wait_one_second",
         "iterate_illustration_2_1_through_illustration_2_5_for_one_second_each_then_close_the_GUI_wait_point_five_restore_HUD_and_player_control",
         "keep_the_topic_repeatable_with_no_blacklist_task_param_craft_item_money_or_reward_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_mrs chain:@chain_about_old_keeper_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_clotho_previous_keeper_history",
@@ -7535,7 +8556,13 @@
         "present_clotho_about_old_keeper_2_as_player_and_3_as_Clotho_then_disable_HUD_open_the_illustration_GUI_and_wait_one_second",
         "iterate_illustration_3_1_through_illustration_3_3_for_one_second_each_then_close_the_GUI_wait_point_five_restore_HUD_and_player_control",
         "keep_the_topic_repeatable_with_no_blacklist_task_param_craft_item_money_or_reward_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@clotho_about_old_keeper_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_krezvold_previous_keeper_history",
@@ -7553,7 +8580,13 @@
         "present_krezvold_about_old_keeper_2_as_player_and_3_as_Krezvold_then_disable_HUD_open_the_illustration_GUI_and_wait_one_second",
         "iterate_illustration_4_1_through_illustration_4_4_for_one_second_each_then_close_the_GUI_wait_point_five_restore_HUD_and_player_control",
         "keep_the_topic_repeatable_with_no_blacklist_task_param_craft_item_money_or_reward_write"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_blacksmith:@krezvold_about_old_keeper_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_twentieth_ending_prelude",
@@ -7575,7 +8608,13 @@
         "from_the_final_fade_Out_immediately_unpause_playlist_fly_camera_to_gd_skull_final_camera_and_call_Flow_ShowEndingTitles_then_end_on_fade_completion",
         "exclude_the_idless_deactivate_long_remnant_and_treat_the_duplicate_preset_to_weather_connection_as_idempotent",
         "there_is_no_durable_final_completion_marker_reward_or_repair_boundary"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "before_20cs", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_twentieth_dark_space_ending",
@@ -7598,7 +8637,13 @@
         "intentionally_do_not_resume_gameplay_before_the_outer_before_20cs_script_opens_ending_titles",
         "exclude_the_unused_FX_chain_63_to_96_effects_island_291_to_293_teleport_destroy_island_254_to_252_town_keeper_spawn_122_to_124_zero_speed_GoTos_477_to_479_dead_reenable_end_242_to_244_isolated_teleport_130_start_flash_389_and_fifteen_idless_relay_camera_effect_movement_weather_dialogue_and_null_sound_remnants",
         "record_no_task_phrase_craft_param_item_money_achievement_or_other_reward_write_and_treat_this_as_the_true_Stranger_Sins_endpoint"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "DLC_cutscene_20", "route": "named"}
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -8219,7 +9264,6 @@
       "linkedQuestIds": [],
       "linkedTaskMilestoneIds": ["stranger_sins_clotho_carrot_lead_opened"],
       "triggerScripts": [
-        "sleep",
         "place_farmer_near_pl_house",
         "on_enter_house_outside_gd_zone",
         "farmer_comes_to_pl_house",

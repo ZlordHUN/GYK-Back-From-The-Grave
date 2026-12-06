@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Steamworks;
+using GraveyardKeeperCoop.Multiplayer.Operations;
 
 namespace GraveyardKeeperCoop.Network
 {
@@ -35,6 +36,64 @@ namespace GraveyardKeeperCoop.Network
     public static class HostSaveListSync
     {
         private static bool _initialized;
+        private const float RequestRetrySeconds = 2f;
+        private static LobbyReadScope _clientScope;
+        private static bool _awaitingList;
+        private static bool _lastRequestQueued;
+        private static bool _hostListReceived;
+        private static float _nextRequestAt;
+
+        // Native save enumeration is asynchronous. Never resolve a new lobby or
+        // actor in its callback and accidentally publish the previous session's list.
+        private sealed class LobbyReadScope
+        {
+            public SteamLobbyManager Lobby;
+            public SteamP2PManager Transport;
+            public ActorOperationSessionBinding Binding;
+
+            public bool IsCurrent()
+            {
+                return TryCapture(out LobbyReadScope current) &&
+                    ReferenceEquals(Lobby, current.Lobby) &&
+                    ReferenceEquals(Transport, current.Transport) &&
+                    ReferenceEquals(Binding, current.Binding);
+            }
+
+            public bool HasSameLifetime()
+            {
+                return ReferenceEquals(Lobby, SteamLobbyManager.Instance) &&
+                    ReferenceEquals(Transport, SteamP2PManager.Instance) && Lobby.IsInLobby &&
+                    Lobby.CurrentLobbyID.m_SteamID == Binding.LobbyId &&
+                    ActorOperationSession.TryGetLocalBinding(Binding.LobbyId,
+                        Binding.LocalActorSteamId, out var current) && ReferenceEquals(Binding, current);
+            }
+        }
+
+        private static bool TryCapture(out LobbyReadScope scope)
+        {
+            if (!TryCaptureLifetime(out scope)) return false;
+            // Fresh owner validation remains mandatory for every send/apply.
+            return scope.Lobby.GetLobbyOwner().m_SteamID == scope.Binding.HostSteamId && scope.HasSameLifetime();
+        }
+
+        private static bool TryCaptureLifetime(out LobbyReadScope scope)
+        {
+            scope = null;
+            var lobby = SteamLobbyManager.Instance;
+            var transport = SteamP2PManager.Instance;
+            if (lobby == null || transport == null || !lobby.IsInLobby) return false;
+            CSteamID lobbyId = lobby.CurrentLobbyID;
+            CSteamID local = SteamUser.GetSteamID();
+            if (!ActorOperationSession.TryGetLocalBinding(lobbyId.m_SteamID,
+                    local.m_SteamID, out var binding) ||
+                (binding.Role == ActorOperationSessionRole.Host) != lobby.IsHost ||
+                !ReferenceEquals(lobby, SteamLobbyManager.Instance) ||
+                !ReferenceEquals(transport, SteamP2PManager.Instance) ||
+                !lobby.IsInLobby || lobby.CurrentLobbyID != lobbyId)
+                return false;
+            scope = new LobbyReadScope { Lobby = lobby, Transport = transport, Binding = binding };
+            return true;
+        }
 
         /// <summary>
         /// Last-known list of the host's save slots (empty on the host itself and
@@ -77,33 +136,138 @@ namespace GraveyardKeeperCoop.Network
 
         private static void OnLocalLobbyJoined(CSteamID lobbyID)
         {
-            // Reset any stale state from previous sessions.
-            HostSlots = new List<HostSaveEntryWire>();
-            HostSelectedFilename = null;
-            _hostLocallySelected = null;
-
             if (SteamLobbyManager.Instance == null) return;
 
             if (SteamLobbyManager.Instance.IsHost)
             {
                 // Host does not mirror anyone - they show their own real saves.
                 // We still fire OnUpdated so any panel waiting for data clears its "Waiting..." state.
+                ResetMirrorState();
                 CoopMod.Logger.LogInfo("[HostSaveListSync] Local user is host - not requesting save list");
                 SafeFireUpdated();
                 return;
             }
 
-            CoopMod.Logger.LogInfo("[HostSaveListSync] Local user joined as client - requesting host save list");
-            // Small safety: if request send fails (P2P session not yet up), we'll still
-            // get served once the host receives our first reliable message / ping.
-            try { SteamP2PManager.Instance.SendHostSaveListRequest(); }
-            catch (Exception ex) { CoopMod.Logger.LogWarning($"[HostSaveListSync] SendHostSaveListRequest failed: {ex.Message}"); }
-
+            BeginClientJoin(lobbyID);
             SafeFireUpdated();
+        }
+
+        /// <summary>
+        /// Starts prefetching the host's save list while the local client is
+        /// still joining, before the lobby UI is published. The same call is
+        /// idempotent for one live join, so the later OnLobbyJoined event does
+        /// not discard a list that already arrived.
+        /// </summary>
+        internal static void BeginClientJoin(CSteamID lobbyID)
+        {
+            var lobby = SteamLobbyManager.Instance;
+            if (lobby == null || lobby.IsHost) return;
+            if (_clientScope != null &&
+                _clientScope.Binding.LobbyId == lobbyID.m_SteamID &&
+                _clientScope.HasSameLifetime())
+                return;
+
+            ResetMirrorState();
+
+            if (TryCaptureLifetime(out var scope) &&
+                scope.Binding.LobbyId == lobbyID.m_SteamID &&
+                scope.Binding.Role != ActorOperationSessionRole.Host)
+            {
+                _clientScope = scope;
+                _awaitingList = true;
+                _lastRequestQueued = false;
+                _nextRequestAt = UnityEngine.Time.realtimeSinceStartup;
+                CoopMod.Logger.LogInfo(
+                    "[HostSaveListSync] Requesting the host's save list during the join");
+                Tick();
+            }
+            else
+            {
+                CoopMod.Logger.LogInfo(
+                    "[HostSaveListSync] Host save list request waits for the live lobby binding");
+            }
+        }
+
+        /// <summary>
+        /// True once this exact joined lobby's host list has been received and
+        /// is still owned by the binding captured for that join.
+        /// </summary>
+        internal static bool IsHostListReadyFor(CSteamID lobbyID)
+        {
+            return _hostListReceived && _clientScope != null &&
+                _clientScope.Binding.LobbyId == lobbyID.m_SteamID &&
+                _clientScope.IsCurrent();
+        }
+
+        private static void ResetMirrorState()
+        {
+            HostSlots = new List<HostSaveEntryWire>();
+            HostSelectedFilename = null;
+            _hostLocallySelected = null;
+            _clientScope = null;
+            _awaitingList = false;
+            _hostListReceived = false;
+        }
+
+        /// <summary>Retry only while this joined client's initial list is missing.</summary>
+        public static void Tick()
+        {
+            if (!_awaitingList || UnityEngine.Time.realtimeSinceStartup < _nextRequestAt) return;
+            _nextRequestAt = UnityEngine.Time.realtimeSinceStartup + RequestRetrySeconds;
+            var scope = _clientScope;
+            if (scope == null || !scope.HasSameLifetime())
+            {
+                _awaitingList = false;
+                return;
+            }
+            if (!scope.IsCurrent()) return; // Transient Steam owner read: wait, never send on cached authority.
+            // A request the queue accepted waits there until the reliable transport
+            // has chosen its route to the host; retrying before that only queues
+            // duplicates, each of which the host answers with a full save scan. A
+            // refused request is retried on the normal interval.
+            if (_lastRequestQueued &&
+                !IsRouteToHostReady(scope.Transport, scope.Binding.HostSteamId))
+            {
+                _nextRequestAt = UnityEngine.Time.realtimeSinceStartup + 0.25f;
+                return;
+            }
+            // Queue acceptance is not a received list. Even an accepted request
+            // may precede host compatibility admission, so wait for the response.
+            try { _lastRequestQueued = scope.Transport.SendHostSaveListRequest(); }
+            catch (Exception ex)
+            {
+                _lastRequestQueued = false;
+                CoopMod.Logger.LogWarning($"[HostSaveListSync] SendHostSaveListRequest failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// True once the reliable transport has committed its route (channel or
+        /// native) to the host; before that, nothing reliable reaches it. Without a
+        /// reliable transport to ask, the route cannot be judged and counts as
+        /// ready, which keeps the earlier timing.
+        /// </summary>
+        internal static bool IsRouteToHostReady(SteamP2PManager transport, ulong hostSteamId)
+        {
+            ReliableTransport reliable = transport?.Reliable;
+            if (reliable == null)
+                return true;
+            return hostSteamId != 0UL &&
+                (reliable.HasCommittedChannel(hostSteamId) ||
+                 reliable.HasCommittedNativeRoute(hostSteamId));
+        }
+
+        private static bool IsCurrentHostReply(CSteamID sender)
+        {
+            return _clientScope != null && _clientScope.Binding.HostSteamId == sender.m_SteamID &&
+                _clientScope.IsCurrent();
         }
 
         private static void OnHostSaveListReceived(CSteamID senderID, List<HostSaveEntryWire> entries, string selectedFilename)
         {
+            if (!IsCurrentHostReply(senderID)) return;
+            _awaitingList = false;
+            _hostListReceived = true;
             HostSlots = entries ?? new List<HostSaveEntryWire>();
             HostSelectedFilename = selectedFilename;
             CoopMod.Logger.LogInfo(
@@ -114,6 +278,7 @@ namespace GraveyardKeeperCoop.Network
 
         private static void OnHostSaveSelectedReceived(CSteamID senderID, string selectedFilename)
         {
+            if (!IsCurrentHostReply(senderID)) return;
             HostSelectedFilename = selectedFilename ?? "";
             CoopMod.Logger.LogInfo($"[HostSaveListSync] Host selection changed: '{HostSelectedFilename}'");
             SafeFireUpdated();
@@ -121,7 +286,9 @@ namespace GraveyardKeeperCoop.Network
 
         private static void OnHostSaveListRequestedByClient(CSteamID requester)
         {
-            if (SteamLobbyManager.Instance == null || !SteamLobbyManager.Instance.IsHost)
+            if (!TryCapture(out var scope) || scope.Binding.Role != ActorOperationSessionRole.Host ||
+                !scope.Transport.IsCurrentLobbyMember(requester) ||
+                !scope.Lobby.IsPeerCompatibilityValidated(requester))
             {
                 CoopMod.Logger.LogWarning("[HostSaveListSync] Got HostSaveListRequest but we are not host - ignoring");
                 return;
@@ -129,7 +296,9 @@ namespace GraveyardKeeperCoop.Network
 
             BuildHostSaveList((entries, currentSelected) =>
             {
-                SteamP2PManager.Instance.SendHostSaveList(requester, entries, currentSelected);
+                if (scope.IsCurrent() && scope.Transport.IsCurrentLobbyMember(requester) &&
+                    scope.Lobby.IsPeerCompatibilityValidated(requester) && scope.IsCurrent())
+                    scope.Transport.SendHostSaveList(requester, entries, currentSelected);
             });
         }
 
@@ -138,28 +307,93 @@ namespace GraveyardKeeperCoop.Network
         /// </summary>
         public static void HostBroadcastCurrentList()
         {
-            var lobbyManager = SteamLobbyManager.Instance;
-            if (lobbyManager == null || !lobbyManager.IsHost || !lobbyManager.IsInLobby)
+            if (!TryCapture(out var scope) || scope.Binding.Role != ActorOperationSessionRole.Host)
+                return;
+            // Building the list can read every save; with nobody to send it to,
+            // it is not built.
+            if (!HasSaveListRecipient(scope))
                 return;
 
             BuildHostSaveList((entries, currentSelected) =>
             {
-                CSteamID lobbyID = lobbyManager.CurrentLobbyID;
-                CSteamID localID = SteamUser.GetSteamID();
+                if (!scope.IsCurrent()) return;
+                CSteamID lobbyID = new CSteamID(scope.Binding.LobbyId);
+                CSteamID localID = new CSteamID(scope.Binding.LocalActorSteamId);
                 int memberCount = SteamMatchmaking.GetNumLobbyMembers(lobbyID);
 
                 for (int i = 0; i < memberCount; i++)
                 {
                     CSteamID memberID = SteamMatchmaking.GetLobbyMemberByIndex(lobbyID, i);
-                    if (memberID != CSteamID.Nil && memberID != localID)
-                        SteamP2PManager.Instance.SendHostSaveList(memberID, entries, currentSelected);
+                    if (!scope.IsCurrent()) return;
+                    if (memberID != CSteamID.Nil && memberID != localID &&
+                        scope.Transport.IsCurrentLobbyMember(memberID) &&
+                        scope.Lobby.IsPeerCompatibilityValidated(memberID) && scope.IsCurrent())
+                        scope.Transport.SendHostSaveList(memberID, entries, currentSelected);
                 }
             });
         }
 
+        /// <summary>
+        /// Pushes the host's current save list to one member as soon as its
+        /// lobby admission completes. A joining client should receive the list
+        /// with the join handshake instead of waiting for its own request/retry
+        /// cycle; its request remains only a fallback.
+        /// </summary>
+        internal static void HostSendCurrentListTo(CSteamID member)
+        {
+            if (member == CSteamID.Nil || !TryCapture(out var scope) ||
+                scope.Binding.Role != ActorOperationSessionRole.Host ||
+                !scope.Transport.IsCurrentLobbyMember(member) ||
+                !scope.Lobby.IsPeerCompatibilityValidated(member))
+                return;
+            BuildHostSaveList((entries, currentSelected) =>
+            {
+                if (scope.IsCurrent() && scope.Transport.IsCurrentLobbyMember(member) &&
+                    scope.Lobby.IsPeerCompatibilityValidated(member) && scope.IsCurrent())
+                    scope.Transport.SendHostSaveList(member, entries, currentSelected);
+            });
+        }
+
+        private static bool HasSaveListRecipient(LobbyReadScope scope)
+        {
+            CSteamID lobbyID = new CSteamID(scope.Binding.LobbyId);
+            CSteamID localID = new CSteamID(scope.Binding.LocalActorSteamId);
+            int memberCount = SteamMatchmaking.GetNumLobbyMembers(lobbyID);
+            for (int i = 0; i < memberCount; i++)
+            {
+                CSteamID memberID = SteamMatchmaking.GetLobbyMemberByIndex(lobbyID, i);
+                if (memberID != CSteamID.Nil && memberID != localID &&
+                    scope.Transport.IsCurrentLobbyMember(memberID) &&
+                    scope.Lobby.IsPeerCompatibilityValidated(memberID))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The host lobby's save rows, read from the save folder moments ago and
+        /// still matching it, or null. Reading the folder again verifies every
+        /// co-op save, which takes about a second each, so the list sent to the
+        /// lobby is built from these rows when they are current.
+        /// </summary>
+        internal static Func<IList<SaveSlotData>> LoadedHostSlots { get; set; }
+
         private static void BuildHostSaveList(Action<List<HostSaveEntryWire>, string> onReady)
         {
-            PlatformSpecific.ReadSaveSlots(slots =>
+            IList<SaveSlotData> loaded = null;
+            try { loaded = LoadedHostSlots?.Invoke(); }
+            catch (Exception) { loaded = null; }
+            if (loaded != null)
+            {
+                BuildHostSaveEntries(loaded, onReady);
+                return;
+            }
+            PlatformSpecific.ReadSaveSlots(slots => BuildHostSaveEntries(slots, onReady));
+        }
+
+        private static void BuildHostSaveEntries(IEnumerable<SaveSlotData> slots,
+            Action<List<HostSaveEntryWire>, string> onReady)
+        {
             {
                 try
                 {
@@ -174,15 +408,40 @@ namespace GraveyardKeeperCoop.Network
                         {
                             if (s == null) continue;
                             if (!Patches.MainMenuPatches.IsMultiplayerSave(s)) continue;
-                            // Skip empty slots (match SaveSelectorPanel behavior)
-                            if (s.game_time <= 0.01f) continue;
+                            bool damaged = GraveyardKeeperCoop.Multiplayer.Persistence
+                                    .CheckpointNativeMaterializationStore
+                                    .MustUseMaterializationIndex(s.filename_no_extension) &&
+                                Patches.CheckpointNativeMaterializationPatches.IsDamagedSlot(s);
+                            // Match SaveSelectorPanel's receipt-based rule without
+                            // doing receipt lookups for healthy positive-time or
+                            // already-damaged rows. Current indexed materializations
+                            // can be valid checkpoints at zero or near-zero time.
+                            bool currentMaterialized = false;
+                            if (!damaged && !(s.game_time > 0.01f) &&
+                                GraveyardKeeperCoop.Multiplayer.Persistence
+                                    .CheckpointNativeMaterializationStore
+                                    .MustUseMaterializationIndex(s.filename_no_extension))
+                                currentMaterialized =
+                                    Patches.CheckpointNativeMaterializationPatches
+                                        .IsCurrentMaterializedSlot(s);
+                            if (!damaged && !currentMaterialized &&
+                                !(s.game_time > 0.01f)) continue;
                             entries.Add(new HostSaveEntryWire
                             {
                                 Filename = s.filename_no_extension ?? "",
-                                RealTime = s.real_time ?? "",
-                                Stats = s.stats ?? "",
-                                GameTime = s.game_time,
-                                Version = s.version,
+                                RealTime = damaged
+                                    ? Patches.CheckpointNativeMaterializationPatches
+                                        .DamagedSlotDisplayText
+                                    : s.real_time ?? "",
+                                Stats = damaged
+                                    ? Patches.CheckpointNativeMaterializationPatches
+                                        .DamagedSlotDetailsText
+                                    : s.stats ?? "",
+                                // The client's save-list reader refuses a frame with
+                                // a non-finite value, so one damaged save must not
+                                // blank the whole list: it is sent with zero.
+                                GameTime = FiniteOrZero(s.game_time),
+                                Version = FiniteOrZero(s.version),
                             });
                         }
                     }
@@ -194,8 +453,11 @@ namespace GraveyardKeeperCoop.Network
                 {
                     CoopMod.Logger.LogError($"[HostSaveListSync] Failed to build HostSaveList: {ex}");
                 }
-            });
+            }
         }
+
+        private static float FiniteOrZero(float value) =>
+            float.IsNaN(value) || float.IsInfinity(value) ? 0f : value;
 
         private static HostSaveEntryWire CreateNewGameEntry()
         {

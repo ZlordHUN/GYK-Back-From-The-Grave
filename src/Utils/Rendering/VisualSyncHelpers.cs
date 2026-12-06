@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
@@ -17,6 +18,17 @@ namespace GraveyardKeeperCoop.Utils
 
         public static bool TryApplySpriteDelta(VisualHierarchyMap map, string entry, Dictionary<string, Sprite> sprites)
         {
+            return TryApplySpriteDelta(map, entry, sprites, null);
+        }
+
+        /// <summary>
+        /// Applies a sprite delta only while the owning target is current. The
+        /// guard is checked around Unity setters because SetActive can invoke
+        /// native callbacks that replace or retire the target synchronously.
+        /// </summary>
+        public static bool TryApplySpriteDelta(VisualHierarchyMap map, string entry,
+            Dictionary<string, Sprite> sprites, Func<bool> isTargetCurrent)
+        {
             if (map == null || string.IsNullOrEmpty(entry)) return false;
 
             int first = entry.IndexOf(':');
@@ -26,6 +38,7 @@ namespace GraveyardKeeperCoop.Utils
             if (!uint.TryParse(entry.Substring(0, first), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint hash)) return false;
             if (!byte.TryParse(entry.Substring(last + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out byte flags)) return false;
             if (!map.TryGetSprite(hash, out SpriteRenderer sr) || sr == null) return false;
+            if (isTargetCurrent != null && !isTargetCurrent()) return false;
 
             string spriteName = SpriteNameNormalizer.Normalize(entry.Substring(first + 1, last - first - 1));
             bool active = (flags & 1) != 0;
@@ -33,15 +46,23 @@ namespace GraveyardKeeperCoop.Utils
             bool flipX = (flags & 4) != 0;
             bool flipY = (flags & 8) != 0;
 
-            if (sr.gameObject.activeSelf != active) sr.gameObject.SetActive(active);
+            if (sr.gameObject.activeSelf != active)
+            {
+                sr.gameObject.SetActive(active);
+                if (isTargetCurrent != null && !isTargetCurrent()) return false;
+            }
+
             sr.enabled = enabled;
+            if (isTargetCurrent != null && !isTargetCurrent()) return false;
             sr.flipX = flipX;
+            if (isTargetCurrent != null && !isTargetCurrent()) return false;
             sr.flipY = flipY;
+            if (isTargetCurrent != null && !isTargetCurrent()) return false;
 
             if (string.IsNullOrEmpty(spriteName)) sr.sprite = null;
             else if (sprites != null && sprites.TryGetValue(spriteName, out Sprite sprite)) sr.sprite = sprite;
 
-            return true;
+            return isTargetCurrent == null || isTargetCurrent();
         }
 
         public static Dictionary<string, Sprite> BuildSpriteLibrary()

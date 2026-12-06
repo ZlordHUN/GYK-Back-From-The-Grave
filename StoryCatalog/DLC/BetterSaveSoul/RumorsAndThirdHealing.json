@@ -1,8 +1,16 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.better-save-soul.rumors-and-third-healing",
   "campaign": "BetterSaveSoul",
   "chapter": "ThreeRumorInvestigationThroughThirdHealingFollowup",
+  "playerParameters": [
+    {"key": "done_sauce_for_meal", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ev_s_s17_ready_start", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ev_s_s27_ready_start", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_s_s15_done", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "soul_max", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "soul_min", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000}
+  ],
   "quests": [
     {
       "questId": "dlc_souls_s_s_30",
@@ -189,27 +197,27 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -290,27 +298,27 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -399,27 +407,27 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -515,27 +523,27 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -632,27 +640,27 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -748,27 +756,27 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -865,27 +873,27 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -981,27 +989,27 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1098,27 +1106,27 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1231,27 +1239,27 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1367,7 +1375,6 @@
       "cutsceneId": "better_save_soul_open_three_rumor_routes",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s28",
         "npc_euric:@souls_s_s28_ask"
       ],
       "actors": [
@@ -1387,13 +1394,50 @@
         "present-souls_s_s28_3-through-9-with-source-speakers-and-order_then-set-S28_2-Visible-and-unlock-Sloth-Lust-Envy-lead-topics-in-that-exact-order",
         "resolve-ev_s_s34_gd_zone_container-before-consuming-the-topic_and-enable-that-zone-once-without-moving-any-player",
         "return-through-Eurics-start_talk-to-the-same-bound-selector-menu_never-enable-control-between-handler-and-menu"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:@souls_s_s28_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_open_sloth_lead",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s29_sloth",
         "npc_euric:@souls_s_s29_1_1_ask"
       ],
       "actors": [
@@ -1412,13 +1456,50 @@
         "blacklist-only-the-Sloth-lead-topic_then-face-Euric-Left-start_read_book_down-and-preserve-the-two-point-five-plus-one-point-six-second-animation-branch",
         "join-that-animation-branch-with-line-one-finish_before-presenting-lines-two-through-ten",
         "set-Astrologer-S29_1-Visible_then-unlock-S30-and-return-to-Eurics-menu-without-awarding-or-moving-items"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:@souls_s_s29_1_1_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_open_lust_lead",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s29_lust",
         "npc_euric:@souls_s_s29_1_2_ask"
       ],
       "actors": [
@@ -1437,13 +1518,50 @@
         "present-all-twelve-souls_s_s29_1_2-lines-with-speakers-Euric-Euric-player-Euric-player-player-Euric-player-Euric-Euric-Euric-player",
         "set-Actress-S29_2-Visible_then-unlock-S31-and-return-to-Eurics-menu",
         "do-not-create-items-relation-achievements-currency-or-personal rewards"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:@souls_s_s29_1_2_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_open_envy_lead",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s29_envy",
         "npc_euric:@souls_s_s29_1_3_ask"
       ],
       "actors": [
@@ -1464,7 +1582,45 @@
         "after-the-four-second-writing-wait_stage-one-output-intent-and-drop-exactly-one-unowned-note_with_rumors-at-Eurics-position-from-line-nines-immediate-Out",
         "treat-the-note-as-one-transferable-shared-world-token_not-a-per-player-reward_and-reconcile-ground-main-bags-offline-transfer-and-downstream-S33-custody-before-any recovery drop",
         "set-Cultist-S29_3-Visible_unlock-S33-and-return-to-Eurics-menu_after-lines-ten-through-thirteen"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:@souls_s_s29_1_3_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_charge_sloth_shard",
@@ -1472,7 +1628,6 @@
         "dlc_souls_s_s_30"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s30",
         "npc_astrologer:@souls_s_s30_ask"
       ],
       "actors": [
@@ -1494,7 +1649,83 @@
         "drop-exactly-one-sloth_charged_shard-at-the-Astrologer-default-owner_restore-animation_then-present-player-Think-three-and-check-S30-achievement-on-its-immediate-Out",
         "preserve-the-astrologer_afterall_event-zero-versus-at-least-one-read-only-dialogue branch_then-complete-Astrologer-S29_1-and-return",
         "a-task-achievement-or-blacklist-prefix-never-authorizes-remint_only-output-intent-plus-exact-debit-receipt-and-global-custody-scan-may-resume-a-missing-drop"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_astrologer:@souls_s_s30_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DisablePlayerAnimation",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveItemFromInventory",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "archaeological_excavations",
+          "bonfire_enable_near_portal",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_astrologer",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_charge_lust_shard",
@@ -1502,7 +1733,6 @@
         "dlc_souls_s_s_31"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s31",
         "npc_actress:@souls_s_s31_ask"
       ],
       "actors": [
@@ -1528,7 +1758,41 @@
         "require-the-successful-selector-bound-sin_shard-debit-before-dropping-one-lust_charged_shard-at-the-combined-pair_and-never-trust-the-early-task-prefix",
         "join-only-line-nineteens-OnFinished-with-the-original-independent-five-second-dance-timer_at-the-vanilla-WaitForFlow-and-separately-converge-the-charge-debit-output-animation branch before terminal teardown",
         "use-the-final-fade to register one occurrence-scoped Euric try_send_to_room event and restore only the selectors acquired control-camera-animation state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_actress:@souls_s_s31_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddItemToWGO",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisablePlayerAnimation",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveItemFromInventory",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "give_marketing_point",
+          "npc_actress"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_charge_envy_shard",
@@ -1536,7 +1800,6 @@
         "dlc_souls_s_s_33"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s33",
         "npc_cultist:@souls_s_s33_ask"
       ],
       "actors": [
@@ -1561,7 +1824,53 @@
         "the-S33-achievement-check-starts-from-the-independent-waits-immediate-Out_before-the-sin-shard-debit_and-neither-that-check-nor-task-state-proves-output",
         "require-a-successful-sin-shard-debit before one envy_charged_shard world drop at Snake_then restore animation and finish lines twelve-thirteen plus knife animation",
         "once-S33-or-Envy-downstream evidence exists never recreate the consumed rumor note"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_cultist:@souls_s_s33_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_ChangeEnvironment",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DisablePlayerAnimation",
+          "Flow_DoDamageToWGO",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveItemFromInventory",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherGlobalState",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "final_ritual",
+          "lock_donkey_coming",
+          "npc_cultist",
+          "zombie_after_hit_sword_cutscene",
+          "zombie_in_mortuary"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_heal_euric_with_sloth_lust_and_envy",
@@ -1569,7 +1878,6 @@
         "dlc_souls_s_s_34"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s34_healing",
         "on_enter_ev_s_s34_gd_zone"
       ],
       "actors": [
@@ -1598,15 +1906,37 @@
         "on-Eurics-final-route-Out set do_not_disturb-one add-plus-fifty-Euric-relation exactly once to the real entrant and set-on_the_way-one",
         "disable-the-S34-zone-and-return-only-the-entrants-control_then-on-real-arrival-register after_third_healing-450 and a distinct try_send_to_room-zero occurrence before resetting on_the_way-zero",
         "restore-recorded-control-camera-animation-music and complete healer snapshot on success abort timeout disconnect or host migration_even-though-vanilla lacks an explicit music cleanup"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "on_enter_ev_s_s34_gd_zone", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_CheckKeyQuest",
+          "Flow_DisableGDPoint",
+          "Flow_GoTo",
+          "Flow_SetGameResToWGO",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_enter_ev_s_s34_gd_zone"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_wait_after_third_healing",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_after_third_healing",
-        "npc_euric:after_third_healing",
-        "npc_euric:try_send_to_room"
+        "npc_euric:after_third_healing"
       ],
       "actors": [
         "npc_euric"
@@ -1622,14 +1952,50 @@
         "keep-registration-pending registered and delivered receipts occurrence-scoped_and-distinct from every earlier Euric timer or try_send event",
         "on-after_third_healing delivery unlock-exactly-one @souls_s_s34_ask and set Euric do_not_disturb zero",
         "do-not-complete-S34_w8_day_set-euric_ready_to_destroy_or-enter-the-next handler in this chapter"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:after_third_healing", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_insert_sloth_shard",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_sloth_insert",
-        "sloth_charged_shard_insert",
         "unlock_illustration_sloth_charged_shard"
       ],
       "actors": [
@@ -1648,14 +2014,30 @@
         "lease-the-canonical-church-tile reserve-and-debit-one-real-sloth_charged_shard from the bound finisher",
         "unlock-sloth_charged_shard_show_illustration_then-place-the-same token inside the tile as a custody replacement not a grant",
         "journal-debit craft completion show-unlock and tile-add separately_and recover only after a global custody scan"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "unlock_illustration_sloth_charged_shard", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddItemToWGO",
+          "Flow_UnlockCraft"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "unlock_illustration_sloth_charged_shard"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_view_sloth_illustration",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_sloth_illustration",
-        "sloth_charged_shard_show_illustration",
         "show_illustration_sloth"
       ],
       "actors": [
@@ -1673,14 +2055,18 @@
         "leave-the-zero-cost-zero-time-show craft repeatable_even-if-GameSave-keeps-a-non-gating history marker",
         "disable-only-the-viewers-control-and-HUD_show illustration_sin_astrologer for five seconds_close wait point-five and restore only acquired local locks",
         "never project the local GUI or control overlay to observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "show_illustration_sloth", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_insert_lust_shard",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_lust_insert",
-        "lust_charged_shard_insert",
         "unlock_illustration_lust_charged_shard"
       ],
       "actors": [
@@ -1699,14 +2085,30 @@
         "lease-the-canonical-church-tile reserve-and-debit-one-real-lust_charged_shard from the bound finisher",
         "unlock-lust_charged_shard_show_illustration_then-place-the-same token inside the tile as a custody replacement not a grant",
         "journal-debit craft completion show-unlock and tile-add separately_and recover only after a global custody scan"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "unlock_illustration_lust_charged_shard", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddItemToWGO",
+          "Flow_UnlockCraft"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "unlock_illustration_lust_charged_shard"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_view_lust_illustration",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_lust_illustration",
-        "lust_charged_shard_show_illustration",
         "show_illustration_lust"
       ],
       "actors": [
@@ -1724,14 +2126,18 @@
         "leave-the-zero-cost-zero-time-show craft repeatable_even-if-GameSave-keeps-a-non-gating history marker",
         "disable-only-the-viewers-control-and-HUD_show illustration_sin_charmel for five seconds_close wait point-five and restore only acquired local locks",
         "never project the local GUI or control overlay to observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "show_illustration_lust", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_insert_envy_shard",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_envy_insert",
-        "envy_charged_shard_insert",
         "unlock_illustration_envy_charged_shard"
       ],
       "actors": [
@@ -1750,14 +2156,30 @@
         "lease-the-canonical-church-tile reserve-and-debit-one-real-envy_charged_shard from the bound finisher",
         "unlock-envy_charged_shard_show_illustration_then-place-the-same token inside the tile as a custody replacement not a grant",
         "journal-debit craft completion show-unlock and tile-add separately_and recover only after a global custody scan"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "unlock_illustration_envy_charged_shard", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddItemToWGO",
+          "Flow_UnlockCraft"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "unlock_illustration_envy_charged_shard"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_view_envy_illustration",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_envy_illustration",
-        "envy_charged_shard_show_illustration",
         "show_illustration_envy"
       ],
       "actors": [
@@ -1775,7 +2197,13 @@
         "leave-the-zero-cost-zero-time-show craft repeatable_even-if-GameSave-keeps-a-non-gating history marker",
         "disable-only-the-viewers-control-and-HUD_show illustration_sin_snake for five seconds_close wait point-five and restore only acquired local locks",
         "never project the local GUI or control overlay to observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "show_illustration_envy", "route": "open"}
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -1789,7 +2217,6 @@
         "better_save_soul_three_rumor_routes_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s28",
         "npc_euric:@souls_s_s28_ask"
       ],
       "triggerKeys": [
@@ -1871,7 +2298,6 @@
         "better_save_soul_sloth_lead_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s29_sloth",
         "npc_euric:@souls_s_s29_1_1_ask"
       ],
       "triggerKeys": [
@@ -1943,7 +2369,6 @@
         "better_save_soul_lust_lead_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s29_lust",
         "npc_euric:@souls_s_s29_1_2_ask"
       ],
       "triggerKeys": [
@@ -2007,7 +2432,6 @@
         "better_save_soul_envy_lead_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s29_envy",
         "npc_euric:@souls_s_s29_1_3_ask"
       ],
       "triggerKeys": [
@@ -2090,7 +2514,6 @@
         "better_save_soul_sloth_charge_task_completed"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s30",
         "npc_astrologer:@souls_s_s30_ask"
       ],
       "triggerKeys": [
@@ -2173,7 +2596,6 @@
         "better_save_soul_lust_charge_task_advanced"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s31",
         "npc_actress:@souls_s_s31_ask"
       ],
       "triggerKeys": [
@@ -2285,7 +2707,6 @@
         "better_save_soul_envy_charge_task_advanced"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s33",
         "npc_cultist:@souls_s_s33_ask"
       ],
       "triggerKeys": [
@@ -2385,7 +2806,6 @@
         "better_save_soul_third_healing_wait_started"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s34_healing",
         "on_enter_ev_s_s34_gd_zone"
       ],
       "triggerKeys": [
@@ -2564,9 +2984,7 @@
         "better_save_soul_third_healing_wait_started"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_after_third_healing",
-        "npc_euric:after_third_healing",
-        "npc_euric:try_send_to_room"
+        "npc_euric:after_third_healing"
       ],
       "triggerKeys": [
         "after_third_healing",
@@ -2652,8 +3070,6 @@
         "better_save_soul_third_healing_wait_started"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_sloth_insert",
-        "sloth_charged_shard_insert",
         "unlock_illustration_sloth_charged_shard"
       ],
       "triggerKeys": [
@@ -2732,8 +3148,6 @@
         "better_save_soul_third_healing_wait_started"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_sloth_illustration",
-        "sloth_charged_shard_show_illustration",
         "show_illustration_sloth"
       ],
       "triggerKeys": [
@@ -2778,8 +3192,6 @@
         "better_save_soul_third_healing_wait_started"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_lust_insert",
-        "lust_charged_shard_insert",
         "unlock_illustration_lust_charged_shard"
       ],
       "triggerKeys": [
@@ -2858,8 +3270,6 @@
         "better_save_soul_third_healing_wait_started"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_lust_illustration",
-        "lust_charged_shard_show_illustration",
         "show_illustration_lust"
       ],
       "triggerKeys": [
@@ -2904,8 +3314,6 @@
         "better_save_soul_third_healing_wait_started"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_envy_insert",
-        "envy_charged_shard_insert",
         "unlock_illustration_envy_charged_shard"
       ],
       "triggerKeys": [
@@ -2984,8 +3392,6 @@
         "better_save_soul_third_healing_wait_started"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_envy_illustration",
-        "envy_charged_shard_show_illustration",
         "show_illustration_envy"
       ],
       "triggerKeys": [

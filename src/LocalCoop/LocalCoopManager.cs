@@ -41,6 +41,29 @@ namespace GraveyardKeeperCoop.LocalCoop
             CoopMod.Logger.LogInfo("LocalCoopManager initialized");
         }
 
+        /// <summary>
+        /// The local and online facts that <see cref="LocalCoopOnlineMixPolicy"/> reads.
+        /// Reads only; an absent lobby manager counts as no online players.
+        /// </summary>
+        internal static LocalCoopOnlineMixState CurrentOnlineMixState()
+        {
+            var manager = _instance;
+            var lobby = Network.SteamLobbyManager.ExistingInstance;
+            // An established online co-op session counts even when the lobby flags are clear.
+            var session = Network.OnlineCoopManager.Instance;
+            bool onlineSession = session != null && session.IsOnlineCoopEnabled;
+            return new LocalCoopOnlineMixState(
+                ModConfig.EnableLocalCoop.Value,
+                manager != null && manager.player2 != null,
+                manager != null && manager.IsLocalCoopEnabled,
+                onlineSession || (lobby != null && lobby.HasOnlineLobbyOrSession),
+                lobby != null && lobby.OnlineRemoteMemberCount > 0);
+        }
+
+        // True after a refused enable is announced, so the per-frame auto-enable in Update
+        // shows its one line once. Cleared when an enable is allowed.
+        private bool onlineMixRefusalShown;
+
         public void EnableLocalCoop()
         {
             if (IsLocalCoopEnabled)
@@ -48,6 +71,19 @@ namespace GraveyardKeeperCoop.LocalCoop
                 CoopMod.Logger.LogWarning("Local co-op already enabled!");
                 return;
             }
+
+            // Owner decision 71: refuse before the flag, Player 1 or Player 2 is touched.
+            if (!LocalCoopOnlineMixPolicy.Allows(CurrentOnlineMixState(), LocalCoopOnlineEntry.EnableLocalCoop))
+            {
+                if (!onlineMixRefusalShown)
+                {
+                    onlineMixRefusalShown = true;
+                    CoopMod.Logger.LogWarning("Refusing to enable local co-op: online players are present.");
+                    GraveyardKeeperCoop.Utils.ChatManager.AddMessage("[System] " + LocalCoopOnlineMixPolicy.RefusalMessage);
+                }
+                return;
+            }
+            onlineMixRefusalShown = false;
 
             CoopMod.Logger.LogInfo("Enabling local co-op mode...");
             IsLocalCoopEnabled = true;
@@ -91,6 +127,10 @@ namespace GraveyardKeeperCoop.LocalCoop
 
         private void SpawnPlayer2()
         {
+            // Decision K: fail closed outside local co-op. EnableLocalCoop sets the flag before it calls here.
+            if (!IsLocalCoopEnabled)
+                return;
+
             try
             {
                 CoopMod.Logger.LogInfo("Spawning Player 2...");

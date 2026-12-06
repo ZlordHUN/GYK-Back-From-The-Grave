@@ -1,8 +1,11 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.refugee-undertaker",
   "campaign": "GameOfCrone",
   "chapter": "RefugeeUndertakerCoffinWorkplaceAndFinalVendor",
+  "playerParameters": [
+
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_undertaker",
@@ -194,7 +197,6 @@
       "cutsceneId": "game_of_crone_initialize_refugee_undertaker",
       "linkedQuestIds": ["dlc_refugees_undertaker"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_undertaker_initialize",
         "npc_refugee_coffin_maker:initialize"
       ],
       "actors": ["npc_refugee_coffin_maker"],
@@ -210,13 +212,45 @@
         "collapse-the-delayed-events-two-identical-Received-to-AddInteractionEvent-control-edges-to-one-semantic-add",
         "keep-the-coffin-makers-movement-and-roll-support-edges-to-one-semantic-schedule-update_without-promoting-them-to-story-phases",
         "add-event_undertaker_1-exactly-once-when-the-authoritative-delay-expires_rearm-only-if-consumed-without-an-entered-receipt_and-never-after-durable-opening-or-downstream-progress"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_coffin_maker:initialize", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_coffin_maker"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_meet_refugee_undertaker",
       "linkedQuestIds": ["dlc_refugees_undertaker"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_undertaker_1",
         "npc_refugee_coffin_maker:event_undertaker_1"
       ],
       "actors": ["initiating_player", "npc_refugee_coffin_maker"],
@@ -232,13 +266,45 @@
         "present-refugee_undertaker_1_1-through-1_13-once-with-lines-2-5-10-and-11-owned-by-the-actual-initiator",
         "show-both-zero-reward-material-tasks_then-unlock-refugee_undertaker_2_1-and-2_2-in-source-order",
         "normalize-the-Unlock-functions-doubled-player-enable-to-refugee_unrollable-reset-edge_then-restore-control-and-NPC-state_on-success-disconnect-timeout-or-recovery"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_coffin_maker:event_undertaker_1", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_coffin_maker"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_supply_refugee_undertaker",
       "linkedQuestIds": ["dlc_refugees_undertaker"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_undertaker_supplies",
         "npc_refugee_coffin_maker:@refugee_undertaker_2_1",
         "npc_refugee_coffin_maker:@refugee_undertaker_2_2"
       ],
@@ -259,13 +325,46 @@
         "normalize-the-vendor-UIs-doubled-WGO-binding-and-OnHide-to-Return-edge_without-opening-or-closing-two-vendor-sessions",
         "allow-either-player-to-deliver-either-topic_without-charging-the-host-or-stranding-two-per-player-counter-values",
         "restore-the-selecting-players-control-and-interaction-state_after-each-standalone-contribution-and-after-the-converged-tail"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_coffin_maker:@refugee_undertaker_2_1", "route": "open"},
+          {"trigger": "npc_refugee_coffin_maker:@refugee_undertaker_2_2", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_coffin_maker"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_build_refugee_undertaker_workplace",
       "linkedQuestIds": ["dlc_refugees_undertaker"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_undertaker_workplace",
         "place_coffin_workplace"
       ],
       "actors": ["initiating_player", "npc_refugee_coffin_maker", "refugee_coffin_workplace_place", "refugee_coffin_workplace"],
@@ -285,13 +384,32 @@
         "if-the-completed-workplaces-x-is-at-most-3300_flag-the-dangling-source-branch-and-wait-for-authoritative-reconciliation_instead-of-inventing-a-slot",
         "if-the-strict-coffin-maker-WGO-is-absent_defer-the-selected-personal-slot-repair-and-never-write-that-param-to-the-workplace-object",
         "restore-the-building-players-camera-control-and-BuildMode-state_after-the-shared-world-and-task-receipts-are-durable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "place_coffin_workplace", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_DisableGDPoint",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "place_coffin_workplace"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_advance_refugee_undertaker_three",
       "linkedQuestIds": ["dlc_refugees_undertaker"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_undertaker_3",
         "npc_refugee_coffin_maker:@refugee_undertaker_3"
       ],
       "actors": ["initiating_player", "npc_refugee_coffin_maker", "vendor_refugee_undertaker"],
@@ -308,13 +426,45 @@
         "collapse-the-three-identical-old-vendor-Destroy-to-level-two-Spawn-control-edges-and-doubled-old-vendor-binding-to-one-replacement",
         "when-the-tagged-old-vendor-is-missing_never-call-Flow_DestroyWGOs-null-fallback-which-targets-flow-self_strict-target-a-lower-vendor-or-adopt-or-spawn-one-level-two-vendor",
         "deduplicate-all-vendor_refugee_undertaker-tagged-objects_and-restore-participant-state-after-the-single-level-two-vendor-is-durable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_coffin_maker:@refugee_undertaker_3", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_coffin_maker"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_complete_refugee_undertaker",
       "linkedQuestIds": ["dlc_refugees_undertaker"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_undertaker_4",
         "npc_refugee_coffin_maker:@refugee_undertaker_4"
       ],
       "actors": ["initiating_player", "npc_refugee_coffin_maker", "vendor_refugee_undertaker"],
@@ -334,13 +484,45 @@
         "invoke-Flow_CheckKeyQuest-dlc_refugees_undertaker-after-the-vendor-and-phrase-tail_but-before-the-callers-Unlock-control-restore-and-on_talk_end-exactly-as-the-source-does_then-commit-the-shared-terminal-only-after-cleanup",
         "keep-shared-achievement-eligibility-separate-from-per-profile-platform-delivery_and-do-not-use-the-early-advanced-gravestones-phrase-as-a-terminal-witness",
         "on-mature-save-migration_use-an-already-unlocked-advanced_gravestones-only-as-a-per-profile-platform-delivery-witness_never-as-proof-of-shared-finale-completion"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_coffin_maker:@refugee_undertaker_4", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_coffin_maker"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_unlock_refugee_undertaker_technologies",
       "linkedQuestIds": ["dlc_refugees_undertaker"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_undertaker_tech",
         "npc_refugee_coffin_maker:@advanced_gravestones",
         "npc_refugee_coffin_maker:@advanced_gravestones_2",
         "npc_refugee_coffin_maker:@stone_statues"
@@ -360,7 +542,42 @@
         "for-each-selected-topic-open-the-non-silent-show-tech-false-tech_dialog-on-the-initiating-player_and-wait-for-its-close-callback-before-returning",
         "on-disconnect-dismiss-or-recovery_close-or-adopt-the-initiators-tech-dialog-and-release-the-function-callback-without-replaying-the-unlock",
         "apply-each-selected-technology-as-shared-durable-state_then-restore-only-the-selecting-players-interaction-state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_coffin_maker:@advanced_gravestones", "route": "open"},
+          {"trigger": "npc_refugee_coffin_maker:@advanced_gravestones_2", "route": "open"},
+          {"trigger": "npc_refugee_coffin_maker:@stone_statues", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_coffin_maker"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -370,7 +587,7 @@
       "linkedQuestIds": ["dlc_refugees_undertaker"],
       "linkedTaskMilestoneIds": ["game_of_crone_undertaker_chisels_requested", "game_of_crone_undertaker_spikes_requested"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_undertaker_initialize",
+        "npc_refugee_coffin_maker:initialize",
         "gykmp_story_dispatch_game_of_crone_refugee_undertaker_1"
       ],
       "triggerKeys": [
@@ -578,7 +795,7 @@
       "title": "Build and finish the refugee coffin workplace",
       "linkedQuestIds": ["dlc_refugees_undertaker"],
       "linkedTaskMilestoneIds": ["game_of_crone_undertaker_workplace_requested", "game_of_crone_undertaker_workplace_completed"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_refugee_undertaker_workplace"],
+      "triggerScripts": ["place_coffin_workplace"],
       "triggerKeys": [
         "wooden_plank:10",
         "nails:16",
@@ -666,7 +883,7 @@
       "title": "Advance the refugee undertaker to the level-two vendor",
       "linkedQuestIds": ["dlc_refugees_undertaker"],
       "linkedTaskMilestoneIds": ["game_of_crone_undertaker_advanced_work_requested"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_refugee_undertaker_3"],
+      "triggerScripts": ["npc_refugee_coffin_maker:@refugee_undertaker_3"],
       "triggerKeys": [
         "@refugee_undertaker_3",
         "refugee_undertaker_3_1",
@@ -741,7 +958,7 @@
       "title": "Complete the refugee undertaker's vendor and achievement progression",
       "linkedQuestIds": ["dlc_refugees_undertaker"],
       "linkedTaskMilestoneIds": ["game_of_crone_undertaker_profession_completed"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_refugee_undertaker_4"],
+      "triggerScripts": ["npc_refugee_coffin_maker:@refugee_undertaker_4"],
       "triggerKeys": [
         "@refugee_undertaker_4",
         "item-id=chisel:chisel_2:3",

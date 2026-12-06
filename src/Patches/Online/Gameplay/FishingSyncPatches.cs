@@ -1,58 +1,95 @@
+using System;
 using HarmonyLib;
-using System.Collections.Generic;
+using GraveyardKeeperCoop.Multiplayer;
+using GraveyardKeeperCoop.Network;
 
 namespace GraveyardKeeperCoop.Patches
 {
     [HarmonyPatch]
     internal static class FishingSyncPatches
     {
-        private static int _knownFishesCountBefore;
-        private static int _knownFishesClearCountBefore;
+        // Admitted UpdateTakingOut invocations currently on the stack. Only the
+        // outermost one reports, so a nested call cannot publish the same catch
+        // twice, and the finalizer is what keeps that depth exception-safe.
+        private static int updateTakingOutDepth;
+
+        /// <summary>
+        /// One admitted <c>FishingGUI.UpdateTakingOut</c> invocation's save
+        /// counters. The counts belong to the call that captured them, so a
+        /// reentrant update cannot replace another call's baseline, and a prefix
+        /// that refuses leaves no baseline for the postfix to compare against.
+        /// </summary>
+        internal sealed class FishingCatchBaseline
+        {
+            internal readonly GameSave Save;
+            internal readonly int KnownFishes, KnownFishesClear;
+            internal readonly bool Outermost;
+
+            internal FishingCatchBaseline(GameSave save, bool outermost)
+            {
+                Save = save;
+                Outermost = outermost;
+                KnownFishes = save.known_fishes?.Count ?? 0;
+                KnownFishesClear = save.known_fishes_clear?.Count ?? 0;
+            }
+        }
 
         [HarmonyPatch(typeof(FishingGUI), "UpdateTakingOut")]
         [HarmonyPrefix]
-        internal static void UpdateTakingOut_Prefix()
+        internal static void UpdateTakingOut_Prefix(out FishingCatchBaseline __state)
         {
+            __state = null;
             if (!IsSyncEnabled()) return;
-            if (MainGame.me?.save == null) return;
-
-            _knownFishesCountBefore = MainGame.me.save.known_fishes?.Count ?? 0;
-            _knownFishesClearCountBefore = MainGame.me.save.known_fishes_clear?.Count ?? 0;
+            GameSave save = MainGame.me?.save;
+            if (save == null) return;
+            updateTakingOutDepth++;
+            __state = new FishingCatchBaseline(save, updateTakingOutDepth == 1);
         }
 
         [HarmonyPatch(typeof(FishingGUI), "UpdateTakingOut")]
         [HarmonyPostfix]
-        internal static void UpdateTakingOut_Postfix()
+        internal static void UpdateTakingOut_Postfix(FishingCatchBaseline __state)
         {
-            if (!IsSyncEnabled()) return;
-            if (MainGame.me?.save == null) return;
+            // A refused prefix captured no baseline, and only the outermost
+            // admitted call reports the whole top-level change.
+            if (__state == null || !__state.Outermost || !IsSyncEnabled()) return;
+            GameSave save = __state.Save;
+            if (!ReferenceEquals(MainGame.me?.save, save)) return;
 
-            int knownCountAfter = MainGame.me.save.known_fishes?.Count ?? 0;
-            int clearCountAfter = MainGame.me.save.known_fishes_clear?.Count ?? 0;
+            int knownCountAfter = save.known_fishes?.Count ?? 0;
+            int clearCountAfter = save.known_fishes_clear?.Count ?? 0;
+            bool knownFishesGrew = knownCountAfter > __state.KnownFishes;
+            bool clearFishesGrew = clearCountAfter > __state.KnownFishesClear;
+            if (!knownFishesGrew && !clearFishesGrew) return;
 
-            bool knownFishesGrew = knownCountAfter > _knownFishesCountBefore;
-            bool clearFishesGrew = clearCountAfter > _knownFishesClearCountBefore;
+            FishingSync sync = FishingSync.Instance;
+            if (sync == null) return;
 
-            if (knownFishesGrew || clearFishesGrew)
+            if (clearFishesGrew && clearCountAfter > 0)
             {
-                var sync = GraveyardKeeperCoop.Multiplayer.FishingSync.Instance;
-                if (sync == null) return;
-
-                if (clearFishesGrew && MainGame.me.save.known_fishes_clear.Count > 0)
-                {
-                    string newClearName = MainGame.me.save.known_fishes_clear[MainGame.me.save.known_fishes_clear.Count - 1];
-                    string newFishId = knownFishesGrew && MainGame.me.save.known_fishes.Count > 0
-                        ? MainGame.me.save.known_fishes[MainGame.me.save.known_fishes.Count - 1]
-                        : "";
-                    sync.SendFishCaught(newFishId, newClearName);
-                }
-                else if (knownFishesGrew && MainGame.me.save.known_fishes.Count > 0)
-                {
-                    sync.SendFishCaught(MainGame.me.save.known_fishes[MainGame.me.save.known_fishes.Count - 1], "");
-                }
-
-                sync.MarkDirty();
+                string newClearName = save.known_fishes_clear[clearCountAfter - 1];
+                string newFishId = knownFishesGrew && knownCountAfter > 0
+                    ? save.known_fishes[knownCountAfter - 1]
+                    : string.Empty;
+                sync.SendFishCaught(newFishId, newClearName);
             }
+            else if (knownFishesGrew && knownCountAfter > 0)
+            {
+                sync.SendFishCaught(save.known_fishes[knownCountAfter - 1], string.Empty);
+            }
+
+            sync.MarkDirty();
+        }
+
+        [HarmonyPatch(typeof(FishingGUI), "UpdateTakingOut")]
+        [HarmonyFinalizer]
+        internal static Exception UpdateTakingOut_Finalizer(Exception __exception,
+            FishingCatchBaseline __state)
+        {
+            // Runs on the success, skipped and thrown paths, so the depth returns
+            // to its prior value even when the original throws.
+            if (__state != null && updateTakingOutDepth > 0) updateTakingOutDepth--;
+            return __exception;
         }
 
         [HarmonyPatch(typeof(FishingGUI), "SaveLastBait")]
@@ -60,14 +97,14 @@ namespace GraveyardKeeperCoop.Patches
         internal static void SaveLastBait_Postfix()
         {
             if (!IsSyncEnabled()) return;
-            var sync = GraveyardKeeperCoop.Multiplayer.FishingSync.Instance;
+            FishingSync sync = FishingSync.Instance;
             if (sync == null) return;
             sync.MarkDirty();
         }
 
         private static bool IsSyncEnabled()
         {
-            var onlineCoop = GraveyardKeeperCoop.Network.OnlineCoopManager.Instance;
+            OnlineCoopManager onlineCoop = OnlineCoopManager.Instance;
             return onlineCoop != null && onlineCoop.IsOnlineCoopEnabled;
         }
     }

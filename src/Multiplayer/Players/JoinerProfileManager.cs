@@ -2,39 +2,37 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using BepInEx;
 using Steamworks;
 using UnityEngine;
+using GraveyardKeeperCoop.Multiplayer.Characters;
+using GraveyardKeeperCoop.Multiplayer.Ownership;
+using GraveyardKeeperCoop.Multiplayer.Persistence;
 using GraveyardKeeperCoop.Network;
+using GraveyardKeeperCoop.UI;
 
 namespace GraveyardKeeperCoop.Multiplayer
 {
     /// <summary>
     /// Persists the joiner's personal inventory, loadout, money, carried item,
-    /// health, energy state, technology-point and refugee-gratitude balances,
-    /// active effects, and personal story-grant receipts across host-save loads.
+    /// health, energy state, player progress/durability, maximum stats,
+    /// technology-point and refugee-gratitude balances, active effects, appearance, and
+    /// personal story-grant receipts across host-save loads.
     /// The transferred host save remains authoritative for quests, technology, NPCs,
     /// world flags, and every other shared campaign field.
     /// </summary>
-    public class JoinerProfileManager : MonoBehaviour
+    public partial class JoinerProfileManager : MonoBehaviour
     {
-        private const int FormatVersion = 11;
-        private const float ApplyPollTimeoutSeconds = 120f;
-        private const float ApplyPollIntervalSeconds = 0.25f;
-        private const int MaxProfileItems = 1024;
-        private const int MaxToolbarSlots = 64;
-        private const int MaxProfileBuffs = 64;
-        private const int MaxProfileStoryReceipts = 128;
-        private const long MaxProfileBytes = 16L * 1024L * 1024L;
 
-        private static JoinerProfileManager _instance;
-        public static JoinerProfileManager Instance => _instance;
 
-        private bool appliedThisSession;
-        private bool wasJoinerSessionActive;
-        private Coroutine applyCoroutine;
-        private string activeSaveHash = string.Empty;
+        /// <summary>
+        /// Host-assigned or profile-stored campaign identification colour for the
+        /// active Steam-ID character. Null means the character has no assignment
+        /// yet; a missing value is never replaced with a guessed default.
+        /// </summary>
+
 
         private void Awake()
         {
@@ -48,71 +46,417 @@ namespace GraveyardKeeperCoop.Multiplayer
             DontDestroyOnLoad(gameObject);
             CoopMod.Logger.LogInfo(
                 "[JoinerProfile] Initialized " +
-                "(personal inventory/loadout/money/carried item/health/energy/technology points/refugee gratitude/effects/story receipts)");
+                "(personal inventory/loadout/money/carried item/health/energy/progress/durability/maximum stats/technology points/refugee gratitude/effects/parameters/story receipts)");
+            // Refuse the character boundary up front when the record or the
+            // GameRes bag has a field the manifest does not classify. The
+            // verdict is cached, so the capture, codec and install paths pay it
+            // once.
+            EnsureRecordManifestCoverage();
         }
 
-        private void Update()
-        {
-            if (!IsEnabled())
-                return;
-
-            bool joinerActive = IsJoinerSessionActive();
-            if (wasJoinerSessionActive && !joinerActive)
-            {
-                appliedThisSession = false;
-                activeSaveHash = string.Empty;
-            }
-
-            wasJoinerSessionActive = joinerActive;
-        }
 
         /// <summary>
-        /// Called immediately before SaveSlotsMenuGUI starts replacing the current
-        /// world with the downloaded host save.
+        /// Selects or creates the Steam-ID character before the vanilla load
+        /// transition begins. A missing record for an existing enrollment is not
+        /// interpreted as a new player and never falls back to the host character.
         /// </summary>
-        public void OnHostSaveLoadStartedAsJoiner(
+        public bool TryPrepareHostSaveLoadAsJoiner(
             string hostSlot,
-            string saveHash)
+            string saveHash,
+            int worldSeed,
+            out string error)
         {
-            if (!IsEnabled())
-                return;
+            return TryPrepareHostSaveLoadAsJoiner(
+                hostSlot, saveHash, worldSeed, out error, out _);
+        }
 
-            WorldGameObject playerBeforeLoad = MainGame.me?.player;
+        public bool TryPrepareHostSaveLoadAsJoiner(
+            string hostSlot,
+            string saveHash,
+            int worldSeed,
+            out string error,
+            out CharacterHandleContinuation preparation)
+        {
+            return TryPrepareHostSaveLoadAsJoiner(
+                hostSlot, saveHash, worldSeed, out error, out preparation, out _);
+        }
+
+        internal bool TryPrepareHostSaveLoadAsJoiner(
+            string hostSlot,
+            string saveHash,
+            int worldSeed,
+            out string error,
+            out CharacterHandleContinuation preparation,
+            out object preparationAttempt)
+        {
+            error = string.Empty;
+            preparation = null;
+            preparationAttempt = null;
+            if (!IsEnabled())
+            {
+                error = "Personal character persistence is disabled.";
+                return false;
+            }
+
+            // Identity and live-player resolution call external account code.
+            // Do not let an older invocation adopt (or stop) a replacement load
+            // prepared synchronously by one of those reads.
+            object entryAttempt = preparedCharacterLoadAttempt;
+            CharacterHandleContinuation entryContinuation = pendingCharacterContinuation;
+            ulong entrySession = SteamIdCharacterResolver.SessionGeneration;
+            bool entrySessionActive = SteamIdCharacterResolver.IsSessionActive;
+            MainGame entryGame = MainGame.me;
+            GameSave entrySave = entryGame?.save;
+            WorldGameObject entryPlayer = entryGame?.player;
+            Item entryItem = entryPlayer?.data;
+            GameRes entryParameters = entryItem?.GetParams();
+            SteamLobbyManager entryLobby = SteamLobbyManager.Instance;
+            ulong entryLobbyId = entryLobby?.CurrentLobbyID.m_SteamID ?? 0;
+            bool entryInLobby = entryLobby?.IsInLobby == true;
+            bool entryRejected = rejectedPreparedLoad;
+            string entryHash = activeSaveHash;
+            bool EntryCurrent() => ReferenceEquals(Instance, this) &&
+                ReferenceEquals(entryAttempt, preparedCharacterLoadAttempt) &&
+                ReferenceEquals(entryContinuation, pendingCharacterContinuation) &&
+                entrySession == SteamIdCharacterResolver.SessionGeneration &&
+                entrySessionActive == SteamIdCharacterResolver.IsSessionActive &&
+                ReferenceEquals(entryGame, MainGame.me) && ReferenceEquals(entrySave, entryGame?.save) &&
+                ReferenceEquals(entryPlayer, entryGame?.player) &&
+                ReferenceEquals(entryItem, entryPlayer?.data) &&
+                ReferenceEquals(entryParameters, entryItem?.GetParams()) &&
+                ReferenceEquals(entryLobby, SteamLobbyManager.Instance) &&
+                entryLobbyId == (entryLobby?.CurrentLobbyID.m_SteamID ?? 0) &&
+                entryInLobby == (entryLobby?.IsInLobby == true) &&
+                entryRejected == rejectedPreparedLoad && entryHash == activeSaveHash;
+
+            if (!SteamIdCharacterResolver.TryResolveLocal(
+                    out SteamIdCharacterHandle characterHandle,
+                    out CharacterHandleFailure handleFailure))
+            {
+                CoopMod.Logger.LogError(
+                    "[JoinerProfile] Refusing character preparation without " +
+                    $"the local Steam-ID handle ({handleFailure})");
+                error = "The local character identity is unavailable.";
+                return false;
+            }
+            if (!EntryCurrent())
+            {
+                error = "Character preparation was replaced during identity resolution.";
+                return false;
+            }
+            if (!SteamIdCharacterResolver.TryCapture(
+                    characterHandle,
+                    out CharacterHandleContinuation characterContinuation,
+                    out CharacterHandleFailure continuationFailure))
+            {
+                CoopMod.Logger.LogError(
+                    "[JoinerProfile] Refusing character preparation without " +
+                    $"a current local binding ({continuationFailure})");
+                error = "The local character identity is unavailable.";
+                return false;
+            }
+
+            WorldGameObject playerBeforeLoad = null;
+            SteamIdCharacterResolver.TryResolveLocalWorldObject(
+                characterHandle,
+                out playerBeforeLoad,
+                out CharacterHandleFailure _);
+            if (!EntryCurrent())
+            {
+                error = "Character preparation was replaced during player resolution.";
+                return false;
+            }
             if (!TryNormalizeSaveIdentity(
                     hostSlot,
                     saveHash,
                     out string normalizedSlot,
-                    out string normalizedHash))
+                    out string normalizedHash) ||
+                worldSeed < 0)
             {
                 CoopMod.Logger.LogError(
                     $"[JoinerProfile] Refusing host-save load without a valid save " +
                     $"revision (slot='{hostSlot ?? string.Empty}', " +
-                    $"hashLength={saveHash?.Length ?? 0})");
-                normalizedSlot = string.Empty;
-                normalizedHash = string.Empty;
+                    $"hashLength={saveHash?.Length ?? 0}, world={worldSeed})");
+                error = "The host save has no valid campaign revision identity.";
+                return false;
+            }
+
+            if (!TryStopPreviousCharacterRestore(out error))
+                return false;
+            if (!EntryCurrent())
+            {
+                error = "Character preparation was replaced while stopping its previous restore.";
+                return false;
             }
 
             activeSaveHash = normalizedHash;
+            activeWorldSeed = worldSeed;
             appliedThisSession = false;
+            rejectedPreparedLoad = false;
+            pendingLoadProfile = null;
+            // A previous campaign's assignment must not leak into this one.
+            storedIdentificationColor = null;
+            pendingCharacterHandle = characterHandle;
+            BeginPreparedCharacterLoadAttempt();
+            preparationAttempt = preparedCharacterLoadAttempt;
+            pendingCharacterContinuation = characterContinuation;
+            pendingProfileInstalledBeforeSpawn = false;
+            nativeNewGameCharacterArmed = false;
 
-            if (applyCoroutine != null)
-                StopCoroutine(applyCoroutine);
+            var preparationScope = new ProfileCommitScope(this, requireLivePlayer: false);
+            bool PreparationCurrent() => preparationScope.IsCurrent();
 
-            applyCoroutine = StartCoroutine(
-                ApplyAfterFreshPlayerReady(
-                    playerBeforeLoad,
+            try
+            {
+                if (!preparationScope.TryBindHost(CSteamID.Nil, requireSender: false) ||
+                    !EnsureRecordManifestCoverage() || !PreparationCurrent())
+                {
+                    error = "The character preparation lost its host/session authority or field coverage.";
+                    return false;
+                }
+                string path = ResolveProfilePath(
                     normalizedSlot,
-                    normalizedHash));
+                    normalizedHash,
+                    worldSeed,
+                    characterHandle,
+                    PreparationCurrent);
+                string prefix = ResolveProfilePrefix(
+                    worldSeed,
+                    characterHandle,
+                    PreparationCurrent);
+                if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(prefix))
+                {
+                    error = "The local character identity is unavailable.";
+                    return false;
+                }
+
+                bool exactRecordExists =
+                    File.Exists(path) || File.Exists(path + ".backup");
+                JoinerProfile profile = JoinerProfile.LoadResilient(path);
+                if (!PreparationCurrent())
+                {
+                    error = "The character preparation was replaced while reading its record.";
+                    return false;
+                }
+                if (profile != null && !profile.IsBoundToRevision(normalizedHash))
+                {
+                    PreserveUnboundProfile(path);
+                    error =
+                        "The saved character belongs to a different campaign revision.";
+                    return false;
+                }
+
+                // A record whose own identity claim names another character is
+                // never installed as this one. The file name is Steam-ID scoped,
+                // so this is the check that survives a copied, renamed or
+                // restored-by-hand file: the bytes have to agree with the path.
+                if (profile != null && !profile.IsBoundToCharacter(characterHandle))
+                {
+                    PreserveForeignCharacterProfile(path);
+                    error =
+                        "The saved character record belongs to a different " +
+                        "Steam-ID character.";
+                    return false;
+                }
+
+                if (profile != null &&
+                    !TryValidateSourceCapsuleForCurrentPreparation(
+                        profile, characterHandle, PreparationCurrent, out error))
+                    return false;
+
+                if (profile == null && exactRecordExists)
+                {
+                    error =
+                        "The saved character record is corrupt; entry was stopped " +
+                        "instead of copying the host character.";
+                    return false;
+                }
+
+                bool admittedReturningProfile = false;
+                if (profile == null && HasEnrollmentEvidence(prefix))
+                {
+                    bool returningAdmitted = false;
+                    JoinerProfile returningProfile = null;
+                    string returningRefusal = string.Empty;
+                    TryAdmitReturningCharacterAtLocalReplica(prefix, normalizedHash,
+                        characterHandle, characterContinuation, preparationScope,
+                        PreparationCurrent, ref returningAdmitted, ref returningProfile,
+                        ref returningRefusal);
+                    if (!PreparationCurrent())
+                    {
+                        ClearVerifiedCampaignHeadForPreparation(
+                            preparationAttempt, characterContinuation);
+                        error =
+                            "The character preparation changed during return admission.";
+                        return false;
+                    }
+                    if (!returningAdmitted || returningProfile == null)
+                    {
+                        CharacterRecordLineage recorded =
+                            ResolveRecordedLineage(prefix);
+                        string recordedText = recorded == null
+                            ? "none"
+                            : "campaign=" + recorded.Head.CampaignIdText +
+                              ",revision=" + recorded.Head.Revision;
+                        error =
+                            "This character is enrolled in the campaign, but no " +
+                            "verified record exists for the selected revision. " +
+                            "Recorded=" + recordedText + ". " +
+                            "Carry-forward requires a retained head chain that " +
+                            "proves the recorded revision is an ancestor of the " +
+                            "current one; the host has not published one." +
+                            (string.IsNullOrEmpty(returningRefusal)
+                                ? string.Empty
+                                : " Return admission: " + returningRefusal + ".");
+                        return false;
+                    }
+                    profile = returningProfile;
+                    admittedReturningProfile = true;
+                }
+
+                if (profile == null)
+                {
+                    if (!TryEnrollFreshCharacter(characterHandle, path, prefix,
+                            normalizedHash, PreparationCurrent, out profile, out error))
+                        return false;
+                }
+                else
+                {
+                    if (!PreparationCurrent())
+                    {
+                        ClearVerifiedCampaignHeadForPreparation(
+                            preparationAttempt, characterContinuation);
+                        error = "The character preparation was replaced before enrollment validation.";
+                        return false;
+                    }
+                    EnsureEnrollmentMarker(prefix);
+                }
+
+                if (!PreparationCurrent())
+                {
+                    ClearVerifiedCampaignHeadForPreparation(
+                        preparationAttempt, characterContinuation);
+                    error = "The character preparation was replaced before restoration.";
+                    return false;
+                }
+                activeSourceCapsuleCustody = profile.SourceCapsuleCustody;
+                // A profile loaded from disk carries its own recorded claim, but
+                // this path supplies no independently verified committed head,
+                // so no new claim is bound here. An admitted returning profile
+                // already carries the verified head and must keep it through the
+                // load so the next commit can write a claim.
+                if (!admittedReturningProfile) ClearVerifiedCampaignHead();
+                pendingLoadProfile = profile;
+                bool started = TryStartPreparedCharacterRestore(playerBeforeLoad,
+                    characterContinuation, out error);
+                if (!started || !PreparationCurrent())
+                {
+                    ClearVerifiedCampaignHeadForPreparation(
+                        preparationAttempt, characterContinuation);
+                    if (started)
+                        error = "Character preparation lost its authority or target during restore startup.";
+                    // Failed scheduling must not authorize a delayed native
+                    // spawn. Do not latch a replacement started by its callback.
+                    if (ReferenceEquals(pendingCharacterContinuation, characterContinuation) &&
+                        ReferenceEquals(preparedCharacterLoadAttempt, preparationAttempt))
+                        rejectedPreparedLoad = true;
+                    return false;
+                }
+                // Return this invocation's captured ownership, never whatever a
+                // callback may have installed as the current preparation later.
+                preparation = characterContinuation;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                CoopMod.Logger.LogError(
+                    $"[JoinerProfile] Character load preparation failed: {ex.Message}");
+                error = "The personal character record could not be prepared.";
+                if (ReferenceEquals(pendingCharacterContinuation, characterContinuation) &&
+                    ReferenceEquals(preparedCharacterLoadAttempt, preparationAttempt))
+                {
+                    pendingLoadProfile = null;
+                    activeSourceCapsuleCustody = null;
+                    ClearVerifiedCampaignHead();
+                    pendingCharacterHandle = null;
+                    pendingCharacterContinuation = null;
+                }
+                return false;
+            }
         }
 
+        private void ClearVerifiedCampaignHeadForPreparation(object preparationAttempt,
+            CharacterHandleContinuation characterContinuation)
+        {
+            if (ReferenceEquals(pendingCharacterContinuation, characterContinuation) &&
+                ReferenceEquals(preparedCharacterLoadAttempt, preparationAttempt))
+                ClearVerifiedCampaignHead();
+        }
+
+
+        public void OnSynchronizedNewGameStartedAsJoiner()
+        {
+            OnSynchronizedNewGameStartedAsJoiner(out _);
+        }
+
+        public void OnSynchronizedNewGameStartedAsJoiner(
+            out CharacterHandleContinuation preparation)
+        {
+            preparation = null;
+            if (!IsEnabled())
+                return;
+
+            if (!SteamIdCharacterResolver.TryResolveLocal(
+                    out SteamIdCharacterHandle characterHandle,
+                    out CharacterHandleFailure handleFailure))
+            {
+                rejectedPreparedLoad = true;
+                CoopMod.Logger.LogError(
+                    "[JoinerProfile] Refused synchronized new-game character " +
+                    $"activation ({handleFailure})");
+                return;
+            }
+            if (!SteamIdCharacterResolver.TryCapture(
+                    characterHandle,
+                    out CharacterHandleContinuation characterContinuation,
+                    out CharacterHandleFailure continuationFailure))
+            {
+                rejectedPreparedLoad = true;
+                CoopMod.Logger.LogError(
+                    "[JoinerProfile] Refused synchronized new-game character " +
+                    $"activation ({continuationFailure})");
+                return;
+            }
+
+            activeSaveHash = string.Empty;
+            activeWorldSeed = -1;
+            pendingLoadProfile = null;
+            pendingCharacterHandle = characterHandle;
+            BeginPreparedCharacterLoadAttempt();
+            pendingCharacterContinuation = characterContinuation;
+            pendingProfileInstalledBeforeSpawn = false;
+            nativeNewGameCharacterArmed = true;
+            rejectedPreparedLoad = false;
+            appliedThisSession = true;
+            CoopMod.Logger.LogInfo(
+                "[JoinerProfile] Native new-game character is active; its first " +
+                "host save commit will establish the campaign-scoped record");
+            preparation = characterContinuation;
+        }
+
+
+
         /// <summary>
-        /// Host: publish the exact save revision after the .dat write completed.
-        /// Joiners commit their live personal state only in response to this event.
+        /// Host: announce the exact save revision after the .dat write completed.
+        /// This legacy receipt-time notice is authenticated and bounded, but it is
+        /// not an atomic character checkpoint. The coordinated prepare/freeze/ACK
+        /// transaction must replace it before profile durability can be certified.
         /// </summary>
         public static void NotifyHostSaveCompleted(SaveSlotData slot)
         {
             OnlineCoopManager coop = OnlineCoopManager.Instance;
-            if (coop == null || !coop.IsOnlineCoopEnabled || !coop.IsHost ||
+            if (!IsEnabled() || coop == null ||
+                !coop.IsOnlineCoopEnabled || !coop.IsHost ||
                 !MainGame.game_started || slot == null ||
                 string.IsNullOrEmpty(slot.filename_no_extension))
             {
@@ -135,15 +479,49 @@ namespace GraveyardKeeperCoop.Multiplayer
                     return;
                 }
 
+                byte[] payload;
                 using (var writer = new MsgWriter(Op.JoinerProfileCommit))
                 {
                     writer.Write(normalizedSlot);
                     writer.Write(normalizedHash);
-                    SteamP2PManager.Instance?.BroadcastBinary(writer.ToArray());
+                    payload = writer.ToArray();
                 }
-                CoopMod.Logger.LogInfo(
-                    $"[JoinerProfile] Published host save commit " +
-                    $"slot='{normalizedSlot}', hash={ShortHash(normalizedHash)}");
+
+                SteamP2PManager transport = SteamP2PManager.Instance;
+                if (transport == null)
+                {
+                    CoopMod.Logger.LogError(
+                        "[JoinerProfile] Cannot publish host save notice: " +
+                        "transport is unavailable");
+                    return;
+                }
+
+                CSteamID[] peers = transport.GetCurrentAdmittedRemotePeers();
+                int accepted = 0;
+                int rejected = 0;
+                for (int i = 0; i < peers.Length; i++)
+                {
+                    if (transport.SendBinary(peers[i], payload))
+                        accepted++;
+                    else
+                        rejected++;
+                }
+
+                if (rejected > 0)
+                {
+                    CoopMod.Logger.LogError(
+                        $"[JoinerProfile] Host save notice was rejected for " +
+                        $"{rejected} admitted peer(s) (slot='{normalizedSlot}', " +
+                        $"hash={ShortHash(normalizedHash)}); accepted={accepted}. " +
+                        "No newer live state will be rebound to this revision.");
+                }
+                else
+                {
+                    CoopMod.Logger.LogInfo(
+                        $"[JoinerProfile] Published host save notice to " +
+                        $"{accepted} admitted peer(s) (slot='{normalizedSlot}', " +
+                        $"hash={ShortHash(normalizedHash)})");
+                }
             }
             catch (Exception ex)
             {
@@ -152,214 +530,43 @@ namespace GraveyardKeeperCoop.Multiplayer
             }
         }
 
-        /// <summary>Client: commit personal state against the host save that just succeeded.</summary>
-        public void HandleHostSaveCommit(CSteamID senderID, ref MsgReader reader)
-        {
-            try
-            {
-                CSteamID host = GetCurrentHost();
-                if (host == CSteamID.Nil || senderID != host)
-                {
-                    CoopMod.Logger.LogWarning(
-                        $"[JoinerProfile] Ignored save commit from non-host {senderID}");
-                    return;
-                }
 
-                string hostSlot = reader.ReadString();
-                string saveHash = reader.ReadString();
-                if (!TryNormalizeSaveIdentity(
-                        hostSlot,
-                        saveHash,
-                        out string normalizedSlot,
-                        out string normalizedHash))
-                {
-                    CoopMod.Logger.LogWarning(
-                        "[JoinerProfile] Ignored malformed host save commit");
-                    return;
-                }
 
-                if (!IsEnabled() || !IsJoinerSessionActive() ||
-                    !appliedThisSession || !IsPlayerReady())
-                {
-                    activeSaveHash = normalizedHash;
-                    CoopMod.Logger.LogInfo(
-                        $"[JoinerProfile] Save commit {ShortHash(normalizedHash)} " +
-                        "arrived before a personal profile was active; the loaded host " +
-                        "save will establish its baseline");
-                    return;
-                }
 
-                string parentSaveHash = activeSaveHash;
-                activeSaveHash = normalizedHash;
-                SaveLiveProfile(
-                    normalizedSlot,
-                    normalizedHash,
-                    "host save commit",
-                    parentSaveHash,
-                    false);
-            }
-            catch (Exception ex)
-            {
-                CoopMod.Logger.LogWarning(
-                    $"[JoinerProfile] Failed to process host save commit: {ex.Message}");
-            }
-        }
-
-        private void SaveLiveProfile(
-            string hostSlot,
-            string saveHash,
-            string reason,
-            string parentSaveHash,
-            bool isBaseline)
-        {
-            try
-            {
-                string path = ResolveProfilePath(hostSlot, saveHash);
-                if (string.IsNullOrEmpty(path))
-                {
-                    CoopMod.Logger.LogWarning(
-                        $"[JoinerProfile] Commit skipped ({reason}): profile identity unavailable");
-                    return;
-                }
-
-                var profile = new JoinerProfile();
-                if (!profile.CaptureFromLivePlayer())
-                    return;
-
-                profile.BindToRevision(
-                    saveHash,
-                    parentSaveHash,
-                    isBaseline);
-                profile.Save(path);
-                CoopMod.Logger.LogInfo(
-                    $"[JoinerProfile] Committed saved personal state ({reason}, " +
-                    $"slot='{hostSlot}', hash={ShortHash(saveHash)}, " +
-                    $"parent={ShortHash(parentSaveHash)}, " +
-                    $"inventory={profile.InventoryCount}, toolbelt={profile.ToolbeltCount}, " +
-                    $"money={profile.Money:F2}, overhead={profile.OverheadItemId}, " +
-                    $"hp={profile.Health:F2}, energy={profile.Energy:F2}, " +
-                    $"tech_points={profile.TechnologyPointsSummary}, " +
-                    $"gratitude={profile.RefugeeGratitudeSummary}, " +
-                    $"effects={profile.BuffCount}, " +
-                    $"story_receipts={profile.PersonalGrantReceiptCount}, " +
-                    $"file='{Path.GetFileName(path)}')");
-            }
-            catch (Exception ex)
-            {
-                CoopMod.Logger.LogError(
-                    $"[JoinerProfile] Personal state commit failed ({reason}): {ex.Message}");
-            }
-        }
-
-        private IEnumerator ApplyAfterFreshPlayerReady(
-            WorldGameObject playerBeforeLoad,
-            string hostSlot,
-            string saveHash)
-        {
-            float deadline = Time.realtimeSinceStartup + ApplyPollTimeoutSeconds;
-            while (Time.realtimeSinceStartup < deadline &&
-                   !IsFreshPlayerReady(playerBeforeLoad))
-            {
-                yield return new WaitForSecondsRealtime(ApplyPollIntervalSeconds);
-            }
-
-            if (!IsFreshPlayerReady(playerBeforeLoad))
-            {
-                CoopMod.Logger.LogWarning(
-                    "[JoinerProfile] Fresh player was not ready before profile apply timeout");
-                MarkAppliedForSession();
-                applyCoroutine = null;
-                yield break;
-            }
-
-            // Let the base loader finish populating the newly spawned player's data.
-            yield return null;
-
-            string path = ResolveProfilePath(hostSlot, saveHash);
-            if (string.IsNullOrEmpty(path))
-            {
-                CoopMod.Logger.LogWarning(
-                    "[JoinerProfile] No exact host-save identity was available; " +
-                    "leaving the loaded inventory untouched until the next successful host save");
-                MarkAppliedForSession();
-                applyCoroutine = null;
-                yield break;
-            }
-
-            JoinerProfile profile = JoinerProfile.LoadResilient(path);
-            if (profile != null && !profile.IsBoundToRevision(saveHash))
-            {
-                PreserveUnboundProfile(path);
-                CoopMod.Logger.LogWarning(
-                    $"[JoinerProfile] Ignoring unbound or mismatched profile for " +
-                    $"hash={ShortHash(saveHash)}. Its snapshots were mutable and " +
-                    "cannot safely be assigned to this save revision.");
-                profile = null;
-            }
-
-            if (profile != null && profile.ApplyToLivePlayer())
-            {
-                QuestSideEffectSync.ReconcileCurrentQuestEffects();
-                QuestSideEffectSync.ReconcileSucceededQuestEffects();
-                QuestSync.ReconcileCurrentTaskMilestones();
-                QuestSideEffectSync.ReconcileCompletedCutscenePersonalItemGrants();
-                CoopMod.Logger.LogInfo(
-                    $"[JoinerProfile] Applied personal inventory/loadout/money/carried item/health/energy/technology points/refugee gratitude/effects/story receipts " +
-                    $"(inventory={profile.InventoryCount}, toolbelt={profile.ToolbeltCount}, " +
-                    $"money={profile.Money:F2}, overhead={profile.OverheadItemId}, " +
-                    $"hp={profile.Health:F2}, energy={profile.Energy:F2}, " +
-                    $"tech_points={profile.TechnologyPointsSummary}, " +
-                    $"gratitude={profile.RefugeeGratitudeSummary}, " +
-                    $"effects={profile.BuffCount}, " +
-                    $"story_receipts={profile.PersonalGrantReceiptCount}, " +
-                    $"items={DescribeLiveInventory()})");
-                RefreshPersonalStateUi();
-            }
-            else if (profile == null)
-            {
-                // The downloaded save contains the host's local-player params.
-                // A new joiner starts with no personal receipts, then receives
-                // every catalogued reward whose shared quest is already complete.
-                QuestSideEffectSync.ClearPersonalGrantReceipts();
-                QuestSideEffectSync.ReconcileCurrentQuestEffects();
-                QuestSideEffectSync.ReconcileSucceededQuestEffects();
-                QuestSync.ReconcileCurrentTaskMilestones();
-                QuestSideEffectSync.ReconcileCompletedCutscenePersonalItemGrants();
-                CoopMod.Logger.LogInfo(
-                    $"[JoinerProfile] No committed personal snapshot exists for this " +
-                    $"host revision; establishing its loaded inventory baseline for " +
-                    $"hash={ShortHash(saveHash)}");
-                SaveLiveProfile(
-                    hostSlot,
-                    saveHash,
-                    "initial save baseline",
-                    null,
-                    true);
-            }
-
-            MarkAppliedForSession();
-            applyCoroutine = null;
-        }
-
-        private void MarkAppliedForSession()
-        {
-            appliedThisSession = true;
-        }
 
         /// <summary>
-        /// Personal inventory is committed only when the host successfully saves.
-        /// Mutation callers still report changes through this compatibility hook,
-        /// but writing here would corrupt rollback by changing the snapshot bound
-        /// to the currently loaded host revision.
+        /// Mutation callers report changes through this compatibility hook, but
+        /// writing in place would corrupt rollback by changing the snapshot bound
+        /// to the currently loaded host revision. The atomic checkpoint coordinator
+        /// will replace this no-op and the legacy post-save receipt together.
         /// </summary>
         public static void NotifyPersonalInventoryChanged(string reason)
         {
-            // Deliberately no-op. HandleHostSaveCommit is the transaction boundary.
+            // Deliberately no-op. No current callback is an atomic transaction boundary.
         }
 
         internal static bool IsOwnedByLocalPlayer(Item item)
         {
-            Item playerData = MainGame.me?.player?.data;
+            return SteamIdCharacterResolver.TryResolveLocal(
+                       out SteamIdCharacterHandle handle,
+                       out CharacterHandleFailure _) &&
+                   IsOwnedByCharacter(handle, item);
+        }
+
+        internal static bool IsOwnedByCharacter(
+            SteamIdCharacterHandle handle,
+            Item item)
+        {
+            if (item == null ||
+                !SteamIdCharacterResolver.TryResolveLocalWorldObject(
+                    handle,
+                    out WorldGameObject player,
+                    out CharacterHandleFailure _))
+            {
+                return false;
+            }
+
+            Item playerData = player.data;
             return playerData != null &&
                    ContainsItemReference(playerData, item, 0);
         }
@@ -400,65 +607,21 @@ namespace GraveyardKeeperCoop.Multiplayer
             return false;
         }
 
-        private static bool IsEnabled()
-        {
-            return ModConfig.EnableJoinerProfilePersistence == null ||
-                   ModConfig.EnableJoinerProfilePersistence.Value;
-        }
+        /// <summary>
+        /// Refuses a capture, codec or install of the character record or the
+        /// player GameRes bag when reflection finds a field the field manifest
+        /// does not classify. The verdict is cached: the types are fixed for the
+        /// process, and a mismatch must fail closed once, not per frame.
+        /// </summary>
 
-        private static bool IsJoinerSessionActive()
-        {
-            var onlineCoop = OnlineCoopManager.Instance;
-            return onlineCoop != null && onlineCoop.IsOnlineCoopEnabled &&
-                   !onlineCoop.IsHost;
-        }
 
-        private static bool IsPlayerReady()
-        {
-            return MainGame.me != null && MainGame.game_started &&
-                   MainGame.me.player != null && MainGame.me.player.data != null &&
-                   MainGame.me.save != null;
-        }
 
-        private static bool IsFreshPlayerReady(WorldGameObject playerBeforeLoad)
-        {
-            return IsPlayerReady() &&
-                   (playerBeforeLoad == null ||
-                    !object.ReferenceEquals(MainGame.me.player, playerBeforeLoad));
-        }
-
-        private static CSteamID GetCurrentHost()
-        {
-            CSteamID host = SteamLobbyManager.Instance?.GetLobbyOwner() ?? CSteamID.Nil;
-            if (host != CSteamID.Nil)
-                return host;
-
-            OnlineCoopManager coop = OnlineCoopManager.Instance;
-            return coop != null && !coop.IsHost
-                ? coop.RemotePlayerSteamID
-                : CSteamID.Nil;
-        }
-
-        private static string ResolveProfilePrefix()
-        {
-            if (MainGame.me?.save == null)
-                return null;
-
-            CSteamID host = GetCurrentHost();
-            if (host == CSteamID.Nil)
-                return null;
-
-            ulong local = SteamManager.Initialized
-                ? SteamUser.GetSteamID().m_SteamID
-                : 0UL;
-            int worldSeed = MainGame.me.save.dungeon_seed;
-            Directory.CreateDirectory(Paths.ConfigPath);
-            return Path.Combine(
-                Paths.ConfigPath,
-                $"gkcoop_joiner_inventory_{local}_{host.m_SteamID}_{worldSeed}");
-        }
-
-        private static string ResolveProfilePath(string hostSlot, string saveHash)
+        private static string ResolveProfilePath(
+            string hostSlot,
+            string saveHash,
+            int worldSeed,
+            SteamIdCharacterHandle characterHandle,
+            Func<bool> isCurrent = null)
         {
             if (!TryNormalizeSaveIdentity(
                     hostSlot,
@@ -469,7 +632,10 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return null;
             }
 
-            string prefix = ResolveProfilePrefix();
+            string prefix = ResolveProfilePrefix(
+                worldSeed,
+                characterHandle,
+                isCurrent);
             if (string.IsNullOrEmpty(prefix))
                 return null;
 
@@ -484,28 +650,57 @@ namespace GraveyardKeeperCoop.Multiplayer
                 : $"{prefix}_{identityHash}.bin";
         }
 
-        private static bool TryNormalizeSaveIdentity(
-            string hostSlot,
-            string saveHash,
-            out string normalizedSlot,
-            out string normalizedHash)
+        private static bool HasEnrollmentEvidence(string prefix)
         {
-            normalizedSlot = (hostSlot ?? string.Empty).Trim();
-            normalizedHash = (saveHash ?? string.Empty).Trim().ToLowerInvariant();
-            if (normalizedSlot.Length > 256 ||
-                normalizedHash.Length != 64)
+            if (string.IsNullOrEmpty(prefix))
+                return false;
+            if (File.Exists(prefix + ".enrolled"))
+                return true;
+
+            string directory = Path.GetDirectoryName(prefix);
+            string name = Path.GetFileName(prefix) + "_";
+            if (string.IsNullOrEmpty(directory) ||
+                string.IsNullOrEmpty(name) ||
+                !Directory.Exists(directory))
             {
                 return false;
             }
 
-            for (int i = 0; i < normalizedHash.Length; i++)
+            foreach (string candidate in Directory.EnumerateFiles(
+                directory,
+                name + "*",
+                SearchOption.TopDirectoryOnly))
             {
-                char c = normalizedHash[i];
-                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
-                    return false;
+                return true;
             }
-            return true;
+            return false;
         }
+
+        private static void EnsureEnrollmentMarker(string prefix)
+        {
+            if (string.IsNullOrEmpty(prefix))
+                throw new InvalidOperationException("Enrollment identity is unavailable.");
+
+            string path = prefix + ".enrolled";
+            if (File.Exists(path))
+                return;
+
+            string temporary = path + ".new";
+            if (File.Exists(temporary))
+                File.Delete(temporary);
+            File.WriteAllText(temporary, "1\n", Encoding.ASCII);
+            try
+            {
+                File.Move(temporary, path);
+            }
+            catch (IOException)
+            {
+                if (!File.Exists(path))
+                    throw;
+                File.Delete(temporary);
+            }
+        }
+
 
         private static void PreserveUnboundProfile(string path)
         {
@@ -524,399 +719,232 @@ namespace GraveyardKeeperCoop.Multiplayer
             }
         }
 
+        /// <summary>
+        /// Moves a record that claims another character out of the way instead of
+        /// leaving it at the path this character looks up. The file is copied, not
+        /// deleted: it is another character's state and may still be the only copy
+        /// of it. Entry is refused either way, so nothing is installed from it.
+        /// </summary>
+        private static void PreserveForeignCharacterProfile(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return;
+
+            try
+            {
+                PreserveFile(path, path + ".foreign-character");
+                PreserveFile(
+                    path + ".backup",
+                    path + ".backup.foreign-character");
+                CoopMod.Logger.LogWarning(
+                    "[JoinerProfile] Preserved a character record that claims a " +
+                    "different Steam-ID character");
+            }
+            catch (Exception ex)
+            {
+                CoopMod.Logger.LogWarning(
+                    $"[JoinerProfile] Could not preserve foreign character " +
+                    $"profile: {ex.Message}");
+            }
+        }
+
         private static void PreserveFile(string source, string destination)
         {
             if (File.Exists(source) && !File.Exists(destination))
                 File.Copy(source, destination);
         }
 
-        private static string ShortHash(string hash)
-        {
-            return string.IsNullOrEmpty(hash)
-                ? "missing"
-                : hash.Substring(0, Math.Min(12, hash.Length)) + "...";
-        }
 
-        private static void RefreshPersonalStateUi()
+
+        private sealed partial class JoinerProfile
         {
-            try
+
+
+            public static JoinerProfile CreateFreshCharacter(
+                SteamIdCharacterHandle characterHandle, Func<bool> canCapture)
             {
-                if (GUIElements.me?.buffs != null)
-                    GUIElements.me.buffs.Redraw();
-
-                if (GUIElements.me?.hud != null)
+                if (canCapture == null || !canCapture()) return null;
+                if (!EnsureRecordManifestCoverage())
+                    return null;
+                try
                 {
-                    GUIElements.me.hud.Redraw();
-                    GUIElements.me.hud.Update();
+                    var save = new GameSave();
+                    if (!canCapture()) return null;
+                    save.InitPlayersInventory();
+                    if (!canCapture()) return null;
+                    Item data = save.GetSavedPlayerInventory();
+                    if (!canCapture()) return null;
+                    // New characters have not already consumed the world's rewards.
+                    data.SetParam(StoryCatalogRuntime.LegacyReceiptAdoptionId, 1f);
+                    if (!canCapture()) return null;
+                    Vector3 position = World.player_default_pos;
+                    if (!canCapture()) return null;
+                    var profile = new JoinerProfile();
+                    return profile.CaptureFromPlayerState(
+                            data,
+                            save,
+                            position,
+                            null,
+                            characterHandle,
+                            useLocalAppearanceDefault: true, canCapture: canCapture,
+                            captureCampaignValues: null,
+                            expectedOwnerResiduals: null,
+                            mixedStatBinding: null)
+                        ? profile
+                        : null;
+                }
+                catch (Exception ex)
+                {
+                    CoopMod.Logger.LogError(
+                        $"[JoinerProfile] Native fresh-character creation failed: " +
+                        ex.Message);
+                    return null;
                 }
             }
-            catch (Exception ex)
+
+            public bool CaptureFromLivePlayer(
+                WorldGameObject player,
+                SteamIdCharacterHandle characterHandle, Func<bool> isCurrentAttempt)
             {
-                CoopMod.Logger.LogWarning(
-                    $"[JoinerProfile] Failed to redraw personal-state UI: {ex.Message}");
-            }
-        }
-
-        private static string DescribeLiveInventory()
-        {
-            List<Item> inventory = MainGame.me?.player?.data?.inventory;
-            if (inventory == null || inventory.Count == 0)
-                return "empty";
-
-            const int maximumEntries = 12;
-            var entries = new List<string>(Math.Min(inventory.Count, maximumEntries));
-            for (int i = 0; i < inventory.Count && entries.Count < maximumEntries; i++)
-            {
-                Item item = inventory[i];
-                if (item == null || string.IsNullOrEmpty(item.id) || item.value <= 0)
-                    continue;
-
-                entries.Add($"{item.id}x{item.value}");
+                return CaptureFromLivePlayer(player, characterHandle, null, null,
+                    isCurrentAttempt);
             }
 
-            if (entries.Count == 0)
-                return "empty";
-            if (inventory.Count > maximumEntries)
-                entries.Add("...");
-            return string.Join(",", entries.ToArray());
-        }
-
-        private sealed class JoinerProfile
-        {
-            private const string RedTechnologyPointsParam = "r";
-            private const string GreenTechnologyPointsParam = "g";
-            private const string BlueTechnologyPointsParam = "b";
-            private const string VioletTechnologyPointsParam = "v";
-            private const string RefugeeGratitudeParam = "gratitude_points";
-            private const byte RevisionKindBaseline = 1;
-            private const byte RevisionKindHostCommit = 2;
-
-            private int inventorySize;
-            private readonly List<string> inventoryItems = new List<string>();
-            private readonly List<string> toolbeltItems = new List<string>();
-            private string[] equippedItems = new string[0];
-            private string gameVersion;
-            private float money;
-            private bool hasMoney;
-            private float health;
-            private bool hasHealthState;
-            private float energy;
-            private float tiredness;
-            private float tired;
-            private bool hasEnergyState;
-            private float redTechnologyPoints;
-            private float greenTechnologyPoints;
-            private float blueTechnologyPoints;
-            private float violetTechnologyPoints;
-            private bool hasTechnologyPointBalances;
-            private float refugeeGratitudePoints;
-            private bool hasRefugeeGratitude;
-            private float buffsCapturedAtGameTime;
-            private bool hasBuffState;
-            private readonly List<string> buffJsons = new List<string>();
-            private readonly List<string> personalGrantReceipts =
-                new List<string>();
-            private string overheadItemJson = string.Empty;
-            private string overheadItemId = "none";
-            private int sourceFormatVersion;
-            private string boundSaveHash = string.Empty;
-            private string parentSaveHash = string.Empty;
-            private byte revisionKind;
-
-            public int InventoryCount => inventoryItems.Count;
-            public int ToolbeltCount => toolbeltItems.Count;
-            public float Money => money;
-            public float Health => health;
-            public float Energy => energy;
-            public string TechnologyPointsSummary =>
-                hasTechnologyPointBalances
-                    ? $"r={redTechnologyPoints:F0},g={greenTechnologyPoints:F0}," +
-                      $"b={blueTechnologyPoints:F0},v={violetTechnologyPoints:F0}"
-                    : "legacy-host-baseline";
-            public string RefugeeGratitudeSummary =>
-                hasRefugeeGratitude
-                    ? refugeeGratitudePoints.ToString("F0")
-                    : "legacy-host-baseline";
-            public int BuffCount => buffJsons.Count;
-            public int PersonalGrantReceiptCount =>
-                personalGrantReceipts.Count;
-            public string OverheadItemId => overheadItemId;
-
-            public void BindToRevision(
-                string saveHash,
-                string parentHash,
-                bool isBaseline)
+            /// <summary>
+            /// Captures a live profile only when the caller carries the exact
+            /// current campaign mixed-stat projection and this owner's already
+            /// admitted residual record. Raw body_max alone cannot separate
+            /// campaign capacity from owner state.
+            /// </summary>
+            internal bool CaptureFromLivePlayer(
+                WorldGameObject player,
+                SteamIdCharacterHandle characterHandle,
+                CampaignMixedStatValues captureCampaignValues,
+                PersonalMixedStatResiduals expectedOwnerResiduals,
+                Func<bool> isCurrentAttempt)
             {
-                sourceFormatVersion = FormatVersion;
-                boundSaveHash = (saveHash ?? string.Empty)
-                    .Trim()
-                    .ToLowerInvariant();
-                parentSaveHash = (parentHash ?? string.Empty)
-                    .Trim()
-                    .ToLowerInvariant();
-                revisionKind = isBaseline
-                    ? RevisionKindBaseline
-                    : RevisionKindHostCommit;
-            }
-
-            public bool IsBoundToRevision(string saveHash)
-            {
-                string expected = (saveHash ?? string.Empty)
-                    .Trim()
-                    .ToLowerInvariant();
-                return sourceFormatVersion >= 5 &&
-                       sourceFormatVersion <= FormatVersion &&
-                       (revisionKind == RevisionKindBaseline ||
-                        revisionKind == RevisionKindHostCommit) &&
-                       expected.Length == 64 &&
-                       string.Equals(
-                           boundSaveHash,
-                           expected,
-                           StringComparison.Ordinal);
-            }
-
-            public bool CaptureFromLivePlayer()
-            {
-                Item data = MainGame.me?.player?.data;
+                if (!EnsureRecordManifestCoverage())
+                    return false;
+                Item data = player?.data;
                 GameSave save = MainGame.me?.save;
-                if (data == null || save == null)
+                if (player == null || data == null || save == null)
                     return false;
 
-                inventorySize = data.inventory_size;
-                money = data.money;
-                hasMoney = true;
-                health = data.hp;
-                hasHealthState = true;
-                energy = data.GetParam("energy", 0f);
-                tiredness = data.GetParam("tiredness", 0f);
-                tired = data.GetParam("tired", 0f);
-                hasEnergyState = true;
-                redTechnologyPoints =
-                    data.GetParam(RedTechnologyPointsParam, 0f);
-                greenTechnologyPoints =
-                    data.GetParam(GreenTechnologyPointsParam, 0f);
-                blueTechnologyPoints =
-                    data.GetParam(BlueTechnologyPointsParam, 0f);
-                violetTechnologyPoints =
-                    data.GetParam(VioletTechnologyPointsParam, 0f);
-                hasTechnologyPointBalances = true;
-                refugeeGratitudePoints =
-                    data.GetParam(RefugeeGratitudeParam, 0f);
-                hasRefugeeGratitude = true;
-                personalGrantReceipts.Clear();
-                personalGrantReceipts.AddRange(
-                    QuestSideEffectSync.CapturePersonalGrantReceipts());
-                buffsCapturedAtGameTime = MainGame.game_time;
-                hasBuffState = true;
-                buffJsons.Clear();
-                SerializeBuffs(save.buffs, buffJsons, buffsCapturedAtGameTime);
-                inventoryItems.Clear();
-                toolbeltItems.Clear();
-                SerializeItems(data.inventory, inventoryItems);
-                SerializeItems(data.secondary_inventory, toolbeltItems);
-                BaseCharacterComponent character =
-                    MainGame.me?.player?.components?.character;
-                Item overhead = character != null && character.has_overhead
-                    ? character.GetOverheadItem()
-                    : null;
-                overheadItemJson = overhead != null && !overhead.IsEmpty()
-                    ? overhead.ToJSON(0)
-                    : string.Empty;
-                overheadItemId = string.IsNullOrEmpty(overhead?.id)
-                    ? "none"
-                    : overhead.id;
-
-                string[] currentEquipped = save.equipped_items;
-                equippedItems = currentEquipped != null
-                    ? (string[])currentEquipped.Clone()
-                    : new string[0];
-                gameVersion = save.game_version.ToString();
-                return true;
-            }
-
-            public bool ApplyToLivePlayer()
-            {
-                Item data = MainGame.me?.player?.data;
-                GameSave save = MainGame.me?.save;
-                if (data == null || save == null)
-                    return false;
-
-                // Replace only classified personal ownership state. Do not overwrite
-                // the Item root: it also contains HP and progression/world parameters.
-                data.inventory = DeserializeItems(inventoryItems);
-                data.secondary_inventory = DeserializeItems(toolbeltItems);
-                if (hasMoney)
-                    data.money = money;
-                save.equipped_items = (string[])equippedItems.Clone();
-                data.SetInventorySize(
-                    Math.Max(inventorySize, data.inventory.Count));
-
-                // The downloaded world contains the host's local-player params.
-                // Strip those personal receipts before restoring this Steam-ID-
-                // keyed profile so the reconciliation pass can deliver only the
-                // rewards this character has not already received.
-                QuestSideEffectSync.ClearPersonalGrantReceipts();
-                if (sourceFormatVersion >= 10)
+                // The residual verification runs inside the native capture
+                // callbacks below. Bind it first to the accepted session, the
+                // enrollment's live head when one is bound, the exact character and
+                // its parameter bag; a typed session that cannot authenticate
+                // captures nothing. An untyped session keeps the original route.
+                MixedStatOperationBinding mixedStatBinding = null;
+                if (captureCampaignValues != null && expectedOwnerResiduals != null)
                 {
-                    QuestSideEffectSync.ApplyPersonalGrantReceipts(
-                        personalGrantReceipts);
-                }
-                // The marker, not the profile schema, owns this migration. Format-11
-                // profiles written before a later catalog expansion do not contain
-                // the marker even though their binary schema is current.
-                QuestSideEffectSync.AdoptLegacyStoryGrantReceipts();
-
-                if (hasBuffState)
-                    ApplyPersonalBuffs(data, save);
-                if (hasEnergyState)
-                {
-                    // Apply after swapping buff contributions. Energy-affecting
-                    // effects are already reflected in the captured final value.
-                    data.SetParam("energy", energy);
-                    data.SetParam("tiredness", tiredness);
-                    data.SetParam("tired", tired);
-                }
-                if (hasHealthState)
-                {
-                    // Apply after swapping effects so an HP-affecting buff is not
-                    // added twice to the captured final health value.
-                    data.hp = health;
-                }
-                if (hasTechnologyPointBalances)
-                {
-                    // Red, green, blue, and violet points are personal XP and
-                    // technology-currency balances. Shared technology unlocks
-                    // live in GameSave, but downloading the host save must not
-                    // replace the joiner's unspent points.
-                    data.SetParam(
-                        RedTechnologyPointsParam,
-                        redTechnologyPoints);
-                    data.SetParam(
-                        GreenTechnologyPointsParam,
-                        greenTechnologyPoints);
-                    data.SetParam(
-                        BlueTechnologyPointsParam,
-                        blueTechnologyPoints);
-                    data.SetParam(
-                        VioletTechnologyPointsParam,
-                        violetTechnologyPoints);
-                }
-                if (hasRefugeeGratitude)
-                {
-                    // Refugee gratitude pays for work queued by this character.
-                    // It must follow the player rather than the downloaded host
-                    // save's local-player balance.
-                    data.SetParam(
-                        RefugeeGratitudeParam,
-                        refugeeGratitudePoints);
-                }
-
-                ApplyOverheadItem();
-                return true;
-            }
-
-            private void ApplyPersonalBuffs(Item data, GameSave save)
-            {
-                List<PlayerBuff> loadedHostBuffs = save.buffs ??
-                    new List<PlayerBuff>();
-                PersonalBuffState.SubtractContributions(
-                    data.GetParams(),
-                    loadedHostBuffs);
-
-                var personalBuffs = new List<PlayerBuff>(buffJsons.Count);
-                for (int i = 0; i < buffJsons.Count; i++)
-                {
-                    string json = buffJsons[i];
-                    if (string.IsNullOrEmpty(json))
-                        continue;
-
-                    try
-                    {
-                        PlayerBuff buff = JsonUtility.FromJson<PlayerBuff>(json);
-                        if (buff == null || string.IsNullOrEmpty(buff.buff_id) ||
-                            buff.definition == null)
-                        {
-                            continue;
-                        }
-
-                        float remaining = buff.end_time - buffsCapturedAtGameTime;
-                        if (remaining <= 0f)
-                            continue;
-
-                        buff.end_time = MainGame.game_time + remaining;
-                        personalBuffs.Add(buff);
-                    }
-                    catch (Exception ex)
+                    if (MixedStatOperationBindings.TryCapture(
+                            MixedStatOperationKind.OwnerResidualCapture, 0UL,
+                            characterHandle?.SteamId ?? 0UL, data.GetParams(),
+                            null, 0UL, null, null, out mixedStatBinding,
+                            out string bindingError) == MixedStatBindingStatus.Refused)
                     {
                         CoopMod.Logger.LogWarning(
-                            $"[JoinerProfile] Ignored invalid personal effect: {ex.Message}");
+                            "[JoinerProfile] Refused live mixed-stat capture: " +
+                            bindingError);
+                        return false;
                     }
                 }
 
-                save.buffs = personalBuffs;
-                PersonalBuffState.AddContributions(
-                    data.GetParams(),
-                    personalBuffs);
-            }
-
-            private static void SerializeBuffs(
-                List<PlayerBuff> source,
-                List<string> destination,
-                float capturedAtGameTime)
-            {
-                if (source == null)
-                    return;
-
-                for (int i = 0;
-                     i < source.Count && destination.Count < MaxProfileBuffs;
-                     i++)
+                return CharacterProfileCaptureBoundary.TryCapture(characterHandle, player, isCurrentAttempt,
+                    (capturedData, capturedSave, canCapture) =>
                 {
-                    PlayerBuff buff = source[i];
-                    if (buff == null || string.IsNullOrEmpty(buff.buff_id) ||
-                        buff.end_time <= capturedAtGameTime)
-                    {
-                        continue;
-                    }
-
-                    destination.Add(JsonUtility.ToJson(buff));
-                }
+                    BaseCharacterComponent character = player.components?.character;
+                    if (!canCapture()) return false;
+                    Item overhead = character != null && character.has_overhead
+                        ? character.GetOverheadItem()
+                        : null;
+                    if (!canCapture()) return false;
+                    return CaptureFromPlayerState(
+                        capturedData, capturedSave, player.transform.localPosition, overhead,
+                        characterHandle, useLocalAppearanceDefault: false,
+                        canCapture: canCapture,
+                        captureCampaignValues: captureCampaignValues,
+                        expectedOwnerResiduals: expectedOwnerResiduals,
+                        mixedStatBinding: mixedStatBinding);
+                });
             }
 
-            private void ApplyOverheadItem()
-            {
-                BaseCharacterComponent character =
-                    MainGame.me?.player?.components?.character;
-                if (character == null)
-                    return;
-
-                // The downloaded host save may have restored the host's carried
-                // item onto this local player clone. Clear it without dropping a
-                // world copy, then restore only this joiner's committed item.
-                if (character.has_overhead)
-                    character.SetOverheadItem(null);
-
-                Item overhead = DeserializeItem(overheadItemJson);
-                if (overhead == null || overhead.IsEmpty())
-                {
-                    overheadItemId = "none";
-                    return;
-                }
-
-                character.SetOverheadItem(overhead);
-                overheadItemId = overhead.id ?? "unknown";
-            }
-
-            public void Save(string path)
+            public void SaveScoped(string path, Func<bool> canWrite)
             {
                 if (string.IsNullOrEmpty(path))
                     return;
 
-                string tempPath = path + ".new";
+                void RequireWriteAuthority()
+                {
+                    if (canWrite == null || !canWrite() || !CharacterCosmeticsState.EnsureCoverage())
+                        throw new InvalidOperationException("character profile commit authority was superseded");
+                }
+                RequireWriteAuthority();
+
+                if (!EnsureRecordManifestCoverage())
+                {
+                    throw new InvalidDataException(
+                        "character profile fields are not covered by the manifest");
+                }
+
+                // A format-14 record cannot silently fall back to a machine
+                // preset on its next load. Check before touching any artifact.
+                if (cosmeticsState == null)
+                    throw new InvalidDataException("character appearance was not captured");
+                byte[] appearanceBytes = cosmeticsState.ToBytes();
+                if (appearanceBytes == null)
+                    throw new InvalidDataException("character appearance fields are not covered by the manifest");
+                if (toolbarState == null)
+                    throw new InvalidDataException("character toolbar was not captured");
+                // Current frames always contain a position. A migrated record
+                // that never owned one must be installed and captured first,
+                // not silently upgraded with placeholder (0,0,0) coordinates.
+                if (!hasPosition)
+                    throw new InvalidDataException("character position was not captured");
+
+                // A reentrant replacement commit owns different staging bytes;
+                // an old finally block must never delete the replacement's file.
+                string tempPath = path + ".new." + Guid.NewGuid().ToString("N");
                 string backupPath = path + ".backup";
                 try
                 {
-                    if (File.Exists(tempPath))
-                        File.Delete(tempPath);
+                    RequireWriteAuthority();
+
+                    byte[] profileRecordBytes;
+                    using (var recordStream = new MemoryStream())
+                    using (var writer = new BinaryWriter(recordStream))
+                    {
+                        WriteProfileRecord(writer,
+                            ProfileWriteProjection.DurableRecord,
+                            characterSteamId, appearanceBytes);
+                        writer.Flush();
+                        if (recordStream.Length > MaxProfileBytes)
+                            throw new InvalidDataException("profile file exceeds its byte bound");
+                        profileRecordBytes = recordStream.ToArray();
+                    }
+
+                    byte[] storageBytes = profileRecordBytes;
+                    if (sourceCapsuleCustody != null)
+                    {
+                        if (sourceCapsuleCustody.OwnerSteamId != characterSteamId)
+                            throw new InvalidDataException(
+                                "source capsule custody belongs to another character");
+                        if (!CampaignCharacterProfileEnvelope.TryEncode(
+                                profileRecordBytes,
+                                sourceCapsuleCustody.GetEncodedBytes(),
+                                out _, out storageBytes,
+                                out CampaignCharacterProfileEnvelopeFailure envelopeFailure))
+                            throw new InvalidDataException(
+                                "source capsule custody could not be retained (" +
+                                envelopeFailure + ")");
+                    }
+                    if (storageBytes == null || storageBytes.Length > MaxProfileStorageBytes)
+                        throw new InvalidDataException("profile storage envelope exceeds its byte bound");
+
+                    // The canonical record and optional capsule envelope are
+                    // frozen before opening the staging file.
+                    RequireWriteAuthority();
 
                     using (var stream = new FileStream(
                         tempPath,
@@ -925,35 +953,14 @@ namespace GraveyardKeeperCoop.Multiplayer
                         FileShare.None,
                         4096,
                         FileOptions.SequentialScan))
-                    using (var writer = new BinaryWriter(stream))
                     {
-                        writer.Write(FormatVersion);
-                        writer.Write(DateTime.UtcNow.Ticks);
-                        writer.Write(gameVersion ?? string.Empty);
-                        writer.Write(boundSaveHash ?? string.Empty);
-                        writer.Write(parentSaveHash ?? string.Empty);
-                        writer.Write(revisionKind);
-                        writer.Write(inventorySize);
-                        writer.Write(money);
-                        writer.Write(overheadItemJson ?? string.Empty);
-                        writer.Write(energy);
-                        writer.Write(tiredness);
-                        writer.Write(tired);
-                        writer.Write(buffsCapturedAtGameTime);
-                        WriteStrings(writer, buffJsons);
-                        writer.Write(health);
-                        writer.Write(redTechnologyPoints);
-                        writer.Write(greenTechnologyPoints);
-                        writer.Write(blueTechnologyPoints);
-                        writer.Write(violetTechnologyPoints);
-                        writer.Write(refugeeGratitudePoints);
-                        WriteStrings(writer, personalGrantReceipts);
-                        WriteStrings(writer, inventoryItems);
-                        WriteStrings(writer, toolbeltItems);
-                        WriteStrings(writer, equippedItems);
-                        writer.Flush();
+                        stream.Write(storageBytes, 0, storageBytes.Length);
                         stream.Flush(true);
                     }
+
+                    // Encoding and manifest diagnostics can invoke callbacks.
+                    // Refuse before publishing or changing an existing backup.
+                    RequireWriteAuthority();
 
                     if (File.Exists(path))
                     {
@@ -963,11 +970,11 @@ namespace GraveyardKeeperCoop.Multiplayer
                         }
                         catch (PlatformNotSupportedException)
                         {
-                            ReplaceWithBackupFallback(tempPath, path, backupPath);
+                            ReplaceWithBackupFallback(tempPath, path, backupPath, RequireWriteAuthority);
                         }
                         catch (IOException)
                         {
-                            ReplaceWithBackupFallback(tempPath, path, backupPath);
+                            ReplaceWithBackupFallback(tempPath, path, backupPath, RequireWriteAuthority);
                         }
                     }
                     else
@@ -984,7 +991,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                     }
                     catch
                     {
-                        // A stale .new is harmless and is replaced on the next commit.
+                        // Unique staging is never selected as a committed record.
                     }
                 }
             }
@@ -1009,9 +1016,12 @@ namespace GraveyardKeeperCoop.Multiplayer
             private static void ReplaceWithBackupFallback(
                 string tempPath,
                 string path,
-                string backupPath)
+                string backupPath,
+                Action requireWriteAuthority)
             {
+                requireWriteAuthority();
                 File.Copy(path, backupPath, true);
+                requireWriteAuthority();
                 File.Delete(path);
                 File.Move(tempPath, path);
             }
@@ -1023,98 +1033,64 @@ namespace GraveyardKeeperCoop.Multiplayer
 
                 try
                 {
-                    var file = new FileInfo(path);
-                    if (file.Length <= 0 || file.Length > MaxProfileBytes)
-                        throw new InvalidDataException("profile file size is invalid");
+                    byte[] storageBytes;
+                    using (var storageStream = new FileStream(
+                               path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                               4096, FileOptions.SequentialScan))
+                    {
+                        if (!CampaignCharacterProfileStorageReader.TryRead(
+                                storageStream, MaxProfileStorageBytes,
+                                out storageBytes,
+                                out CampaignCharacterProfileStorageReadFailure readFailure))
+                            throw new InvalidDataException(
+                                "profile file could not be frozen (" + readFailure + ")");
+                    }
+                    if (!TryDecodeLocalProfileEnvelope(storageBytes,
+                            out byte[] profileRecordBytes,
+                            out FrozenCampaignCharacterCapsule capsuleCustody,
+                            out CampaignCharacterProfileEnvelopeFailure envelopeFailure))
+                        throw new InvalidDataException(
+                            "profile storage envelope is invalid (" + envelopeFailure + ")");
+                    if (profileRecordBytes == null || profileRecordBytes.Length <= 0 ||
+                        profileRecordBytes.Length > MaxProfileBytes)
+                        throw new InvalidDataException("profile record size is invalid");
 
-                    using (var stream = File.OpenRead(path))
+                    using (var stream = new MemoryStream(profileRecordBytes, false))
                     using (var reader = new BinaryReader(stream))
                     {
                         int version = reader.ReadInt32();
-                        if (version != 2 && version != 3 &&
-                            version != 4 && version != 5 && version != 6 &&
-                            version != 7 && version != 8 &&
-                            version != 9 && version != 10 &&
-                            version != FormatVersion)
-                        {
-                            CoopMod.Logger.LogWarning(
-                                $"[JoinerProfile] Version mismatch file={version} " +
-                                $"expected={FormatVersion}; ignoring profile");
-                            return null;
-                        }
+                        stream.Position = 0;
+                        JoinerProfile ownershipProfile = TryReadProfile(
+                            reader, false, out string ownershipError);
 
-                        reader.ReadInt64();
-                        var profile = new JoinerProfile
+                        // The two development branches independently used versions
+                        // 10/11: 1.2 wrote receipt strings, while 1.3 wrote personal
+                        // scalars/parameters. Accept only one completely validated
+                        // layout; neither candidate mutates the live character.
+                        JoinerProfile receiptProfile = null;
+                        if (version == 10 || version == 11)
                         {
-                            sourceFormatVersion = version,
-                            gameVersion = reader.ReadString()
-                        };
-                        if (version >= 5)
-                        {
-                            profile.boundSaveHash = reader.ReadString();
-                            profile.parentSaveHash = reader.ReadString();
-                            profile.revisionKind = reader.ReadByte();
+                            stream.Position = 0;
+                            receiptProfile = TryReadProfile(
+                                reader, true, out string _);
+                            if (ownershipProfile != null && receiptProfile != null)
+                                throw new InvalidDataException(
+                                    "legacy profile layout is ambiguous");
                         }
-                        profile.inventorySize = reader.ReadInt32();
-                        if (version >= 3)
+                        if (capsuleCustody != null)
                         {
-                            profile.money = reader.ReadSingle();
-                            profile.hasMoney = true;
+                            if (ownershipProfile == null || receiptProfile != null ||
+                                !CampaignCharacterRecordCodec.IsCurrentOrPreviousProfileFormatVersion(ownershipProfile.sourceFormatVersion) ||
+                                !ownershipProfile.TryAttachSourceCapsuleCustody(capsuleCustody))
+                                throw new InvalidDataException(
+                                    "capsule envelope is not bound to a canonical current profile record");
+                            return ownershipProfile;
                         }
-                        if (version >= 4)
-                        {
-                            profile.overheadItemJson = reader.ReadString();
-                            Item overhead =
-                                DeserializeItem(profile.overheadItemJson);
-                            profile.overheadItemId =
-                                string.IsNullOrEmpty(overhead?.id)
-                                    ? "none"
-                                    : overhead.id;
-                        }
-                        if (version >= 6)
-                        {
-                            profile.energy = reader.ReadSingle();
-                            profile.tiredness = reader.ReadSingle();
-                            profile.tired = reader.ReadSingle();
-                            profile.hasEnergyState = true;
-                            profile.buffsCapturedAtGameTime =
-                                reader.ReadSingle();
-                            profile.buffJsons.AddRange(
-                                ReadStrings(reader, MaxProfileBuffs));
-                            profile.hasBuffState = true;
-                        }
-                        if (version >= 7)
-                        {
-                            profile.health = reader.ReadSingle();
-                            profile.hasHealthState = true;
-                        }
-                        if (version >= 8)
-                        {
-                            profile.redTechnologyPoints = reader.ReadSingle();
-                            profile.greenTechnologyPoints = reader.ReadSingle();
-                            profile.blueTechnologyPoints = reader.ReadSingle();
-                            profile.violetTechnologyPoints = reader.ReadSingle();
-                            profile.hasTechnologyPointBalances = true;
-                        }
-                        if (version >= 9)
-                        {
-                            profile.refugeeGratitudePoints = reader.ReadSingle();
-                            profile.hasRefugeeGratitude = true;
-                        }
-                        if (version >= 10)
-                        {
-                            profile.personalGrantReceipts.AddRange(
-                                ReadStrings(
-                                    reader,
-                                    MaxProfileStoryReceipts));
-                        }
-                        profile.inventoryItems.AddRange(
-                            ReadStrings(reader, MaxProfileItems));
-                        profile.toolbeltItems.AddRange(
-                            ReadStrings(reader, MaxProfileItems));
-                        profile.equippedItems =
-                            ReadStrings(reader, MaxToolbarSlots).ToArray();
-                        return profile;
+                        if (ownershipProfile != null)
+                            return ownershipProfile;
+                        if (receiptProfile != null)
+                            return receiptProfile;
+                        throw new InvalidDataException(ownershipError);
                     }
                 }
                 catch (Exception ex)
@@ -1125,76 +1101,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 }
             }
 
-            private static void SerializeItems(
-                List<Item> source,
-                List<string> destination)
-            {
-                if (source == null)
-                    return;
 
-                for (int i = 0; i < source.Count; i++)
-                    destination.Add(source[i] != null ? source[i].ToJSON(0) : string.Empty);
-            }
-
-            private static List<Item> DeserializeItems(List<string> source)
-            {
-                var result = new List<Item>(source.Count);
-                for (int i = 0; i < source.Count; i++)
-                {
-                    Item item = DeserializeItem(source[i]);
-                    result.Add(item ?? new Item());
-                }
-                return result;
-            }
-
-            private static Item DeserializeItem(string json)
-            {
-                Item item = string.IsNullOrEmpty(json)
-                    ? new Item()
-                    : JsonUtility.FromJson<Item>(json);
-                EnsureItemLists(item);
-                return item;
-            }
-
-            private static void EnsureItemLists(Item item)
-            {
-                if (item == null)
-                    return;
-
-                if (item.inventory == null)
-                    item.inventory = new List<Item>();
-                if (item.secondary_inventory == null)
-                    item.secondary_inventory = new List<Item>();
-
-                for (int i = 0; i < item.inventory.Count; i++)
-                    EnsureItemLists(item.inventory[i]);
-                for (int i = 0; i < item.secondary_inventory.Count; i++)
-                    EnsureItemLists(item.secondary_inventory[i]);
-            }
-
-            private static void WriteStrings(
-                BinaryWriter writer,
-                IList<string> values)
-            {
-                int count = values?.Count ?? 0;
-                writer.Write(count);
-                for (int i = 0; i < count; i++)
-                    writer.Write(values[i] ?? string.Empty);
-            }
-
-            private static List<string> ReadStrings(
-                BinaryReader reader,
-                int maximum)
-            {
-                int count = reader.ReadInt32();
-                if (count < 0 || count > maximum)
-                    throw new InvalidDataException($"invalid profile list count {count}");
-
-                var result = new List<string>(count);
-                for (int i = 0; i < count; i++)
-                    result.Add(reader.ReadString());
-                return result;
-            }
         }
     }
 }

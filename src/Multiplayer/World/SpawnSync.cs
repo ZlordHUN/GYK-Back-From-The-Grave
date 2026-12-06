@@ -6,24 +6,23 @@ using System.Text;
 using HarmonyLib;
 using Steamworks;
 using UnityEngine;
+using GraveyardKeeperCoop.Multiplayer.Operations;
 using GraveyardKeeperCoop.Network;
 
 namespace GraveyardKeeperCoop.Multiplayer
 {
-    public class SpawnSync : SyncBehaviour
+    public partial class SpawnSync : SyncBehaviour
     {
         public static SpawnSync Instance => GetInstance<SpawnSync>();
         public const string BuildingPreviewCapabilityKey = "bprev";
         public const string BuildingPreviewCapabilityValue = "1";
-        internal static bool IsApplyingCanonicalFlowPlacement { get; private set; }
         internal static bool IsApplyingCanonicalWgoState { get; private set; }
 
-        private const byte PayloadVersion = 2;
+        // Version 6 (EE): the building placement request carries the zone take after its object JSON.
         private const int MaxSerializedWgoBytes = 4 * 1024 * 1024;
         private const byte SubWgoSpawned = 0;
         private const byte SubWgoReplaced = 1;
         private const byte SubFlowPlacementRequest = 2;
-        private const byte SubCanonicalFlowPlacement = 3;
         private const byte SubWgoReplaceRequest = 4;
         private const byte SubBuildingPlacementRequest = 5;
         private const byte SubCanonicalBuildingPlacement = 6;
@@ -40,6 +39,8 @@ namespace GraveyardKeeperCoop.Multiplayer
         private const long TemporaryPlacementIdMin = 1000000000L;
         private const long TemporaryPlacementIdMax = 1499999999L;
         private const float PlacementRetrySeconds = 2f;
+        private const float SceneSpawnSweepSeconds = 1f;
+        private const int MaxPendingBuildingPlacements = 64;
         private const float HostSpawnSettleSeconds = 0.05f;
         private const float PreviewSendIntervalSeconds = 0.08f;
         private const float PreviewHeartbeatSeconds = 0.5f;
@@ -47,6 +48,8 @@ namespace GraveyardKeeperCoop.Multiplayer
         private const float PreviewGridEndGraceSeconds = 0.4f;
         private const int PreviewEndRepeatCount = 3;
         private const int MaxPreviewFootprintCells = 512;
+        /// <summary>The object vanilla floats as the cursor of build-mode remove mode (BuildModeLogics.EnterRemoveMode).</summary>
+        private const string RemoveModeCursorObjId = "_cursor";
         private const float PuffFxRelayDedupeSeconds = 0.5f;
         private const int MaxInteractionEvents = 64;
         private const int MaxInteractionEventLength = 256;
@@ -57,9 +60,16 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             public long TemporaryUniqueId;
             public WorldGameObject Wgo;
+            public string RequestObjId;
+            public string RequestJson;
+            public List<ZoneTakeEntry> ZoneTake = new List<ZoneTakeEntry>();
+            public object SequenceOperation;
             public float NextRetryAt;
             public int Attempts;
             public bool DeferredMutation;
+
+            // What the host was asked to create, read when the request was taken: what a copy of it has to match.
+            public SpawnSyncCreation Creation;
         }
 
         private sealed class BuildingPreviewState
@@ -77,12 +87,14 @@ namespace GraveyardKeeperCoop.Multiplayer
         private sealed class PendingCutsceneActorSpawn
         {
             public WorldGameObject Wgo;
+            public object SequenceOperation;
             public float SendAt;
         }
 
         private sealed class PendingHostWgoSpawn
         {
             public WorldGameObject Wgo;
+            public object SequenceOperation;
             public float SendAt;
         }
 
@@ -107,14 +119,20 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private readonly Dictionary<long, PendingBuildingPlacement> pendingBuildingPlacements =
             new Dictionary<long, PendingBuildingPlacement>();
-        private readonly Dictionary<string, long> canonicalPlacementIds =
-            new Dictionary<string, long>();
+        // Guest, note DE: the scene spawns whose write is out and whose answer is not delivered yet, by temporary ID (guide P1-02).
+        private readonly SpawnSyncSceneSpawnBook pendingSceneSpawns = new SpawnSyncSceneSpawnBook();
+        private float nextSceneSpawnSweepAt;
+        private long inFlightBuildingPlacementId;
+        private readonly SpawnSyncPlacementAdmission buildingPlacementAdmission =
+            new SpawnSyncPlacementAdmission();
         private readonly Dictionary<ulong, BuildingPreviewState> remoteBuildingPreviews =
             new Dictionary<ulong, BuildingPreviewState>();
         private readonly Dictionary<int, PendingCutsceneActorSpawn> pendingCutsceneActorSpawns =
             new Dictionary<int, PendingCutsceneActorSpawn>();
         private readonly Dictionary<int, PendingHostWgoSpawn> pendingHostWgoSpawns =
             new Dictionary<int, PendingHostWgoSpawn>();
+        private readonly Dictionary<long, ulong> sceneSpawnOrigins =
+            new Dictionary<long, ulong>();
         private readonly HashSet<int> sentCutsceneActorSpawns =
             new HashSet<int>();
         private readonly Dictionary<long, float> lastPuffFxRelayAt =
@@ -170,6 +188,9 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         protected override void SubscribeEvents()
         {
+            // EG: the snapshot capture asks whether a zone container is held for a placement.
+            InventorySync.BindZoneTakeHeldProbe(IsZoneTakeHeld);
+            InventorySync.BindCraftContainerDeltaHooks();
             if (SteamP2PManager.Instance != null)
             {
                 SteamP2PManager.Instance.OnSpawnSyncReceived -= OnSpawnSyncReceived;
@@ -179,6 +200,8 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         protected override void UnsubscribeEvents()
         {
+            InventorySync.BindZoneTakeHeldProbe(null);
+            InventorySync.UnbindCraftContainerDeltaHooks();
             if (SteamP2PManager.Instance != null)
             {
                 SteamP2PManager.Instance.OnSpawnSyncReceived -= OnSpawnSyncReceived;
@@ -189,22 +212,47 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             ClearBuildingPreviews();
             pendingBuildingPlacements.Clear();
-            canonicalPlacementIds.Clear();
+            pendingSceneSpawns.Clear();
+            inFlightBuildingPlacementId = 0L;
+            pendingBuildingIntent = null;
+            ClearZoneTakeHolds();
+            buildingIntents.Clear();
+            buildingPayments.Clear();
+            removals.Clear();
+            dismantleSum.Clear();
+            pendingRemovals.Clear();
+            buildingPlacementAdmission.Reset();
+            placementBook.Clear();
+            ResetMemberEditObservers();
             pendingCutsceneActorSpawns.Clear();
             pendingHostWgoSpawns.Clear();
+            sceneSpawnOrigins.Clear();
             sentCutsceneActorSpawns.Clear();
             lastPuffFxRelayAt.Clear();
             lastBishopStockBroadcastAt.Clear();
             nextTemporaryPlacementId = TemporaryPlacementIdMax;
+            ResetNpcWalkState();
         }
 
         protected override void OnSyncDisabled()
         {
+            ResetNpcWalkState();
             ClearBuildingPreviews();
             pendingBuildingPlacements.Clear();
-            canonicalPlacementIds.Clear();
+            pendingSceneSpawns.Clear();
+            inFlightBuildingPlacementId = 0L;
+            pendingBuildingIntent = null;
+            ClearZoneTakeHolds();
+            buildingIntents.Clear();
+            buildingPayments.Clear();
+            removals.Clear();
+            dismantleSum.Clear();
+            pendingRemovals.Clear();
+            buildingPlacementAdmission.Reset();
+            placementBook.Clear();
             pendingCutsceneActorSpawns.Clear();
             pendingHostWgoSpawns.Clear();
+            sceneSpawnOrigins.Clear();
             sentCutsceneActorSpawns.Clear();
             lastPuffFxRelayAt.Clear();
             lastBishopStockBroadcastAt.Clear();
@@ -213,39 +261,49 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private void Update()
         {
-            if (!IsSyncEnabled || !IsOnline)
-                return;
-
-            float now = Time.realtimeSinceStartup;
-            FlushPendingHostWgoSpawns(now);
-            FlushPendingCutsceneActorSpawns(now);
-            TickLocalBuildingPreview(now);
-            RemoveTimedOutBuildingPreviews(now);
-            if (remoteBuildGridHideAt > 0f &&
-                now >= remoteBuildGridHideAt)
+            long __hotSection = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            try
             {
-                RefreshRemoteBuildGridPresentation();
-            }
-
-            if (IsHost || pendingBuildingPlacements.Count == 0)
-                return;
-
-            var pending = new List<PendingBuildingPlacement>(
-                pendingBuildingPlacements.Values);
-            for (int i = 0; i < pending.Count; i++)
-            {
-                PendingBuildingPlacement placement = pending[i];
-                if (placement == null || now < placement.NextRetryAt)
-                    continue;
-
-                if (placement.Wgo == null || placement.Wgo.is_removed)
+                if (!IsSyncEnabled || !IsOnline)
+                    return;
+                object updateOperation = CaptureSyncSequenceOperation();
+                if (updateOperation == null) return;
+    
+                float now = Time.realtimeSinceStartup;
+                // A member's waiting creation notices and join states of a zombie worker retry here (slice f-zombie-z4a).
+                ZombieWorkerNoticeReceiver.RetryWaiting(now);
+                FlushPendingHostWgoSpawns(now);
+                if (!IsSyncSequenceOperationCurrent(updateOperation)) return;
+                FlushPendingCutsceneActorSpawns(now);
+                if (!IsSyncSequenceOperationCurrent(updateOperation)) return;
+                TickLocalBuildingPreview(now);
+                if (!IsSyncSequenceOperationCurrent(updateOperation)) return;
+                RemoveTimedOutBuildingPreviews(now);
+                if (!IsSyncSequenceOperationCurrent(updateOperation)) return;
+                ExpireBuildingIntent(now);
+                ExpireZoneTakeHolds(now);
+                ForgetEndedSceneSpawns(now);
+                TickScheduleWalks(now);
+                if (remoteBuildGridHideAt > 0f &&
+                    now >= remoteBuildGridHideAt)
                 {
-                    pendingBuildingPlacements.Remove(placement.TemporaryUniqueId);
-                    continue;
+                    RefreshRemoteBuildGridPresentation();
                 }
-
-                SendBuildingPlacementRequest(placement);
+    
+                if (IsHost || inFlightBuildingPlacementId == 0L ||
+                    !pendingBuildingPlacements.TryGetValue(
+                        inFlightBuildingPlacementId,
+                        out PendingBuildingPlacement inFlight))
+                    return;
+                // A local WGO may disappear while its request is in flight. Keep the
+                // same identity and resend its last serialized request until the host
+                // answers; local removal cannot advance the ordered request stream.
+                if (inFlight == null || now < inFlight.NextRetryAt) return;
+                if (!IsSyncSequenceOperationCurrent(inFlight.SequenceOperation)) return;
+                SendBuildingPlacementRequest(inFlight);
+            
             }
+            finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("Hot.SpawnSync", __hotSection); }
         }
 
         /// <summary>
@@ -258,13 +316,15 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             if (!IsSyncEnabled || !IsOnline || wgo == null ||
                 string.IsNullOrEmpty(wgo.obj_id) || wgo.obj_id == "0" ||
-                wgo.obj_id == "_cursor" ||
                 wgo.GetComponent<RemoteBuildingPreviewMarker>() != null)
             {
                 return;
             }
 
-            if (!IsHost && !IsTemporaryPlacementId(wgo.unique_id))
+            // Build-mode remove mode floats the "_cursor" object instead of a building. It is shown to the
+            // other players like a placement preview, but it is never placed, so it needs no temporary ID.
+            if (!IsHost && wgo.obj_id != RemoveModeCursorObjId &&
+                !IsTemporaryPlacementId(wgo.unique_id))
             {
                 long oldUniqueId = wgo.unique_id;
                 long temporaryUniqueId = AllocateTemporaryPlacementId();
@@ -341,6 +401,27 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         internal void OnPeerLeftLobby(CSteamID peer)
         {
+            // EG: a peer leaving ends every zone hold without restoring; the host's state converges the copies.
+            ClearZoneTakeHolds();
+            // A released member's unplaced building reservations go with it (decision 75).
+            // A nil peer holds none, so releasing it changes nothing.
+            buildingIntents.ReleaseSender(peer.m_SteamID);
+            RecordReleasedBuildingReservations();
+
+            // A departed runner's story walks end on every machine (slice d-npc2).
+            ReleaseStoryWalksOfPeer(peer);
+
+            // Decision 95: a departed member's applied removals are forgotten, so a member that joins again
+            // can number its removal operations from the bottom without colliding with the host's record.
+            // A nil peer has no record (the host never admits sender 0), so releasing it changes nothing.
+            removals.ForgetSender(peer.m_SteamID);
+            dismantleSum.ForgetSender(peer.m_SteamID);
+
+            // The host forgets which canonical ids this member's temporary ids
+            // were given: a member that joins again numbers them from the top.
+            if (peer != CSteamID.Nil)
+                placementBook.Forget(peer.m_SteamID);
+
             if (peer == CSteamID.Nil ||
                 !remoteBuildingPreviews.TryGetValue(
                     peer.m_SteamID,
@@ -473,11 +554,19 @@ namespace GraveyardKeeperCoop.Multiplayer
         /// <summary>Called after BuildModeLogics.DoPlace has committed the final grid position.</summary>
         internal void NotifyBuildingPlaced(WorldGameObject wgo)
         {
+            NotifyBuildingPlaced(wgo, CaptureSyncSequenceOperation());
+        }
+
+        internal void NotifyBuildingPlaced(WorldGameObject wgo, object sequenceOperation)
+        {
             if (!IsSyncEnabled || !IsOnline || IsApplyingCanonicalWgoState ||
                 wgo == null || wgo.is_removed || wgo.is_player ||
                 wgo.GetComponent<PlayerComponent>() != null ||
                 wgo.GetComponent<RemoteBuildingPreviewMarker>() != null ||
-                string.IsNullOrEmpty(wgo.obj_id) || wgo.obj_id == "0")
+                string.IsNullOrEmpty(wgo.obj_id) || wgo.obj_id == "0" ||
+                sequenceOperation == null || !IsSyncSequenceOperationCurrent(sequenceOperation) ||
+                !ReferenceEquals(WorldMap.GetWorldGameObjectByUniqueId(wgo.unique_id, false), wgo) ||
+                !IsSyncSequenceOperationCurrent(sequenceOperation))
             {
                 return;
             }
@@ -487,6 +576,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             {
                 return;
             }
+            if (!IsSyncSequenceOperationCurrent(sequenceOperation)) return;
 
             if (IsHost)
             {
@@ -497,29 +587,129 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            if (!IsTemporaryPlacementId(wgo.unique_id))
-                PrepareLocalBuildingPreview(wgo);
-            if (!IsTemporaryPlacementId(wgo.unique_id))
+            // Preview identities are allocated before the player commits a
+            // placement. A preview can be delayed or cancelled while another is
+            // committed, so mint the request identity at the actual placement
+            // boundary and rebind the committed WGO before it enters the ordered
+            // request stream.
+            foreach (PendingBuildingPlacement existing in pendingBuildingPlacements.Values)
+                if (existing != null && ReferenceEquals(existing.Wgo, wgo)) return;
+            long approvedOpId = ApprovedBuildingIntentOpId(wgo);
+            long temporaryUniqueId = approvedOpId != 0L ? approvedOpId : AllocateTemporaryPlacementId();
+            if (temporaryUniqueId == 0L || !TryRemapWgoUniqueId(wgo, temporaryUniqueId))
+            {
+                CoopMod.Logger.LogWarning(
+                    $"{LogPrefix} Could not reserve a request ID for committed building " +
+                    $"uid={wgo.unique_id}, obj_id={wgo.obj_id}");
                 return;
+            }
+            if (!IsSyncSequenceOperationCurrent(sequenceOperation)) return;
+            if (pendingBuildingPlacements.Count >= MaxPendingBuildingPlacements)
+            {
+                // The Harmony prefix reserves one of these slots before DoPlace
+                // can spend resources. Keep a defensive guard for non-native
+                // callers; never evict or forget a committed local request.
+                CoopMod.Logger.LogError(
+                    $"{LogPrefix} Committed building placement exceeded the reserved pending bound " +
+                    $"({MaxPendingBuildingPlacements}); retaining its request until a host answer.");
+            }
+            if (!TrySerializeWgo(wgo, out string initialJson)) return;
 
-            long temporaryUniqueId = wgo.unique_id;
             var pending = new PendingBuildingPlacement
             {
                 TemporaryUniqueId = temporaryUniqueId,
                 Wgo = wgo,
-                NextRetryAt = 0f
+                RequestObjId = wgo.obj_id ?? string.Empty,
+                RequestJson = initialJson,
+                SequenceOperation = sequenceOperation,
+                NextRetryAt = 0f,
+                // The creation as the request states it: the object ID sent, and where the object stands now.
+                Creation = SpawnSyncCreation.Taken(
+                    wgo,
+                    temporaryUniqueId,
+                    wgo.obj_id ?? string.Empty,
+                    wgo.transform.position.x,
+                    wgo.transform.position.y,
+                    wgo.transform.position.z,
+                    sequenceOperation)
             };
             pendingBuildingPlacements[temporaryUniqueId] = pending;
-            SendBuildingPlacementRequest(pending);
+            if (approvedOpId != 0L) CommitApprovedBuildingIntent(temporaryUniqueId);
+            SendNextBuildingPlacement();
+        }
+
+        /// <summary>
+        /// A client reserves a bounded retry slot before the native place call can
+        /// consume ingredients. The slot remains reserved through the postfix and
+        /// is released by that call's finalizer.
+        /// </summary>
+        internal bool TryBeginBuildingPlacementAdmission(
+            out bool reserved, out object sequenceOperation, out object admissionLifetime)
+        {
+            reserved = false;
+            sequenceOperation = CaptureSyncSequenceOperation();
+            admissionLifetime = buildingPlacementAdmission.Lifetime;
+            if (!IsSyncEnabled || !IsOnline || IsHost) return true;
+            if (sequenceOperation == null || !IsSyncSequenceOperationCurrent(sequenceOperation))
+                return false;
+            if (!buildingPlacementAdmission.TryReserve(
+                    pendingBuildingPlacements.Count, MaxPendingBuildingPlacements,
+                    out admissionLifetime))
+            {
+                CoopMod.Logger.LogWarning(
+                    $"{LogPrefix} Paused a building placement while {MaxPendingBuildingPlacements} " +
+                    "committed requests await host answers.");
+                try
+                {
+                    GraveyardKeeperCoop.Utils.ChatManager.AddMessage(
+                        "[System] Building placement is waiting for the host. Try again when earlier placements are confirmed.");
+                }
+                catch (Exception) { }
+                return false;
+            }
+            reserved = true;
+            if (!IsSyncSequenceOperationCurrent(sequenceOperation))
+            {
+                buildingPlacementAdmission.Release(admissionLifetime);
+                reserved = false;
+                return false;
+            }
+            return true;
+        }
+
+        internal bool IsBuildingPlacementSequenceCurrent(object sequenceOperation) =>
+            sequenceOperation != null && IsSyncSequenceOperationCurrent(sequenceOperation);
+
+        internal void ReleaseBuildingPlacementAdmission(object admissionLifetime)
+        {
+            buildingPlacementAdmission.Release(admissionLifetime);
+        }
+
+        private void SendNextBuildingPlacement()
+        {
+            if (IsHost || inFlightBuildingPlacementId != 0L || pendingBuildingPlacements.Count == 0)
+                return;
+            PendingBuildingPlacement oldest = null;
+            foreach (PendingBuildingPlacement candidate in pendingBuildingPlacements.Values)
+                if (candidate != null &&
+                    (oldest == null || candidate.TemporaryUniqueId > oldest.TemporaryUniqueId))
+                    oldest = candidate;
+            if (oldest == null) return;
+            inFlightBuildingPlacementId = oldest.TemporaryUniqueId;
+            SendBuildingPlacementRequest(oldest);
         }
 
         private void SendBuildingPlacementRequest(PendingBuildingPlacement pending)
         {
-            if (pending?.Wgo == null ||
-                !TrySerializeWgo(pending.Wgo, out string json))
+            object sequenceOperation = pending?.SequenceOperation ?? CaptureSyncSequenceOperation();
+            if (pending == null || ReferenceEquals(pending.Wgo, null) ||
+                sequenceOperation == null)
             {
                 return;
             }
+            string json = pending.RequestJson;
+            if (string.IsNullOrEmpty(json)) return;
+            if (!TryReserveNextSequence(sequenceOperation, out uint sequence)) return;
 
             byte[] jsonBytes = Encoding.UTF8.GetBytes(json);
             using (var stream = new MemoryStream(jsonBytes.Length + 48))
@@ -527,13 +717,15 @@ namespace GraveyardKeeperCoop.Multiplayer
             {
                 writer.Write(PayloadVersion);
                 writer.Write(SubBuildingPlacementRequest);
-                writer.Write(NextSequence++);
+                writer.Write(sequence);
                 writer.Write(pending.TemporaryUniqueId);
-                writer.Write(pending.Wgo.obj_id ?? string.Empty);
+                writer.Write(pending.RequestObjId ?? string.Empty);
                 writer.Write(jsonBytes.Length);
                 writer.Write(jsonBytes);
+                SpawnSyncZoneTakeRules.Write(writer, pending.ZoneTake);
                 writer.Flush();
-                SteamP2PManager.Instance?.SendSpawnSyncToHost(stream.ToArray());
+                SteamP2PManager.Instance?.SendSpawnSyncToHost(stream.ToArray(),
+                    () => IsSyncSequenceOperationCurrent(sequenceOperation));
             }
 
             pending.Attempts++;
@@ -541,8 +733,8 @@ namespace GraveyardKeeperCoop.Multiplayer
             string action = pending.Attempts == 1 ? "Requested" : "Retried";
             CoopMod.Logger.LogInfo(
                 $"{LogPrefix} {action} canonical building placement: " +
-                $"temp_uid={pending.TemporaryUniqueId}, obj_id={pending.Wgo.obj_id}, " +
-                $"pos={pending.Wgo.transform.position}, attempt={pending.Attempts}");
+                $"temp_uid={pending.TemporaryUniqueId}, " +
+                $"attempt={pending.Attempts}");
         }
 
         /// <summary>
@@ -552,11 +744,14 @@ namespace GraveyardKeeperCoop.Multiplayer
         /// </summary>
         internal void QueueHostWgoSpawn(WorldGameObject wgo)
         {
+            object sequenceOperation = CaptureSyncSequenceOperation();
             if (!IsSyncEnabled || !IsOnline || !IsHost ||
                 IsApplyingCanonicalWgoState || wgo == null || wgo.is_removed ||
                 wgo.unique_id <= 0L || wgo.is_player ||
                 wgo.GetComponent<PlayerComponent>() != null ||
-                string.IsNullOrEmpty(wgo.obj_id) || wgo.obj_id == "0")
+                string.IsNullOrEmpty(wgo.obj_id) || wgo.obj_id == "0" ||
+                sequenceOperation == null ||
+                !IsSyncSequenceOperationCurrent(sequenceOperation))
             {
                 return;
             }
@@ -565,6 +760,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 new PendingHostWgoSpawn
                 {
                     Wgo = wgo,
+                    SequenceOperation = sequenceOperation,
                     SendAt = Time.realtimeSinceStartup + HostSpawnSettleSeconds
                 };
         }
@@ -588,7 +784,8 @@ namespace GraveyardKeeperCoop.Multiplayer
 
                 pendingHostWgoSpawns.Remove(instanceId);
                 WorldGameObject wgo = pending.Wgo;
-                if (wgo == null || wgo.is_removed || wgo.unique_id <= 0L)
+                if (wgo == null || wgo.is_removed || wgo.unique_id <= 0L ||
+                    !IsSyncSequenceOperationCurrent(pending.SequenceOperation))
                     continue;
 
                 SendWgoSpawned(wgo);
@@ -599,12 +796,196 @@ namespace GraveyardKeeperCoop.Multiplayer
         }
 
         /// <summary>
+        /// Host, note DE: the origin of a spawn that a guest's scene write created on this host. The object's settled broadcast
+        /// (<see cref="SendWgoSpawned"/>) then leaves that origin out, since the origin takes the object from the scene answer.
+        /// </summary>
+        internal void NoteSceneSpawnOrigin(long uniqueId, ulong originSteamId)
+        {
+            if (!IsHost || uniqueId <= 0L || originSteamId == 0UL)
+                return;
+            sceneSpawnOrigins[uniqueId] = originSteamId;
+        }
+
+        private CSteamID? TakeSceneSpawnOrigin(long uniqueId)
+        {
+            if (!sceneSpawnOrigins.TryGetValue(uniqueId, out ulong origin))
+                return null;
+            sceneSpawnOrigins.Remove(uniqueId);
+            return new CSteamID(origin);
+        }
+
+        /// <summary>
+        /// Guest, note DE: gives the object the native spawn just created a temporary ID, before its scene write is sent, so the
+        /// object is not held under a sequence ID another machine may use. Returns that ID, or 0 with the object unchanged.
+        /// </summary>
+        internal long ReserveSceneSpawnTemporaryId(WorldGameObject wgo)
+        {
+            if (!IsSyncEnabled || !IsOnline || IsHost || wgo == null || wgo.is_removed ||
+                wgo.unique_id <= 0L || IsTemporaryPlacementId(wgo.unique_id))
+                return 0L;
+            long temporaryUniqueId = AllocateTemporaryPlacementId();
+            if (temporaryUniqueId == 0L || !TryRemapWgoUniqueId(wgo, temporaryUniqueId))
+                return 0L;
+            return temporaryUniqueId;
+        }
+
+        /// <summary>
+        /// Guest, note DE: the scene write was not taken, so nothing will answer it. Its record goes, and the object returns to
+        /// the ID the native spawn gave it. Nothing changes when the object already holds another ID.
+        /// </summary>
+        internal void ReleaseSceneSpawnTemporaryId(WorldGameObject wgo, long temporaryUniqueId, long nativeUniqueId)
+        {
+            pendingSceneSpawns.Forget(temporaryUniqueId);
+            if (wgo == null || wgo.is_removed || wgo.unique_id != temporaryUniqueId || nativeUniqueId <= 0L)
+                return;
+            TryRemapWgoUniqueId(wgo, nativeUniqueId);
+        }
+
+        /// <summary>
+        /// Guest, note DE: a scene spawn's write is about to go out, so its creation is recorded first, under the temporary ID
+        /// just reserved for it. The host's answer to that write names the canonical ID of what it created, and an answer that
+        /// came back at once would find nothing to apply to. A write the lane does not take removes the record again
+        /// (<see cref="ReleaseSceneSpawnTemporaryId"/>), and so does every answer, since an answer is delivered once per write.
+        /// </summary>
+        internal void NoteSceneSpawnWrite(WorldGameObject wgo, long temporaryUniqueId, string objId, Vector3 position)
+        {
+            if (!IsSyncEnabled || !IsOnline || IsHost || wgo == null || wgo.is_removed ||
+                wgo.unique_id != temporaryUniqueId || string.IsNullOrEmpty(objId))
+                return;
+            object sequenceOperation = CaptureSyncSequenceOperation();
+            if (sequenceOperation == null || !IsSyncSequenceOperationCurrent(sequenceOperation))
+                return;
+            if (!pendingSceneSpawns.Record(
+                    SpawnSyncCreation.Taken(
+                        wgo, temporaryUniqueId, objId, position.x, position.y, position.z, sequenceOperation),
+                    out SpawnSyncCreation dropped) ||
+                dropped == null)
+                return;
+            // The book is full, so the oldest creation gives up its answer: its object keeps its temporary ID.
+            if (evictedSceneSpawns.Record())
+                CoopMod.Logger.LogWarning(
+                    $"{LogPrefix} Dropped the oldest scene spawn record to make room, keeping " +
+                    $"{SpawnSyncSceneSpawnBook.Capacity}: temp_uid={dropped.TemporaryUniqueId}, " +
+                    $"obj_id '{LaneObserver.Name(dropped.ObjId)}'; that object keeps its temporary ID " +
+                    $"(so far: {evictedSceneSpawns.Count})");
+        }
+
+        // A scene spawn whose object is destroyed or flagged for removal, or whose session ended, has no answer left that
+        // could apply to it. About once a second such records are forgotten. Only sure signals count here: a registry that
+        // is merely dirty, or an object that moved under another ID, must not look like a lost object and cost a creation
+        // its answer.
+        private bool SceneSpawnEnded(SpawnSyncCreation creation)
+        {
+            var wgo = creation.Wgo as WorldGameObject;
+            return wgo == null || wgo.is_removed ||
+                   !IsSyncSequenceOperationCurrent(creation.SequenceOperation);
+        }
+
+        private void ForgetEndedSceneSpawns(float now)
+        {
+            if (pendingSceneSpawns.Count == 0 || now < nextSceneSpawnSweepAt)
+                return;
+            nextSceneSpawnSweepAt = now + SceneSpawnSweepSeconds;
+            pendingSceneSpawns.ForgetWhere(SceneSpawnEnded);
+        }
+
+        /// <summary>
+        /// Guest, note DE: the applied spawn's answer gives the object its canonical ID, by the rule both handlers share
+        /// (<see cref="SpawnSyncIdSwap"/>): the ID must be free, or the object under it must be a proven copy of this creation,
+        /// which is then discarded while the guest's object keeps its state. Any other holder of the ID refuses the adoption, and the
+        /// object stays under its temporary ID. An answer is delivered once per write, so it takes the creation's record here
+        /// whatever it says, and it applies only to that record and its own object. A refused answer changes nothing else.
+        /// </summary>
+        internal void ApplySceneSpawnAnswer(WorldGameObject wgo, long temporaryUniqueId, string objId, byte code, long canonicalUniqueId)
+        {
+            // An answer is delivered once per write, so its record is taken here, whatever the answer says (note DE).
+            if (!pendingSceneSpawns.Take(temporaryUniqueId, out SpawnSyncCreation creation) ||
+                !ReferenceEquals(creation.Wgo, wgo))
+                return;
+            // An answer that names the ID the object already holds changes nothing.
+            if (!SceneWriteWire.CarriesSpawnedId(code) || canonicalUniqueId <= 0L || IsTemporaryPlacementId(canonicalUniqueId) ||
+                wgo == null || wgo.is_removed || wgo.unique_id != temporaryUniqueId || wgo.obj_id != objId)
+                return;
+            ApplyRemote(() =>
+            {
+                if (wgo.is_removed || wgo.unique_id != temporaryUniqueId)
+                    return;
+                // The object is gone from under its temporary ID, so nothing is left for an answer to apply to.
+                if (!ReferenceEquals(WorldMap.GetWorldGameObjectByUniqueId(temporaryUniqueId, false), wgo))
+                    return;
+                bool wasApplying = IsApplyingCanonicalWgoState;
+                IsApplyingCanonicalWgoState = true;
+                try
+                {
+                    SpawnSyncIdSwap.Outcome adoption = SpawnSyncIdSwap.TrySwap(
+                        IdSwapWorld(WriteSceneSpawnAnswerLine),
+                        creation,
+                        canonicalUniqueId,
+                        () => IsSyncSequenceOperationCurrent(creation.SequenceOperation)
+                            ? null
+                            : "the sync session changed");
+                    if (!adoption.Adopted)
+                        return;
+                    CoopMod.Logger.LogInfo(
+                        $"{LogPrefix} Adopted canonical ID for scene spawn: temp_uid={temporaryUniqueId}, " +
+                        $"canonical_uid={canonicalUniqueId}, obj_id={objId}");
+                }
+                finally
+                {
+                    IsApplyingCanonicalWgoState = wasApplying;
+                }
+            });
+        }
+
+        // The scene spawn answer is delivered once per write, so each of its lines is written once: there is nothing to count.
+        private void WriteSceneSpawnAnswerLine(string kind, string line) =>
+            CoopMod.Logger.LogWarning($"{LogPrefix} {line}");
+
+        // The game as <see cref="SpawnSyncIdSwap"/> reads and changes it: the map names the object an ID is registered under,
+        // the registry pins an exact registration, and every change of ID goes through the remap primitive. The caller says how
+        // a refusal is written: the scene spawn answer writes each of its lines, the placement answer counts its lines by kind.
+        private SpawnSyncIdSwapWorld IdSwapWorld(Action<string, string> warn)
+        {
+            WGORegistry registry = WGORegistry.Instance;
+            return new SpawnSyncIdSwapWorld
+            {
+                Registered = uniqueId => WorldMap.GetWorldGameObjectByUniqueId(uniqueId, false),
+                IdOf = target => ((WorldGameObject)target).unique_id,
+                IsGone = target => target == null || (WorldGameObject)target == null,
+                ObjIdOf = target => ((WorldGameObject)target).obj_id,
+                PositionOf = (object target, out float x, out float y, out float z) =>
+                {
+                    Vector3 position = ((WorldGameObject)target).transform.position;
+                    x = position.x;
+                    y = position.y;
+                    z = position.z;
+                },
+                TryPin = (target, uniqueId) =>
+                {
+                    object pin;
+                    return registry != null &&
+                           registry.TryCaptureCurrentRegistrationIncarnation((WorldGameObject)target, uniqueId, out pin)
+                        ? pin
+                        : null;
+                },
+                PinHolds = (target, uniqueId, pin) =>
+                    registry != null &&
+                    registry.IsCurrentRegistrationIncarnation((WorldGameObject)target, uniqueId, pin),
+                AllocateSpareId = AllocateTemporaryPlacementId,
+                Remap = (target, uniqueId) => TryRemapWgoUniqueId((WorldGameObject)target, uniqueId),
+                Destroy = target => RemoveWgoInstanceWithoutSync((WorldGameObject)target),
+                Warn = warn
+            };
+        }
+
+        /// <summary>
         /// A client-owned FlowScript can create a story NPC that does not exist on the
         /// host yet. Queue the request until the current Flow call stack has unwound so
         /// follow-up nodes have time to assign the actor's custom tag and initial state.
         /// </summary>
         internal void RequestCanonicalCutsceneActorSpawn(WorldGameObject wgo)
         {
+            object sequenceOperation = CaptureSyncSequenceOperation();
             if (!IsSyncEnabled || !IsOnline || IsHost ||
                 IsApplyingCanonicalWgoState || wgo == null || wgo.is_removed ||
                 wgo.is_player || wgo.GetComponent<PlayerComponent>() != null ||
@@ -613,7 +994,8 @@ namespace GraveyardKeeperCoop.Multiplayer
                 !(GraveyardKeeperCoop.Patches.CutsceneSyncPatches
                       .HasLocalNpcVisualAuthority() ||
                   GraveyardKeeperCoop.Patches.NpcInteractionSyncPatches
-                      .HasLocalNpcVisualAuthority()))
+                      .HasLocalNpcVisualAuthority()) || sequenceOperation == null ||
+                !IsSyncSequenceOperationCurrent(sequenceOperation))
             {
                 return;
             }
@@ -626,6 +1008,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 new PendingCutsceneActorSpawn
                 {
                     Wgo = wgo,
+                    SequenceOperation = sequenceOperation,
                     SendAt = Time.realtimeSinceStartup + 0.05f
                 };
         }
@@ -649,24 +1032,52 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
+            if (!NativeWgoIdResolver.TryBindCurrentTarget(
+                    wgo, out NativeWgoIdResolver.Binding targetIdentity))
+                return;
+
+            object sequenceOperation = CaptureSyncSequenceOperation();
+            if (sequenceOperation == null ||
+                !IsSyncSequenceOperationCurrent(sequenceOperation) ||
+                !SpawnSyncNativeTargetPolicy.IsCurrent(targetIdentity, wgo)) return;
+
             ulong originSteamId = SteamUser.GetSteamID().m_SteamID;
             byte subType = IsHost
                 ? SubCanonicalInteractionEvents
                 : SubInteractionEventsRequest;
+            if (!TryReserveNextSequence(sequenceOperation, out uint sequence)) return;
+            if (!SpawnSyncNativeTargetPolicy.IsCurrent(targetIdentity, wgo) ||
+                !IsSyncSequenceOperationCurrent(sequenceOperation)) return;
             byte[] payload = SerializeInteractionEvents(
                 subType,
-                NextSequence++,
+                sequence,
                 originSteamId,
                 wgo);
 
             if (IsHost)
-                SteamP2PManager.Instance?.BroadcastSpawnSync(payload);
+                SteamP2PManager.Instance?.BroadcastSpawnSync(payload,
+                    () => IsSyncSequenceOperationCurrent(sequenceOperation) &&
+                        SpawnSyncNativeTargetPolicy.IsCurrent(targetIdentity, wgo));
             else
-                SteamP2PManager.Instance?.SendSpawnSyncToHost(payload);
+                SteamP2PManager.Instance?.SendSpawnSyncToHost(payload,
+                    () => IsSyncSequenceOperationCurrent(sequenceOperation) &&
+                        SpawnSyncNativeTargetPolicy.IsCurrent(targetIdentity, wgo));
 
-            CoopMod.Logger.LogInfo(
-                $"{LogPrefix} Sent interaction-event state: uid={wgo.unique_id}, " +
-                $"obj_id={wgo.obj_id}, events={wgo.custom_interaction_events?.Count ?? 0}");
+            if (SpawnSyncNativeTargetPolicy.IsCurrent(targetIdentity, wgo))
+                CoopMod.Logger.LogInfo(
+                    $"{LogPrefix} Sent interaction-event state: uid={wgo.unique_id}, " +
+                    $"obj_id={wgo.obj_id}, events={wgo.custom_interaction_events?.Count ?? 0}");
+        }
+
+        /// <summary>
+        /// A story node removed one queued event from a world object. Only the
+        /// host announces it, as the full event list through the same lane as an
+        /// add. A member's removal stays local, as before.
+        /// </summary>
+        internal void NotifyInteractionEventRemoved(WorldGameObject wgo, bool removed)
+        {
+            if (!StoryFlowSharedWrites.ShouldAnnounceRemoval(removed, IsHost)) return;
+            NotifyInteractionEventsChanged(wgo);
         }
 
         private void FlushPendingCutsceneActorSpawns(float now)
@@ -689,11 +1100,15 @@ namespace GraveyardKeeperCoop.Multiplayer
 
                 pendingCutsceneActorSpawns.Remove(instanceId);
                 WorldGameObject wgo = pending.Wgo;
+                object sequenceOperation = CaptureSyncSequenceOperation();
                 if (wgo == null || wgo.is_removed ||
+                    sequenceOperation == null ||
+                    !IsSyncSequenceOperationCurrent(pending.SequenceOperation) ||
                     !TrySerializeWgo(wgo, out string json))
                 {
                     continue;
                 }
+                if (!TryReserveNextSequence(sequenceOperation, out uint sequence)) continue;
 
                 byte[] jsonBytes = Encoding.UTF8.GetBytes(json);
                 using (var stream = new MemoryStream(jsonBytes.Length + 48))
@@ -701,15 +1116,15 @@ namespace GraveyardKeeperCoop.Multiplayer
                 {
                     writer.Write(PayloadVersion);
                     writer.Write(SubCutsceneActorSpawnRequest);
-                    writer.Write(NextSequence++);
+                    writer.Write(sequence);
                     writer.Write(wgo.unique_id);
                     writer.Write(wgo.obj_id ?? string.Empty);
                     writer.Write(wgo.gameObject.activeSelf);
                     writer.Write(jsonBytes.Length);
                     writer.Write(jsonBytes);
                     writer.Flush();
-                    SteamP2PManager.Instance?.SendSpawnSyncToHost(
-                        stream.ToArray());
+                    SteamP2PManager.Instance?.SendSpawnSyncToHost(stream.ToArray(),
+                        () => IsSyncSequenceOperationCurrent(sequenceOperation));
                 }
 
                 sentCutsceneActorSpawns.Add(instanceId);
@@ -727,7 +1142,13 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (!IsHost) return;
             if (wgo == null) return;
 
+            object sequenceOperation = CaptureSyncSequenceOperation();
+            if (sequenceOperation == null) return;
+
             if (!TrySerializeWgo(wgo, out string json)) return;
+            uint incarnation = WGOStateSync.Instance?.CreateIncarnation(wgo.unique_id) ?? 0U;
+            if (incarnation == 0U) return;
+            if (!TryReserveNextSequence(sequenceOperation, out uint sequence)) return;
             byte[] jsonBytes = Encoding.UTF8.GetBytes(json);
 
             using (var stream = new MemoryStream(jsonBytes.Length + 32))
@@ -735,19 +1156,91 @@ namespace GraveyardKeeperCoop.Multiplayer
             {
                 bw.Write(PayloadVersion);
                 bw.Write(SubWgoSpawned);
-                bw.Write(NextSequence++);
+                bw.Write(sequence);
                 bw.Write(wgo.unique_id);
+                bw.Write(incarnation);
                 bw.Write(wgo.obj_id ?? "");
                 bw.Write(jsonBytes.Length);
                 bw.Write(jsonBytes);
                 bw.Flush();
-                SteamP2PManager.Instance?.BroadcastSpawnSync(stream.ToArray());
+                // A guest's scene spawn takes its object from the scene answer, so its origin gets no second copy (note DE).
+                CSteamID? except = TakeSceneSpawnOrigin(wgo.unique_id);
+                SteamP2PManager.Instance?.BroadcastSpawnSync(stream.ToArray(),
+                    () => IsSyncSequenceOperationCurrent(sequenceOperation), except);
             }
 
             CoopMod.Logger.LogInfo(
                 $"{LogPrefix} Sent WgoSpawned: uid={wgo.unique_id}, " +
                 $"obj_id={wgo.obj_id}, tag={wgo.custom_tag}");
         }
+
+        /// <summary>
+        /// Host, guide F3: sends each live tavern visitor object (the engine's visitors and the event visitors in the tavern zone)
+        /// once to one joining peer, in the frame of <see cref="SendWgoSpawned"/>. The incarnation is the one this host already
+        /// holds for the object (never a new one, which would make the other copies stale), so a visitor destroyed since keeps
+        /// its removal and cannot come back. Nothing is sent to any other peer, and nothing moves or runs on the host.
+        /// Returns the number of frames handed to the transport.
+        /// </summary>
+        internal int SendLiveTavernVisitorsTo(CSteamID peer, Func<bool> isStillCurrent)
+        {
+            if (!IsSyncEnabled || !IsOnline || !IsHost) return 0;
+            if (peer == CSteamID.Nil || isStillCurrent == null || !isStillCurrent()) return 0;
+            object sequenceOperation = CaptureSyncSequenceOperation();
+            if (sequenceOperation == null) return 0;
+
+            PlayersTavernEngine engine = CurrentTavernEngine();
+            if (engine == null) return 0;
+            WorldZone zone = WorldZone.GetZoneByID(TavernVisitorArrivals.TavernZoneId, false);
+            List<WorldGameObject> visitors = TavernVisitorArrivals.SelectLiveVisitors(
+                engine, zone?.GetZoneWGOs(), out int omitted);
+            if (omitted > 0)
+                CoopMod.Logger.LogWarning(
+                    $"{LogPrefix} Tavern visitors over the entry limit were not sent to {peer}: omitted={omitted}");
+
+            Func<bool> current = () => isStillCurrent() && IsHost && IsSyncSequenceOperationCurrent(sequenceOperation) &&
+                                       ReferenceEquals(CurrentTavernEngine(), engine);
+            int sent = 0;
+            foreach (WorldGameObject visitor in visitors)
+            {
+                if (!current()) break;
+                long uniqueId = visitor.unique_id;
+                // Immediately before each frame: the object is still the registered live object of that id.
+                if (!TavernVisitorArrivals.IsLive(visitor, uniqueId) ||
+                    !ReferenceEquals(WorldMap.GetWorldGameObjectByUniqueId(uniqueId, false), visitor)) continue;
+                if (!TrySerializeWgo(visitor, out string json)) continue;
+                uint incarnation = WGOStateSync.Instance?.IncarnationFor(uniqueId) ?? 0U;
+                if (incarnation == 0U) continue;
+                // The capture is a native call: the object must still be the live registered one when the frame is written.
+                if (!current() || !TavernVisitorArrivals.IsLive(visitor, uniqueId) ||
+                    !ReferenceEquals(WorldMap.GetWorldGameObjectByUniqueId(uniqueId, false), visitor)) continue;
+                if (!TryReserveNextSequence(sequenceOperation, out uint sequence)) break;
+                byte[] jsonBytes = Encoding.UTF8.GetBytes(json);
+
+                using (var stream = new MemoryStream(jsonBytes.Length + 32))
+                using (var writer = new BinaryWriter(stream, Encoding.UTF8))
+                {
+                    writer.Write(PayloadVersion);
+                    writer.Write(SubWgoSpawned);
+                    writer.Write(sequence);
+                    writer.Write(uniqueId);
+                    writer.Write(incarnation);
+                    writer.Write(visitor.obj_id ?? "");
+                    writer.Write(jsonBytes.Length);
+                    writer.Write(jsonBytes);
+                    writer.Flush();
+                    if (SteamP2PManager.Instance != null &&
+                        SteamP2PManager.Instance.SendSpawnSyncToPeer(peer, stream.ToArray(), current))
+                        sent++;
+                }
+            }
+
+            CoopMod.Logger.LogInfo(
+                $"{LogPrefix} Sent live tavern visitors to {peer}: sent={sent}, candidates={visitors.Count}");
+            return sent;
+        }
+
+        private static PlayersTavernEngine CurrentTavernEngine() =>
+            MainGame.game_started ? MainGame.me?.save?.players_tavern_engine : null;
 
         internal void SendWgoReplaced(long oldUniqueId, WorldGameObject newWgo)
         {
@@ -756,7 +1249,13 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (!IsHost) return;
             if (newWgo == null) return;
 
+            object sequenceOperation = CaptureSyncSequenceOperation();
+            if (sequenceOperation == null) return;
+
             if (!TrySerializeWgo(newWgo, out string json)) return;
+            uint incarnation = WGOStateSync.Instance?.CreateIncarnation(newWgo.unique_id) ?? 0U;
+            if (incarnation == 0U) return;
+            if (!TryReserveNextSequence(sequenceOperation, out uint sequence)) return;
             byte[] jsonBytes = Encoding.UTF8.GetBytes(json);
 
             using (var stream = new MemoryStream(jsonBytes.Length + 40))
@@ -764,14 +1263,16 @@ namespace GraveyardKeeperCoop.Multiplayer
             {
                 bw.Write(PayloadVersion);
                 bw.Write(SubWgoReplaced);
-                bw.Write(NextSequence++);
+                bw.Write(sequence);
                 bw.Write(oldUniqueId);
                 bw.Write(newWgo.unique_id);
+                bw.Write(incarnation);
                 bw.Write(newWgo.obj_id ?? "");
                 bw.Write(jsonBytes.Length);
                 bw.Write(jsonBytes);
                 bw.Flush();
-                SteamP2PManager.Instance?.BroadcastSpawnSync(stream.ToArray());
+                SteamP2PManager.Instance?.BroadcastSpawnSync(stream.ToArray(),
+                    () => IsSyncSequenceOperationCurrent(sequenceOperation));
             }
 
             CoopMod.Logger.LogInfo($"{LogPrefix} Sent WgoReplaced: old_uid={oldUniqueId}, new_uid={newWgo.unique_id}, obj_id={newWgo.obj_id}");
@@ -782,6 +1283,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             string oldObjId,
             WorldGameObject newWgo)
         {
+            object sequenceOperation = CaptureSyncSequenceOperation();
             if (!IsSyncEnabled ||
                 !IsOnline ||
                 IsApplyingCanonicalWgoState ||
@@ -790,7 +1292,8 @@ namespace GraveyardKeeperCoop.Multiplayer
                 newWgo.GetComponent<PlayerComponent>() != null ||
                 string.IsNullOrEmpty(newWgo.obj_id) ||
                 newWgo.obj_id == "0" ||
-                string.Equals(oldObjId, newWgo.obj_id, StringComparison.Ordinal))
+                string.Equals(oldObjId, newWgo.obj_id, StringComparison.Ordinal) ||
+                sequenceOperation == null)
             {
                 return;
             }
@@ -800,6 +1303,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             {
                 return;
             }
+            if (!IsSyncSequenceOperationCurrent(sequenceOperation)) return;
 
             if (IsHost)
             {
@@ -825,6 +1329,7 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             if (!TrySerializeWgo(newWgo, out string json))
                 return;
+            if (!TryReserveNextSequence(sequenceOperation, out uint sequence)) return;
 
             byte[] jsonBytes = Encoding.UTF8.GetBytes(json);
             using (var stream = new MemoryStream(jsonBytes.Length + 40))
@@ -832,15 +1337,15 @@ namespace GraveyardKeeperCoop.Multiplayer
             {
                 writer.Write(PayloadVersion);
                 writer.Write(SubWgoReplaceRequest);
-                writer.Write(NextSequence++);
+                writer.Write(sequence);
                 writer.Write(oldUniqueId);
                 writer.Write(newWgo.unique_id);
                 writer.Write(newWgo.obj_id ?? "");
                 writer.Write(jsonBytes.Length);
                 writer.Write(jsonBytes);
                 writer.Flush();
-                SteamP2PManager.Instance?.SendSpawnSyncToHost(
-                    stream.ToArray());
+                SteamP2PManager.Instance?.SendSpawnSyncToHost(stream.ToArray(),
+                    () => IsSyncSequenceOperationCurrent(sequenceOperation));
             }
 
             CoopMod.Logger.LogInfo(
@@ -860,9 +1365,11 @@ namespace GraveyardKeeperCoop.Multiplayer
             GDPoint gdPoint,
             bool routeCompleted = false)
         {
+            object sequenceOperation = CaptureSyncSequenceOperation();
             if (!IsSyncEnabled || !IsOnline || IsHost ||
                 IsApplyingCanonicalFlowPlacement || wgo == null || gdPoint == null ||
-                wgo.is_player || wgo.GetComponent<PlayerComponent>() != null)
+                wgo.is_player || wgo.GetComponent<PlayerComponent>() != null ||
+                sequenceOperation == null)
             {
                 return;
             }
@@ -870,20 +1377,30 @@ namespace GraveyardKeeperCoop.Multiplayer
             string gdTag = gdPoint.gd_tag;
             if (string.IsNullOrEmpty(gdTag))
                 return;
+            if (!NativeWgoIdResolver.TryBindCurrentTarget(
+                    wgo, out NativeWgoIdResolver.Binding targetIdentity)) return;
+            if (!IsSyncSequenceOperationCurrent(sequenceOperation) ||
+                !NativeWgoIdResolver.IsCurrentTarget(targetIdentity, wgo) ||
+                !TryReserveNextSequence(sequenceOperation, out uint sequence) ||
+                !NativeWgoIdResolver.IsCurrentTarget(targetIdentity, wgo) ||
+                !IsSyncSequenceOperationCurrent(sequenceOperation)) return;
 
             byte[] payload = SerializeFlowPlacement(
                 SubFlowPlacementRequest,
-                NextSequence++,
+                sequence,
                 wgo,
                 gdTag,
-                wgo.gameObject.activeSelf,
+                FlowPlacementActivity.ActiveForPlacement(wgo),
                 routeCompleted);
-            SteamP2PManager.Instance?.SendSpawnSyncToHost(payload);
+            SteamP2PManager.Instance?.SendSpawnSyncToHost(payload,
+                () => IsSyncSequenceOperationCurrent(sequenceOperation) &&
+                    NativeWgoIdResolver.IsCurrentTarget(targetIdentity, wgo));
 
-            CoopMod.Logger.LogInfo(
-                $"{LogPrefix} Requested canonical Flow placement: uid={wgo.unique_id}, " +
-                $"obj_id={wgo.obj_id}, gd_point={gdTag}, " +
-                $"active={wgo.gameObject.activeSelf}, route_completed={routeCompleted}");
+            if (NativeWgoIdResolver.IsCurrentTarget(targetIdentity, wgo))
+                CoopMod.Logger.LogInfo(
+                    $"{LogPrefix} Requested canonical Flow placement: uid={wgo.unique_id}, " +
+                    $"obj_id={wgo.obj_id}, gd_point={gdTag}, " +
+                    $"active={wgo.gameObject.activeSelf}, route_completed={routeCompleted}");
         }
 
         /// <summary>
@@ -895,6 +1412,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             WorldGameObject bishop,
             GDPoint stockPoint)
         {
+            object sequenceOperation = CaptureSyncSequenceOperation();
             if (!IsSyncEnabled || !IsOnline || !IsHost ||
                 IsApplyingCanonicalFlowPlacement || bishop == null ||
                 stockPoint == null || bishop.unique_id <= 0L ||
@@ -905,10 +1423,13 @@ namespace GraveyardKeeperCoop.Multiplayer
                 !string.Equals(
                     stockPoint.gd_tag,
                     "gd_stock_bishop",
-                    StringComparison.Ordinal))
+                    StringComparison.Ordinal) || sequenceOperation == null)
             {
                 return;
             }
+
+            if (!NativeWgoIdResolver.TryBindCurrentTarget(
+                    bishop, out NativeWgoIdResolver.Binding targetIdentity)) return;
 
             float now = Time.realtimeSinceStartup;
             if (lastBishopStockBroadcastAt.TryGetValue(
@@ -918,28 +1439,93 @@ namespace GraveyardKeeperCoop.Multiplayer
             {
                 return;
             }
+            if (!NativeWgoIdResolver.IsCurrentTarget(targetIdentity, bishop)) return;
             lastBishopStockBroadcastAt[bishop.unique_id] = now;
 
             ChunkedGameObject chunk =
                 bishop.GetComponent<ChunkedGameObject>();
+            if (!NativeWgoIdResolver.IsCurrentTarget(targetIdentity, bishop)) return;
             if (chunk != null)
             {
                 chunk.active_now_because_of_movement = false;
+                if (!NativeWgoIdResolver.IsCurrentTarget(targetIdentity, bishop)) return;
                 chunk.RecalculateChunk();
+                if (!NativeWgoIdResolver.IsCurrentTarget(targetIdentity, bishop)) return;
             }
+
+            if (!IsSyncSequenceOperationCurrent(sequenceOperation) ||
+                !NativeWgoIdResolver.IsCurrentTarget(targetIdentity, bishop) ||
+                !TryReserveNextSequence(sequenceOperation, out uint sequence) ||
+                !NativeWgoIdResolver.IsCurrentTarget(targetIdentity, bishop) ||
+                !IsSyncSequenceOperationCurrent(sequenceOperation)) return;
 
             byte[] payload = SerializeFlowPlacement(
                 SubCanonicalFlowPlacement,
-                NextSequence++,
+                sequence,
                 bishop,
                 stockPoint.gd_tag,
                 bishop.gameObject.activeSelf,
                 routeCompleted: true);
-            SteamP2PManager.Instance?.BroadcastSpawnSync(payload);
-            CoopMod.Logger.LogInfo(
-                $"{LogPrefix} Host broadcast Bishop stock placement: " +
-                $"uid={bishop.unique_id}, gd_point={stockPoint.gd_tag}, " +
-                $"active={bishop.gameObject.activeSelf}");
+            SteamP2PManager.Instance?.BroadcastSpawnSync(payload,
+                () => IsSyncSequenceOperationCurrent(sequenceOperation) &&
+                    NativeWgoIdResolver.IsCurrentTarget(targetIdentity, bishop));
+            if (NativeWgoIdResolver.IsCurrentTarget(targetIdentity, bishop))
+                CoopMod.Logger.LogInfo(
+                    $"{LogPrefix} Host broadcast Bishop stock placement: " +
+                    $"uid={bishop.unique_id}, gd_point={stockPoint.gd_tag}, " +
+                    $"active={bishop.gameObject.activeSelf}");
+        }
+
+        /// <summary>
+        /// Host: a Flow node of a scene this host runs moved an NPC straight to a GD point (Flow_SpawnNPCFromStock
+        /// putting the bishop at his arrival point). Members run no copy of the host's scene, so they kept the NPC
+        /// where it was and the scene's next walk started from there (the bishop walked from town on a member's
+        /// screen). Sends the canonical placement a member's request gets, ahead of that walk on the same lane.
+        /// </summary>
+        internal void BroadcastHostFlowPlacement(WorldGameObject wgo, GDPoint gdPoint)
+        {
+            object sequenceOperation = CaptureSyncSequenceOperation();
+            if (!IsSyncEnabled || !IsOnline || !IsHost ||
+                IsApplyingCanonicalFlowPlacement || wgo == null || gdPoint == null ||
+                wgo.unique_id <= 0L || wgo.is_player ||
+                wgo.GetComponent<PlayerComponent>() != null ||
+                string.IsNullOrEmpty(gdPoint.gd_tag) || sequenceOperation == null ||
+                (OnlineCoopManager.Instance?.RemotePlayerCount ?? 0) <= 0)
+            {
+                return;
+            }
+
+            // A copy of another player's scene places nothing for the others:
+            // that scene's runner sends its own placements.
+            if (GraveyardKeeperCoop.Patches.CutsceneSyncPatches.HasActiveMirroredLocalCutscene() ||
+                GraveyardKeeperCoop.Patches.NpcInteractionSyncPatches.HasActiveMirroredLocalInteraction())
+            {
+                return;
+            }
+
+            if (!NativeWgoIdResolver.TryBindCurrentTarget(
+                    wgo, out NativeWgoIdResolver.Binding targetIdentity)) return;
+            if (!IsSyncSequenceOperationCurrent(sequenceOperation) ||
+                !NativeWgoIdResolver.IsCurrentTarget(targetIdentity, wgo) ||
+                !TryReserveNextSequence(sequenceOperation, out uint sequence) ||
+                !NativeWgoIdResolver.IsCurrentTarget(targetIdentity, wgo) ||
+                !IsSyncSequenceOperationCurrent(sequenceOperation)) return;
+
+            bool active = FlowPlacementActivity.ActiveForPlacement(wgo);
+            byte[] payload = SerializeFlowPlacement(
+                SubCanonicalFlowPlacement,
+                sequence,
+                wgo,
+                gdPoint.gd_tag,
+                active,
+                routeCompleted: false);
+            SteamP2PManager.Instance?.BroadcastSpawnSync(payload,
+                () => IsSyncSequenceOperationCurrent(sequenceOperation) &&
+                    NativeWgoIdResolver.IsCurrentTarget(targetIdentity, wgo));
+            if (NativeWgoIdResolver.IsCurrentTarget(targetIdentity, wgo))
+                CoopMod.Logger.LogInfo(
+                    $"{LogPrefix} Host broadcast Flow placement: uid={wgo.unique_id}, " +
+                    $"obj_id={wgo.obj_id}, gd_point={gdPoint.gd_tag}, active={active}");
         }
 
         /// <summary>
@@ -951,9 +1537,10 @@ namespace GraveyardKeeperCoop.Multiplayer
             WorldGameObject wgo,
             Bounds? suppliedBounds)
         {
+            object sequenceOperation = CaptureSyncSequenceOperation();
             if (!IsSyncEnabled || !IsOnline || wgo == null || wgo.is_removed ||
                 wgo.unique_id <= 0L || string.IsNullOrEmpty(wgo.obj_id) ||
-                wgo.obj_id == "0")
+                wgo.obj_id == "0" || sequenceOperation == null)
             {
                 return true;
             }
@@ -971,6 +1558,9 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (!IsValidPuffFxBounds(bounds))
                 return true;
 
+            if (!IsSyncSequenceOperationCurrent(sequenceOperation) ||
+                !TryReserveNextSequence(sequenceOperation, out uint sequence)) return true;
+
             ulong originSteamId = SteamUser.GetSteamID().m_SteamID;
             if (IsHost)
             {
@@ -980,26 +1570,33 @@ namespace GraveyardKeeperCoop.Multiplayer
                 SteamP2PManager.Instance?.BroadcastSpawnSync(
                     SerializePuffFx(
                         SubCanonicalPuffFx,
-                        NextSequence++,
+                        sequence,
                         originSteamId,
                         wgo,
-                        bounds));
+                        bounds),
+                    () => IsSyncSequenceOperationCurrent(sequenceOperation));
                 return true;
             }
 
             SteamP2PManager.Instance?.SendSpawnSyncToHost(
                 SerializePuffFx(
                     SubPuffFxRequest,
-                    NextSequence++,
+                    sequence,
                     originSteamId,
                     wgo,
-                    bounds));
+                    bounds),
+                () => IsSyncSequenceOperationCurrent(sequenceOperation));
             // The host replays and canonicalizes the effect. Suppress this local copy so
             // mirrored cutscene flows cannot render a second puff before/after the relay.
             return false;
         }
 
         private void OnSpawnSyncReceived(CSteamID senderID, byte[] payload)
+        {
+            RunWithSyncSequenceOperation(() => OnSpawnSyncReceivedCore(senderID, payload));
+        }
+
+        private void OnSpawnSyncReceivedCore(CSteamID senderID, byte[] payload)
         {
             if (!IsSyncEnabled) return;
             if (payload == null || payload.Length == 0) return;
@@ -1025,12 +1622,15 @@ namespace GraveyardKeeperCoop.Multiplayer
 
                     switch (subType)
                     {
+                        // Only the host writes spawned and replaced notices, so
+                        // a client takes them only from the lobby owner, like
+                        // the canonical placements below.
                         case SubWgoSpawned:
-                            if (onlineCoop.IsHost) return;
+                            if (onlineCoop.IsHost || !IsExpectedHost(senderID)) return;
                             HandleWgoSpawned(reader, senderID);
                             break;
                         case SubWgoReplaced:
-                            if (onlineCoop.IsHost) return;
+                            if (onlineCoop.IsHost || !IsExpectedHost(senderID)) return;
                             HandleWgoReplaced(reader, senderID);
                             break;
                         case SubFlowPlacementRequest:
@@ -1092,6 +1692,54 @@ namespace GraveyardKeeperCoop.Multiplayer
                         case SubCanonicalInteractionEvents:
                             if (onlineCoop.IsHost || !IsExpectedHost(senderID)) return;
                             HandleCanonicalInteractionEvents(reader, senderID);
+                            break;
+                        case SubBuildingIntentRequest:
+                            if (!onlineCoop.IsHost) return;
+                            HandleBuildingIntentRequest(reader, senderID);
+                            break;
+                        case SubBuildingIntentDecision:
+                            if (onlineCoop.IsHost || !IsExpectedHost(senderID)) return;
+                            HandleBuildingIntentDecision(reader, senderID);
+                            break;
+                        case SubBuildingIntentDeclined:
+                            if (!onlineCoop.IsHost) return;
+                            HandleBuildingIntentDeclined(reader, senderID);
+                            break;
+                        case SubScheduleNpc:
+                            if (onlineCoop.IsHost || !IsExpectedHost(senderID)) return;
+                            HandleScheduleNpc(reader, senderID);
+                            break;
+                        case SubStoryNpcWalkStart:
+                            if (!onlineCoop.IsHost) return;
+                            HandleStoryWalkStart(reader, senderID);
+                            break;
+                        case SubStoryNpcWalkStop:
+                            if (!onlineCoop.IsHost) return;
+                            HandleStoryWalkStop(reader, senderID);
+                            break;
+                        case SubStoryNpcWalkRelayStart:
+                            if (onlineCoop.IsHost || !IsExpectedHost(senderID)) return;
+                            HandleStoryWalkRelayStart(reader, senderID);
+                            break;
+                        case SubStoryNpcWalkRelayStop:
+                            if (onlineCoop.IsHost || !IsExpectedHost(senderID)) return;
+                            HandleStoryWalkRelayStop(reader, senderID);
+                            break;
+                        case SubRemovalRequest:
+                            if (!onlineCoop.IsHost) return;
+                            HandleRemovalRequest(reader, senderID);
+                            break;
+                        case SubRemovalRefusal:
+                            if (onlineCoop.IsHost || !IsExpectedHost(senderID)) return;
+                            HandleRemovalRefusal(reader, senderID);
+                            break;
+                        case SubTimedRemovalStart:
+                            if (!onlineCoop.IsHost) return;
+                            HandleTimedRemovalRequest(reader, senderID, false);
+                            break;
+                        case SubTimedRemovalCancel:
+                            if (!onlineCoop.IsHost) return;
+                            HandleTimedRemovalRequest(reader, senderID, true);
                             break;
                         default:
                             CoopMod.Logger.LogWarning($"{LogPrefix} Unknown sub-type {subType}");
@@ -1335,7 +1983,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 // SetObject registers ordinary WGOs. A remote projection is only a
                 // visual cursor and must never participate in saves or world lookup.
                 WorldMap.OnDestroyWGO(preview);
-                WGORegistry.Instance?.Unregister(preview.unique_id);
+                WGORegistry.Instance?.Unregister(preview);
                 preview.unique_id = 0L;
                 preview.gameObject.name =
                     "RemoteBuildPreview_" + originSteamId.ToString();
@@ -1477,7 +2125,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             state.Wgo = null;
             if (preview.unique_id != 0L)
             {
-                WGORegistry.Instance?.Unregister(preview.unique_id);
+                WGORegistry.Instance?.Unregister(preview);
                 WorldMap.OnDestroyWGO(preview);
             }
             UnityEngine.Object.Destroy(preview.gameObject);
@@ -1814,18 +2462,25 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             if (!CheckSequence(reader, senderID))
                 return;
+            object operation = CaptureSyncSequenceOperation();
+            if (operation == null) return;
+            Func<string> admitted = CaptureSenderSessionGuard(senderID, false, operation);
 
             long temporaryUniqueId = reader.ReadInt64();
-            string objId = reader.ReadString();
+            string objId = BoundedBinaryReads.ReadString(reader);
             int jsonLen = reader.ReadInt32();
             if (!IsTemporaryPlacementId(temporaryUniqueId) ||
                 string.IsNullOrEmpty(objId) || objId == "0" ||
+                HasOversizeIdentifier(senderID, "building placement", objId) ||
                 jsonLen <= 0 || jsonLen > MaxSerializedWgoBytes)
             {
                 return;
             }
 
-            byte[] jsonBytes = reader.ReadBytes(jsonLen);
+            byte[] jsonBytes = BoundedBinaryReads.ReadBytes(reader, jsonLen);
+            // EE: the zone take follows the object JSON in every version-6 request.
+            if (!SpawnSyncZoneTakeRules.TryRead(reader, out List<ZoneTakeEntry> zoneTake))
+                return;
             if (jsonBytes.Length != jsonLen ||
                 !TryDeserializeWgo(
                     jsonBytes,
@@ -1840,41 +2495,135 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            string placementKey = BuildPlacementKey(senderID.m_SteamID, temporaryUniqueId);
-            bool alreadyCanonical = canonicalPlacementIds.TryGetValue(
-                placementKey,
-                out long canonicalUniqueId);
-            if (!alreadyCanonical)
-            {
-                canonicalUniqueId = AllocateCanonicalUniqueId();
-                if (canonicalUniqueId == 0L)
-                {
-                    CoopMod.Logger.LogError(
-                        $"{LogPrefix} Could not allocate a canonical ID for client building " +
-                        $"temp_uid={temporaryUniqueId}, obj_id={objId}");
-                    return;
-                }
-                canonicalPlacementIds[placementKey] = canonicalUniqueId;
-            }
-
-            serialized.unique_id = canonicalUniqueId;
-            WorldGameObject target = alreadyCanonical
-                ? WorldMap.GetWorldGameObjectByUniqueId(canonicalUniqueId, false)
-                : null;
-            target = ApplyCanonicalBuildingState(target, serialized);
-            if (target == null)
-                return;
-
-            BroadcastCanonicalBuildingPlacement(
+            SpawnSyncPlacementLookup lookup = placementBook.Lookup(
                 senderID.m_SteamID,
                 temporaryUniqueId,
-                target);
+                out SpawnSyncPlacementBook.Record remembered);
+            if (lookup == SpawnSyncPlacementLookup.Stale)
+            {
+                // The client only publishes a lower temporary ID after it has
+                // received the preceding host answer. An unknown older retry is
+                // therefore a delayed duplicate, never a new placement.
+                return;
+            }
+            if (lookup == SpawnSyncPlacementLookup.Known)
+            {
+                if (remembered.State != SpawnSyncPlacementState.Accepted ||
+                    !(remembered.CanonicalTarget is WorldGameObject accepted))
+                {
+                    SendTerminalBuildingPlacement(
+                        senderID.m_SteamID, temporaryUniqueId, operation);
+                    return;
+                }
+                if (!placementBook.IsExactAcceptedTarget(
+                        senderID.m_SteamID, temporaryUniqueId, remembered.CanonicalId, accepted) ||
+                    !IsCurrentCanonicalPlacementTarget(
+                        accepted, remembered.CanonicalId, operation))
+                {
+                    SendTerminalBuildingPlacement(
+                        senderID.m_SteamID, temporaryUniqueId, operation);
+                    return;
+                }
+                // A retry proves only that the requester still awaits the result.
+                // Serialize the current host object; never replay its old snapshot
+                // over later host mutations or a replacement.
+                ObserveMemberPlacement(senderID, accepted.obj_id, retry: true);
+                BroadcastCanonicalBuildingPlacement(
+                    senderID.m_SteamID, temporaryUniqueId, accepted, operation);
+                return;
+            }
+
+            RecordReleasedBuildingReservations();
+            if (!buildingIntents.TakeForPlacement(
+                    senderID.m_SteamID, temporaryUniqueId, serialized.obj_id,
+                    serialized.position.x, serialized.position.y, serialized.position.z,
+                    Time.realtimeSinceStartup, IsCanonicalBuildingAlive))
+            {
+                CoopMod.Logger.LogWarning(
+                    $"{LogPrefix} Refused building placement without a matching reservation: " +
+                    $"player={senderID}, temp_uid={temporaryUniqueId}, obj_id={objId}");
+                // The refusal is recorded before the answer, so the host decides the refund from it.
+                if (!RecordBuildingRefused(senderID.m_SteamID, temporaryUniqueId, PlacementCodeNoReservation)) return;
+                SendTerminalBuildingPlacement(
+                    senderID.m_SteamID, temporaryUniqueId, operation);
+                return;
+            }
+
+            long canonicalUniqueId = AllocateCanonicalUniqueId();
+            if (canonicalUniqueId == 0L)
+            {
+                CoopMod.Logger.LogError(
+                    $"{LogPrefix} Could not allocate a canonical ID for client building " +
+                    $"temp_uid={temporaryUniqueId}, obj_id={objId}");
+                return;
+            }
+            if (!placementBook.Remember(
+                    senderID.m_SteamID, temporaryUniqueId, canonicalUniqueId,
+                    SpawnSyncPlacementState.Reserved, null, out bool evicted))
+                return;
+            if (evicted) NoteEvictedPlacement(senderID);
+
+            serialized.unique_id = canonicalUniqueId;
+            // EE: the builder's zone take is checked and removed on the host before the placement is
+            // created, all or nothing. A refused take refuses the placement and removes nothing.
+            if (!TryApplyPlacementZoneTake(senderID, temporaryUniqueId, zoneTake, serialized, out Action takeUndo))
+            {
+                placementBook.MarkRefused(senderID.m_SteamID, temporaryUniqueId);
+                buildingIntents.Release(senderID.m_SteamID, temporaryUniqueId);
+                if (!RecordBuildingRefused(senderID.m_SteamID, temporaryUniqueId, PlacementCodeZoneTakeRefused))
+                    CoopMod.Logger.LogError($"{LogPrefix} A refused placement could not be recorded: temp_uid={temporaryUniqueId}");
+                if (IsSyncSequenceOperationCurrent(operation))
+                    SendTerminalBuildingPlacement(
+                        senderID.m_SteamID, temporaryUniqueId, operation);
+                return;
+            }
+            WorldGameObject target = null;
+            try
+            {
+                if (IsSyncSequenceOperationCurrent(operation))
+                    target = ApplyCanonicalBuildingState(null, serialized, admitted);
+            }
+            catch
+            {
+                takeUndo?.Invoke();
+                placementBook.MarkRefused(senderID.m_SteamID, temporaryUniqueId);
+                buildingIntents.Release(senderID.m_SteamID, temporaryUniqueId);
+                if (!RecordBuildingRefused(senderID.m_SteamID, temporaryUniqueId, PlacementCodeNotCreated))
+                    CoopMod.Logger.LogError($"{LogPrefix} A refused placement could not be recorded: temp_uid={temporaryUniqueId}");
+                if (IsSyncSequenceOperationCurrent(operation))
+                    SendTerminalBuildingPlacement(
+                        senderID.m_SteamID, temporaryUniqueId, operation);
+                throw;
+            }
+
+            if (target == null ||
+                !IsCurrentCanonicalPlacementTarget(target, canonicalUniqueId, operation) ||
+                !placementBook.MarkAccepted(senderID.m_SteamID, temporaryUniqueId, target))
+            {
+                takeUndo?.Invoke();
+                placementBook.MarkRefused(senderID.m_SteamID, temporaryUniqueId);
+                buildingIntents.Release(senderID.m_SteamID, temporaryUniqueId);
+                if (!RecordBuildingRefused(senderID.m_SteamID, temporaryUniqueId, PlacementCodeNotCreated))
+                    CoopMod.Logger.LogError($"{LogPrefix} A refused placement could not be recorded: temp_uid={temporaryUniqueId}");
+                if (IsSyncSequenceOperationCurrent(operation))
+                    SendTerminalBuildingPlacement(
+                        senderID.m_SteamID, temporaryUniqueId, operation);
+                return;
+            }
+
+            // The placed object is recorded before the canonical answer goes out.
+            if (!RecordBuildingPlaced(senderID.m_SteamID, temporaryUniqueId, target.obj_id))
+                CoopMod.Logger.LogError($"{LogPrefix} A placed building could not be recorded: temp_uid={temporaryUniqueId}, obj_id={target.obj_id}");
+            buildingIntents.MarkPlaced(senderID.m_SteamID, temporaryUniqueId, target.unique_id);
+            ObserveMemberPlacement(senderID, target.obj_id, retry: false);
+            BroadcastCanonicalBuildingPlacement(
+                senderID.m_SteamID, temporaryUniqueId, target, operation);
 
             CoopMod.Logger.LogInfo(
                 $"{LogPrefix} Host canonicalized client building placement: " +
                 $"player={senderID}, temp_uid={temporaryUniqueId}, " +
                 $"canonical_uid={target.unique_id}, obj_id={target.obj_id}, " +
-                $"pos={target.transform.position}, retry={alreadyCanonical}");
+                $"pos={target.transform.position}, retry=false");
         }
 
         private void HandleCanonicalBuildingPlacement(
@@ -1883,23 +2632,34 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             if (!CheckSequence(reader, senderID))
                 return;
+            Func<string> admitted = CaptureSenderSessionGuard(senderID, true, CaptureSyncSequenceOperation());
 
             ulong originSteamId = reader.ReadUInt64();
             long temporaryUniqueId = reader.ReadInt64();
             long canonicalUniqueId = reader.ReadInt64();
-            string objId = reader.ReadString();
+            string objId = BoundedBinaryReads.ReadString(reader);
             int jsonLen = reader.ReadInt32();
-            if (originSteamId == 0UL ||
-                !IsTemporaryPlacementId(temporaryUniqueId) ||
-                canonicalUniqueId <= 0L ||
-                IsTemporaryPlacementId(canonicalUniqueId) ||
-                string.IsNullOrEmpty(objId) || objId == "0" ||
-                jsonLen <= 0 || jsonLen > MaxSerializedWgoBytes)
+            bool terminal = canonicalUniqueId == 0L && string.IsNullOrEmpty(objId) && jsonLen == 0;
+            if (originSteamId == 0UL || !IsTemporaryPlacementId(temporaryUniqueId) ||
+                (terminal && reader.BaseStream.Position != reader.BaseStream.Length) ||
+                (!terminal && (canonicalUniqueId <= 0L || IsTemporaryPlacementId(canonicalUniqueId) ||
+                    string.IsNullOrEmpty(objId) || objId == "0" ||
+                    HasOversizeIdentifier(senderID, "canonical building placement", objId) ||
+                    jsonLen <= 0 || jsonLen > MaxSerializedWgoBytes)))
             {
                 return;
             }
 
-            byte[] jsonBytes = reader.ReadBytes(jsonLen);
+            ulong localSteamId = SteamUser.GetSteamID().m_SteamID;
+            if (originSteamId == localSteamId && terminal)
+            {
+                if (RefuseBuildingIntent(temporaryUniqueId)) return;
+                CompleteTerminalBuildingPlacement(temporaryUniqueId);
+                return;
+            }
+            if (terminal) return;
+
+            byte[] jsonBytes = BoundedBinaryReads.ReadBytes(reader, jsonLen);
             if (jsonBytes.Length != jsonLen ||
                 !TryDeserializeWgo(
                     jsonBytes,
@@ -1910,20 +2670,32 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            ulong localSteamId = SteamUser.GetSteamID().m_SteamID;
             if (originSteamId == localSteamId)
             {
+                // The cost and the zone holds settle inside, only after the admission is read once more (guide P1-02).
                 ApplyOriginBuildingPlacement(
                     temporaryUniqueId,
                     canonicalUniqueId,
                     objId,
-                    serialized);
+                    serialized,
+                    CaptureSyncSequenceOperation(),
+                    admitted,
+                    () =>
+                    {
+                        AcknowledgePaidBuildingCost(temporaryUniqueId);
+                        // EG: the host accepted the placement; the zone containers come off hold, nothing is restored.
+                        zoneTakeHolds.Accept(temporaryUniqueId);
+                    });
                 return;
             }
 
             WorldGameObject existing =
                 WorldMap.GetWorldGameObjectByUniqueId(canonicalUniqueId, false);
-            WorldGameObject applied = ApplyCanonicalBuildingState(existing, serialized);
+            object operation = CaptureSyncSequenceOperation();
+            if (operation == null) return;
+            WorldGameObject applied = ApplyCanonicalBuildingState(
+                existing, serialized,
+                () => IsSyncSequenceOperationCurrent(operation) ? admitted() : "the sync session changed");
             if (applied != null)
             {
                 CoopMod.Logger.LogInfo(
@@ -1933,58 +2705,129 @@ namespace GraveyardKeeperCoop.Multiplayer
             }
         }
 
+        /// <summary>
+        /// The builder's own answer. The cost and the zone holds settle (<paramref name="settle"/>) only after the admission is read
+        /// once more (<see cref="SpawnSyncPlacementAnswer"/>), and before either branch below: the host created the building, so they
+        /// stay settled whatever happens next. Whether the host's state can be installed here is read after the settle, and decides
+        /// only whether that state is applied. The local object is gone: the host's state is restored under the canonical ID, over a
+        /// proven copy of this creation or into a new object, and any other object there refuses before anything changes. The local
+        /// object is there: it adopts the canonical ID by the rule both handlers share (<see cref="SpawnSyncIdSwap"/>), which refuses
+        /// while another object holds the ID and changes nothing then. A refusal leaves the request pending, as every refusal does.
+        /// </summary>
         private void ApplyOriginBuildingPlacement(
             long temporaryUniqueId,
             long canonicalUniqueId,
             string canonicalObjId,
-            SerializableWGO serialized)
+            SerializableWGO serialized,
+            object operation,
+            Func<string> admitted,
+            Action settle)
         {
-            pendingBuildingPlacements.TryGetValue(
-                temporaryUniqueId,
-                out PendingBuildingPlacement pending);
-            WorldGameObject local = pending?.Wgo ??
-                WorldMap.GetWorldGameObjectByUniqueId(temporaryUniqueId, false);
+            if (operation == null || !IsSyncSequenceOperationCurrent(operation) ||
+                !pendingBuildingPlacements.TryGetValue(temporaryUniqueId, out PendingBuildingPlacement pending) ||
+                pending == null || inFlightBuildingPlacementId != temporaryUniqueId ||
+                !IsSyncSequenceOperationCurrent(pending.SequenceOperation)) return;
+            WorldGameObject local = RegisteredPlacementObject(pending, temporaryUniqueId);
             bool deferredMutation = pending?.DeferredMutation == true;
             string currentObjId = local?.obj_id ?? string.Empty;
 
-            pendingBuildingPlacements.Remove(temporaryUniqueId);
-
-            if (local == null)
+            // Every fact of the admission is read once more, in order, right before anything settles (guide P1-02). An answer
+            // that no longer holds settles nothing and changes nothing. The settle follows, whatever comes next; only then is
+            // it read whether the host's state can be installed here, and that decides only whether that state is applied.
+            if (!SpawnSyncPlacementAnswer.SettleAfterAdmission(
+                    () => SpawnSyncPlacementAnswer.Admission(
+                        () => IsSyncSequenceOperationCurrent(operation),
+                        () => inFlightBuildingPlacementId == temporaryUniqueId &&
+                              pendingBuildingPlacements.TryGetValue(temporaryUniqueId, out PendingBuildingPlacement request) &&
+                              ReferenceEquals(request, pending),
+                        () => IsSyncSequenceOperationCurrent(pending.SequenceOperation),
+                        () => ReferenceEquals(RegisteredPlacementObject(pending, temporaryUniqueId), local),
+                        admitted),
+                    settle,
+                    () => AdmitWgoInstall(serialized, null) && AdmitWgoInstall(serialized, local),
+                    out string refusal,
+                    out bool installable))
             {
-                WorldGameObject existing =
-                    WorldMap.GetWorldGameObjectByUniqueId(canonicalUniqueId, false);
-                WorldGameObject created = ApplyCanonicalBuildingState(existing, serialized);
-                if (created != null)
-                {
-                    string action = existing == null ? "restored" : "refreshed";
-                    CoopMod.Logger.LogInfo(
-                        $"{LogPrefix} Local placement acknowledgement {action} " +
-                        $"canonical_uid={canonicalUniqueId}, obj_id={canonicalObjId}");
-                }
+                WritePlacementAnswerRefusal(
+                    "not settled: " + refusal,
+                    $"A placement answer settled nothing: temp_uid={temporaryUniqueId}, " +
+                    $"canonical_uid={canonicalUniqueId}: {refusal}");
                 return;
             }
 
-            bool remapped = false;
+            // The host did create the building, so its cost is settled whether or not this machine can install that state.
+            // An answer that cannot be applied here is not retired: it comes back with every retry, so its line is counted.
+            if (!installable)
+            {
+                WritePlacementAnswerRefusal(
+                    "not installable here",
+                    $"A placement answer settled, but the host's state cannot be installed on this machine; nothing is " +
+                    $"applied and the request stays pending: temp_uid={temporaryUniqueId}, " +
+                    $"canonical_uid={canonicalUniqueId}");
+                return;
+            }
+
+            if (local == null)
+            {
+                // The local object is gone, so the host's state for it is what this game keeps. It goes over the object under
+                // the canonical ID only when that is a proven copy of this creation, or into a new object while the ID is free.
+                // Any other object there is neither overwritten nor destroyed, and the request stays pending.
+                WorldGameObject restored = null;
+                SpawnSyncIdSwap.Outcome over = SpawnSyncIdSwap.TryRestoreOver(
+                    IdSwapWorld(WritePlacementAnswerRefusal),
+                    pending.Creation,
+                    canonicalUniqueId,
+                    () => PlacementAnswerIsCurrent(operation, pending, temporaryUniqueId, admitted),
+                    holder =>
+                    {
+                        // The restore's revalidation is what it was. The rule has just checked the registration itself,
+                        // and nothing that can call back into the game runs before the restore's first write. After
+                        // that write the restore has taken its target out of the registry, so a pin on the target
+                        // could no longer hold there.
+                        restored = ApplyCanonicalBuildingState(
+                            (WorldGameObject)holder, serialized,
+                            () => PlacementAnswerIsCurrent(operation, pending, temporaryUniqueId, admitted));
+                        return restored != null;
+                    });
+                if (over.Refusal != SpawnSyncIdSwap.Refusal.None || restored == null ||
+                    !IsSyncSequenceOperationCurrent(operation) ||
+                    !IsSyncSequenceOperationCurrent(pending.SequenceOperation)) return;
+                CoopMod.Logger.LogInfo(
+                    $"{LogPrefix} Local placement acknowledgement restored/refreshed " +
+                    $"canonical_uid={canonicalUniqueId}, obj_id={canonicalObjId}");
+                CompleteCanonicalBuildingPlacement(temporaryUniqueId, pending, operation);
+                return;
+            }
+
+            SpawnSyncIdSwap.Outcome adoption = null;
             ApplyRemote(() =>
             {
+                if (!IsSyncSequenceOperationCurrent(operation) ||
+                    !pendingBuildingPlacements.TryGetValue(temporaryUniqueId, out PendingBuildingPlacement current) ||
+                    !ReferenceEquals(current, pending) || !ReferenceEquals(pending.Wgo, local) ||
+                    local.is_removed || !ReferenceEquals(
+                        WorldMap.GetWorldGameObjectByUniqueId(temporaryUniqueId, false), local))
+                    return;
                 bool wasApplying = IsApplyingCanonicalWgoState;
                 IsApplyingCanonicalWgoState = true;
                 try
                 {
-                    WorldGameObject canonicalCollision =
-                        WorldMap.GetWorldGameObjectByUniqueId(
-                            canonicalUniqueId,
-                            false);
-                    if (canonicalCollision != null && canonicalCollision != local)
-                    {
-                        // A periodic host snapshot can arrive after the host accepted the
-                        // request but before this acknowledgement survives a channel resync.
-                        // Keep the locally-interacted instance and discard that duplicate.
-                        RemoveWgoInstanceWithoutSync(canonicalCollision);
-                    }
-
-                    remapped = TryRemapWgoUniqueId(local, canonicalUniqueId);
-                    if (remapped)
+                    // A periodic host snapshot can arrive after the host accepted the
+                    // request but before this acknowledgement survives a channel resync.
+                    // The rule discards the copy under the canonical ID once it is proven
+                    // to be this creation's, and keeps the locally-interacted instance.
+                    // Any other object there refuses the adoption and stays as it is.
+                    adoption = SpawnSyncIdSwap.TrySwap(
+                        IdSwapWorld(WritePlacementAnswerRefusal),
+                        pending.Creation,
+                        canonicalUniqueId,
+                        () => !IsSyncSequenceOperationCurrent(operation)
+                            ? "the sync session changed"
+                            : local.is_removed || !ReferenceEquals(pending.Wgo, local)
+                                ? "the placement changed"
+                                : admitted());
+                    if (adoption.Adopted && IsSyncSequenceOperationCurrent(operation) &&
+                        ReferenceEquals(pending.Wgo, local) && !local.is_removed)
                     {
                         local.just_built = true;
                         FinalizeRemoteWgoRestore(local);
@@ -1996,11 +2839,9 @@ namespace GraveyardKeeperCoop.Multiplayer
                 }
             });
 
-            if (!remapped)
-            {
-                ApplyCanonicalBuildingState(local, serialized);
-                return;
-            }
+            if (adoption == null || !adoption.Adopted || !IsSyncSequenceOperationCurrent(operation) ||
+                !IsSyncSequenceOperationCurrent(pending.SequenceOperation) ||
+                !ReferenceEquals(pending.Wgo, local)) return;
 
             CoopMod.Logger.LogInfo(
                 $"{LogPrefix} Accepted canonical ID for local building placement: " +
@@ -2012,15 +2853,46 @@ namespace GraveyardKeeperCoop.Multiplayer
             {
                 NotifyWgoReplaced(canonicalUniqueId, canonicalObjId, local);
             }
+            if (IsSyncSequenceOperationCurrent(operation) &&
+                IsSyncSequenceOperationCurrent(pending.SequenceOperation))
+                CompleteCanonicalBuildingPlacement(temporaryUniqueId, pending, operation);
+        }
+
+        // What the origin handler's restore is admitted under, read again by that restore as it always was: the sessions of
+        // the answer and of the request still hold, the request is still the same pending record, and the host's frame is
+        // still admitted. It reads no registration: the restore asks it once more after taking its target out of the registry.
+        private string PlacementAnswerIsCurrent(
+            object operation, PendingBuildingPlacement pending, long temporaryUniqueId, Func<string> admitted)
+        {
+            if (!IsSyncSequenceOperationCurrent(operation) ||
+                !IsSyncSequenceOperationCurrent(pending.SequenceOperation) ||
+                !pendingBuildingPlacements.TryGetValue(temporaryUniqueId, out PendingBuildingPlacement current) ||
+                !ReferenceEquals(current, pending))
+                return "the pending placement changed";
+            return admitted();
+        }
+
+        // The object a pending placement still has under its request ID: its own object, while that is the exact object registered
+        // there. Read once to find the local object and again to check that nothing moved under the request.
+        private static WorldGameObject RegisteredPlacementObject(PendingBuildingPlacement pending, long temporaryUniqueId)
+        {
+            WorldGameObject wgo = pending?.Wgo;
+            return wgo != null && !wgo.is_removed && wgo.unique_id == temporaryUniqueId &&
+                   ReferenceEquals(WorldMap.GetWorldGameObjectByUniqueId(temporaryUniqueId, false), wgo)
+                ? wgo
+                : null;
         }
 
         private WorldGameObject ApplyCanonicalBuildingState(
             WorldGameObject target,
-            SerializableWGO serialized)
+            SerializableWGO serialized,
+            Func<string> revalidate)
         {
+            if (revalidate() != null || !AdmitWgoInstall(serialized, target)) return null;
             WorldGameObject applied = null;
             ApplyRemote(() =>
             {
+                if (revalidate() != null || !AdmitWgoInstall(serialized, target)) return;
                 bool wasApplying = IsApplyingCanonicalWgoState;
                 IsApplyingCanonicalWgoState = true;
                 try
@@ -2031,7 +2903,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                         return;
 
                     if (destination.unique_id > 0L)
-                        WGORegistry.Instance?.Unregister(destination.unique_id);
+                        WGORegistry.Instance?.Unregister(destination);
 
                     if (destination.unique_id > 0L &&
                         destination.unique_id != serialized.unique_id)
@@ -2039,12 +2911,42 @@ namespace GraveyardKeeperCoop.Multiplayer
                         WorldMap.OnDestroyWGO(destination);
                     }
 
-                    destination.RestoreFromSerializedObject(
-                        serialized,
-                        destination.transform.parent != MainGame.me?.world_root);
-                    destination.just_built = true;
-                    FinalizeRemoteWgoRestore(destination);
-                    WGORegistry.Instance?.Register(destination);
+                    WorldGameObject registeredBefore =
+                        WorldMap.GetWorldGameObjectByUniqueId(serialized.unique_id, false);
+                    if (revalidate() != null ||
+                        (target == null
+                            ? registeredBefore != null && !ReferenceEquals(registeredBefore, destination)
+                            : !ReferenceEquals(registeredBefore, target))) return;
+
+                    Func<string> stillCurrent = () =>
+                    {
+                        string reason = revalidate();
+                        if (reason != null) return reason;
+                        WorldGameObject registered =
+                            WorldMap.GetWorldGameObjectByUniqueId(serialized.unique_id, false);
+                        bool mapChanged = target == null
+                            ? registered != null && !ReferenceEquals(registered, destination)
+                            : !ReferenceEquals(registered, target);
+                        return mapChanged ? "the map target changed" : null;
+                    };
+                    bool restored = SpawnSyncRestoreCommit.RestoreThenRegister(
+                        () => destination.RestoreFromSerializedObject(
+                            serialized,
+                            destination.transform.parent != MainGame.me?.world_root),
+                        () =>
+                        {
+                            destination.just_built = true;
+                            FinalizeRemoteWgoRestore(destination);
+                        },
+                        stillCurrent,
+                        () => WGORegistry.Instance?.Register(destination),
+                        () => RemoveWgoInstanceWithoutSync(destination),
+                        reason => LogRefusedRestore(
+                            "canonical building",
+                            serialized.unique_id,
+                            serialized.obj_id,
+                            reason));
+                    if (!restored) return;
                     applied = destination;
                 }
                 finally
@@ -2055,21 +2957,53 @@ namespace GraveyardKeeperCoop.Multiplayer
             return applied;
         }
 
+        private bool IsCurrentCanonicalPlacementTarget(
+            WorldGameObject target, long canonicalId, object operation)
+        {
+            return operation != null && IsSyncSequenceOperationCurrent(operation) &&
+                target != null && !target.is_removed && !target.is_player &&
+                target.unique_id == canonicalId && !IsTemporaryPlacementId(canonicalId) &&
+                !string.IsNullOrEmpty(target.obj_id) && target.obj_id != "0" &&
+                (MainGame.me?.world_root == null || target.transform.IsChildOf(MainGame.me.world_root)) &&
+                ReferenceEquals(WorldMap.GetWorldGameObjectByUniqueId(canonicalId, false), target) &&
+                IsSyncSequenceOperationCurrent(operation);
+        }
+
         private void BroadcastCanonicalBuildingPlacement(
             ulong originSteamId,
             long temporaryUniqueId,
-            WorldGameObject wgo)
+            WorldGameObject wgo,
+            object operation)
         {
+            if (!IsCurrentCanonicalPlacementTarget(wgo, wgo?.unique_id ?? 0L, operation))
+            {
+                SendTerminalBuildingPlacement(originSteamId, temporaryUniqueId, operation);
+                return;
+            }
             if (!TrySerializeWgo(wgo, out string json))
                 return;
+            if (!IsCurrentCanonicalPlacementTarget(wgo, wgo.unique_id, operation))
+            {
+                SendTerminalBuildingPlacement(originSteamId, temporaryUniqueId, operation);
+                return;
+            }
 
             byte[] jsonBytes = Encoding.UTF8.GetBytes(json);
+            if (!TryDeserializeWgo(jsonBytes, wgo.unique_id, wgo.obj_id, out SerializableWGO serialized) ||
+                !IsValidBuildingPlacement(serialized))
+            {
+                SendTerminalBuildingPlacement(originSteamId, temporaryUniqueId, operation);
+                return;
+            }
+            if (!TryReserveNextSequence(operation, out uint sequence) ||
+                !IsCurrentCanonicalPlacementTarget(wgo, serialized.unique_id, operation)) return;
+
             using (var stream = new MemoryStream(jsonBytes.Length + 64))
             using (var writer = new BinaryWriter(stream, Encoding.UTF8))
             {
                 writer.Write(PayloadVersion);
                 writer.Write(SubCanonicalBuildingPlacement);
-                writer.Write(NextSequence++);
+                writer.Write(sequence);
                 writer.Write(originSteamId);
                 writer.Write(temporaryUniqueId);
                 writer.Write(wgo.unique_id);
@@ -2077,16 +3011,102 @@ namespace GraveyardKeeperCoop.Multiplayer
                 writer.Write(jsonBytes.Length);
                 writer.Write(jsonBytes);
                 writer.Flush();
-                SteamP2PManager.Instance?.BroadcastSpawnSync(stream.ToArray());
+                SteamP2PManager.Instance?.BroadcastSpawnSync(stream.ToArray(),
+                    () => IsCurrentCanonicalPlacementTarget(wgo, serialized.unique_id, operation));
             }
+        }
+
+        // The existing canonical-placement tuple has a strict terminal form:
+        // canonical uid 0, empty object id, and an empty body. It can clear only
+        // the origin's exact in-flight identity after the authenticated host sent it.
+        // EE: the host's check and removal of the builder's zone take. Empty takes always pass.
+        private static bool TryApplyPlacementZoneTake(
+            CSteamID sender, long temporaryUniqueId, List<ZoneTakeEntry> entries,
+            SerializableWGO serialized, out Action undo)
+        {
+            undo = null;
+            if (entries == null || entries.Count == 0) return true;
+            InventorySync inventory = InventorySync.Instance;
+            if (inventory == null) return false;
+            string zoneId = ResolvePlacementZoneId(
+                new Vector3(serialized.position.x, serialized.position.y, serialized.position.z));
+            return inventory.TryApplySharedZoneTake(
+                sender.m_SteamID, temporaryUniqueId, entries, zoneId, out undo);
+        }
+
+        private void SendTerminalBuildingPlacement(
+            ulong originSteamId, long temporaryUniqueId, object operation)
+        {
+            if (originSteamId == 0UL || !IsTemporaryPlacementId(temporaryUniqueId) ||
+                operation == null || !IsSyncSequenceOperationCurrent(operation) ||
+                !TryReserveNextSequence(operation, out uint sequence)) return;
+            using (var stream = new MemoryStream(40))
+            using (var writer = new BinaryWriter(stream, Encoding.UTF8))
+            {
+                writer.Write(PayloadVersion);
+                writer.Write(SubCanonicalBuildingPlacement);
+                writer.Write(sequence);
+                writer.Write(originSteamId);
+                writer.Write(temporaryUniqueId);
+                writer.Write(0L);
+                writer.Write(string.Empty);
+                writer.Write(0);
+                writer.Flush();
+                SteamP2PManager.Instance?.BroadcastSpawnSync(stream.ToArray(),
+                    () => IsSyncSequenceOperationCurrent(operation));
+            }
+        }
+
+        private void CompleteTerminalBuildingPlacement(long temporaryUniqueId)
+        {
+            object operation = CaptureSyncSequenceOperation();
+            if (operation == null ||
+                inFlightBuildingPlacementId != temporaryUniqueId ||
+                !pendingBuildingPlacements.TryGetValue(
+                    temporaryUniqueId, out PendingBuildingPlacement pending) ||
+                pending == null || !IsSyncSequenceOperationCurrent(pending.SequenceOperation))
+                return;
+
+            // A terminal answer retires only the local temporary instance still
+            // bound to this request. If it was already removed, do not recreate it.
+            WorldGameObject local = pending.Wgo;
+            pendingBuildingPlacements.Remove(temporaryUniqueId);
+            inFlightBuildingPlacementId = 0L;
+            RefundPaidBuildingCost(temporaryUniqueId);
+            if (local != null && !local.is_removed && local.unique_id == temporaryUniqueId &&
+                ReferenceEquals(WorldMap.GetWorldGameObjectByUniqueId(temporaryUniqueId, false), local) &&
+                IsSyncSequenceOperationCurrent(operation))
+                RemoveWgoInstanceWithoutSync(local);
+            if (IsSyncSequenceOperationCurrent(operation) &&
+                IsSyncSequenceOperationCurrent(pending.SequenceOperation))
+                SendNextBuildingPlacement();
+        }
+
+        private void CompleteCanonicalBuildingPlacement(
+            long temporaryUniqueId, PendingBuildingPlacement pending, object operation)
+        {
+            if (pending == null || operation == null ||
+                inFlightBuildingPlacementId != temporaryUniqueId ||
+                !pendingBuildingPlacements.TryGetValue(temporaryUniqueId, out PendingBuildingPlacement current) ||
+                !ReferenceEquals(current, pending) ||
+                !IsSyncSequenceOperationCurrent(operation) ||
+                !IsSyncSequenceOperationCurrent(pending.SequenceOperation)) return;
+            pendingBuildingPlacements.Remove(temporaryUniqueId);
+            inFlightBuildingPlacementId = 0L;
+            SendNextBuildingPlacement();
         }
 
         private void HandleFlowPlacementRequest(BinaryReader reader, CSteamID senderID)
         {
             if (!TryReadFlowPlacement(reader, senderID, out FlowPlacement placement))
                 return;
+            object operation = CaptureSyncSequenceOperation();
+            Func<string> admitted = CaptureSenderSessionGuard(senderID, false, operation);
+            Func<bool> operationCurrent = () => operation != null && admitted() == null;
+            if (!operationCurrent()) return;
 
-            WorldGameObject target = ResolveFlowPlacementWgo(placement);
+            WorldGameObject target = ResolveFlowPlacementWgo(
+                placement, out NativeWgoIdResolver.Binding targetIdentity);
             GDPoint gdPoint = WorldMap.GetGDPointByGDTag(placement.GdPointTag, true, true);
             if (target == null ||
                 !string.Equals(target.obj_id, placement.ObjId, StringComparison.Ordinal) ||
@@ -2106,6 +3126,13 @@ namespace GraveyardKeeperCoop.Multiplayer
                     .IsRemoteNpcVisualAuthority(senderID) ||
                 GraveyardKeeperCoop.Patches.NpcInteractionSyncPatches
                     .IsRemoteNpcVisualAuthority(senderID);
+            Func<bool> authorityCurrent = () => ownsRemoteCutscene ==
+                (GraveyardKeeperCoop.Patches.CutsceneSyncPatches
+                     .IsRemoteNpcVisualAuthority(senderID) ||
+                 GraveyardKeeperCoop.Patches.NpcInteractionSyncPatches
+                     .IsRemoteNpcVisualAuthority(senderID));
+            Func<bool> flowOperationCurrent = () => operationCurrent() && authorityCurrent();
+            if (!flowOperationCurrent()) return;
             if (placement.RouteCompleted && !ownsRemoteCutscene)
             {
                 CoopMod.Logger.LogWarning(
@@ -2114,36 +3141,97 @@ namespace GraveyardKeeperCoop.Multiplayer
                     $"gd_point={placement.GdPointTag}, authorized=false");
                 return;
             }
+            if (!placement.RouteCompleted && !ownsRemoteCutscene)
+            {
+                if (!IsCurrentFlowOperation(ref targetIdentity, target, flowOperationCurrent)) return;
+                ObserveUnauthorizedFlowPlacement(senderID, target, placement.GdPointTag, placement.Active);
+                if (!IsCurrentFlowOperation(ref targetIdentity, target, flowOperationCurrent)) return;
+            }
 
-            ApplyFlowPlacement(
+            if (!ApplyFlowPlacement(
                 target,
+                ref targetIdentity,
                 gdPoint,
                 placement.Active,
-                placement.RouteCompleted);
+                placement.RouteCompleted,
+                flowOperationCurrent)) return;
+            if (!IsCurrentFlowOperation(ref targetIdentity, target, flowOperationCurrent)) return;
 
+            if (!TryReserveNextSequence(operation, out uint sequence) ||
+                !IsCurrentFlowOperation(ref targetIdentity, target, flowOperationCurrent)) return;
             byte[] canonicalPayload = SerializeFlowPlacement(
                 SubCanonicalFlowPlacement,
-                NextSequence++,
+                sequence,
                 target,
                 placement.GdPointTag,
                 placement.Active,
                 placement.RouteCompleted);
-            SteamP2PManager.Instance?.BroadcastSpawnSync(canonicalPayload);
-            NpcVisualSync.Instance?.BroadcastAuthoritativeStateNow(target);
+            SteamP2PManager.Instance?.BroadcastSpawnSync(canonicalPayload,
+                () => flowOperationCurrent() &&
+                    NativeWgoIdResolver.IsCurrentTarget(targetIdentity, target));
+            if (flowOperationCurrent() && NativeWgoIdResolver.IsCurrentTarget(targetIdentity, target))
+                NpcVisualSync.Instance?.BroadcastAuthoritativeStateNow(target);
 
-            CoopMod.Logger.LogInfo(
-                $"{LogPrefix} Host applied canonical Flow placement from {senderID}: " +
-                $"uid={target.unique_id}, obj_id={target.obj_id}, " +
-                $"gd_point={placement.GdPointTag}, active={placement.Active}, " +
-                $"route_completed={placement.RouteCompleted}");
+            if (flowOperationCurrent() && NativeWgoIdResolver.IsCurrentTarget(targetIdentity, target))
+                CoopMod.Logger.LogInfo(
+                    $"{LogPrefix} Host applied canonical Flow placement from {senderID}: " +
+                    $"uid={target.unique_id}, obj_id={target.obj_id}, " +
+                    $"gd_point={placement.GdPointTag}, active={placement.Active}, " +
+                    $"route_completed={placement.RouteCompleted}");
+        }
+
+        /// <summary>
+        /// Host: the scene lane's placement of a stock or scheduled NPC (Flow_RemoveNPCToStock, Flow_SpawnNPCFromStock; note d-cov5g1). The host
+        /// makes the same canonical placement a member's Flow placement gets (ApplyFlowPlacement), then sends that placement to the members as the
+        /// canonical Flow placement. The sequence is reserved before the change, so a change is never applied without its broadcast.
+        /// </summary>
+        internal bool ApplySceneStockPlacement(WorldGameObject target, GDPoint gdPoint, bool activate)
+        {
+            if (!IsHost || target == null || gdPoint == null || string.IsNullOrEmpty(gdPoint.gd_tag))
+                return false;
+            if (!NativeWgoIdResolver.TryBindCurrentTarget(target,
+                    out NativeWgoIdResolver.Binding targetIdentity)) return false;
+            object operation = CaptureSyncSequenceOperation();
+            Func<bool> operationCurrent = () => operation != null && IsHost &&
+                IsSyncSequenceOperationCurrent(operation);
+            if (!operationCurrent()) return false;
+            bool active = activate || target.gameObject.activeSelf;
+            if (!TryReserveNextSequence(operation, out uint sequence))
+                return false;
+            if (!ApplyFlowPlacement(target, ref targetIdentity, gdPoint, active, false, operationCurrent))
+                return false;
+            if (!IsCurrentFlowOperation(ref targetIdentity, target, operationCurrent)) return false;
+            byte[] canonicalPayload = SerializeFlowPlacement(
+                SubCanonicalFlowPlacement,
+                sequence,
+                target,
+                gdPoint.gd_tag,
+                active,
+                false);
+            SteamP2PManager.Instance?.BroadcastSpawnSync(canonicalPayload,
+                () => operationCurrent() &&
+                    NativeWgoIdResolver.IsCurrentTarget(targetIdentity, target));
+            if (operationCurrent() && NativeWgoIdResolver.IsCurrentTarget(targetIdentity, target))
+                NpcVisualSync.Instance?.BroadcastAuthoritativeStateNow(target);
+
+            if (operationCurrent() && NativeWgoIdResolver.IsCurrentTarget(targetIdentity, target))
+                CoopMod.Logger.LogInfo(
+                    $"{LogPrefix} Host applied scene-lane stock placement: uid={target.unique_id}, " +
+                    $"obj_id={target.obj_id}, gd_point={gdPoint.gd_tag}, active={active}");
+            return true;
         }
 
         private void HandleCanonicalFlowPlacement(BinaryReader reader, CSteamID senderID)
         {
             if (!TryReadFlowPlacement(reader, senderID, out FlowPlacement placement))
                 return;
+            object operation = CaptureSyncSequenceOperation();
+            Func<string> admitted = CaptureSenderSessionGuard(senderID, true, operation);
+            Func<bool> operationCurrent = () => operation != null && admitted() == null;
+            if (!operationCurrent()) return;
 
-            WorldGameObject target = ResolveFlowPlacementWgo(placement);
+            WorldGameObject target = ResolveFlowPlacementWgo(
+                placement, out NativeWgoIdResolver.Binding targetIdentity);
             GDPoint gdPoint = WorldMap.GetGDPointByGDTag(placement.GdPointTag, true, true);
             if (target == null ||
                 !string.Equals(target.obj_id, placement.ObjId, StringComparison.Ordinal) ||
@@ -2156,15 +3244,22 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            ApplyFlowPlacement(
+            if (!ReleaseScheduleLeaseForPlacement(target, ref targetIdentity, operationCurrent) ||
+                !operationCurrent() ||
+                !ReleaseStoryWalkLeaseForPlacement(target, ref targetIdentity, operationCurrent) ||
+                !operationCurrent()) return;
+            if (!ApplyFlowPlacement(
                 target,
+                ref targetIdentity,
                 gdPoint,
                 placement.Active,
-                placement.RouteCompleted);
-            CoopMod.Logger.LogInfo(
-                $"{LogPrefix} Applied canonical Flow placement: uid={target.unique_id}, " +
-                $"obj_id={target.obj_id}, gd_point={placement.GdPointTag}, " +
-                $"active={placement.Active}, route_completed={placement.RouteCompleted}");
+                placement.RouteCompleted,
+                operationCurrent)) return;
+            if (operationCurrent() && NativeWgoIdResolver.IsCurrentTarget(targetIdentity, target))
+                CoopMod.Logger.LogInfo(
+                    $"{LogPrefix} Applied canonical Flow placement: uid={target.unique_id}, " +
+                    $"obj_id={target.obj_id}, gd_point={placement.GdPointTag}, " +
+                    $"active={placement.Active}, route_completed={placement.RouteCompleted}");
         }
 
         private struct PuffFxState
@@ -2195,13 +3290,18 @@ namespace GraveyardKeeperCoop.Multiplayer
             }
 
             DrawPuffFxAtBounds(state.Bounds);
+            Patches.CutsceneSyncPatches.NotifyCanonicalPuffFx(
+                state.OriginSteamId,
+                target.obj_id);
+            if (!TryReserveNextSequence(out uint sequence)) return;
             SteamP2PManager.Instance?.BroadcastSpawnSync(
                 SerializePuffFx(
                     SubCanonicalPuffFx,
-                    NextSequence++,
+                    sequence,
                     state.OriginSteamId,
                     target,
-                    state.Bounds));
+                    state.Bounds),
+                () => IsActiveSyncSequenceOperationCurrent);
         }
 
         private void HandleCanonicalPuffFx(
@@ -2216,6 +3316,10 @@ namespace GraveyardKeeperCoop.Multiplayer
                 $"{LogPrefix} Replayed PuffFX for {state.ObjId} " +
                 $"(uid={state.UniqueId}, origin={state.OriginSteamId}, " +
                 $"pos={state.Bounds.center})");
+            // Donkey's puff in an observed Gerry dig-up is his arrival: his bell rings now.
+            Patches.CutsceneSyncPatches.NotifyCanonicalPuffFx(
+                state.OriginSteamId,
+                state.ObjId);
         }
 
         private bool TryReadPuffFx(
@@ -2229,8 +3333,8 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             state.OriginSteamId = reader.ReadUInt64();
             state.UniqueId = reader.ReadInt64();
-            state.ObjId = reader.ReadString();
-            state.CustomTag = reader.ReadString();
+            state.ObjId = BoundedBinaryReads.ReadString(reader);
+            state.CustomTag = BoundedBinaryReads.ReadString(reader);
             var center = new Vector3(
                 reader.ReadSingle(),
                 reader.ReadSingle(),
@@ -2245,6 +3349,8 @@ namespace GraveyardKeeperCoop.Multiplayer
                    state.UniqueId > 0L &&
                    !string.IsNullOrEmpty(state.ObjId) &&
                    state.ObjId != "0" &&
+                   !HasOversizeIdentifier(
+                       senderID, "puff effect", state.ObjId, state.CustomTag) &&
                    IsValidPuffFxBounds(state.Bounds);
         }
 
@@ -2388,7 +3494,8 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            WorldGameObject target = ResolveInteractionEventWgo(state);
+            WorldGameObject target = ResolveInteractionEventWgo(
+                state, out NativeWgoIdResolver.Binding targetIdentity);
             if (target == null)
             {
                 CoopMod.Logger.LogWarning(
@@ -2397,18 +3504,27 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            ApplyInteractionEvents(target, state.Events);
+            if (!SpawnSyncNativeTargetPolicy.IsCurrent(targetIdentity, target)) return;
+            ObserveInteractionEventsRewrite(senderID, target, state.Events);
+            if (!SpawnSyncNativeTargetPolicy.IsCurrent(targetIdentity, target) ||
+                !ApplyInteractionEvents(target, ref targetIdentity, state.Events)) return;
+            if (!TryReserveNextSequence(out uint sequence)) return;
+            if (!SpawnSyncNativeTargetPolicy.IsCurrent(targetIdentity, target)) return;
+            byte[] canonicalPayload = SerializeInteractionEvents(
+                SubCanonicalInteractionEvents,
+                sequence,
+                state.OriginSteamId,
+                target);
             SteamP2PManager.Instance?.BroadcastSpawnSync(
-                SerializeInteractionEvents(
-                    SubCanonicalInteractionEvents,
-                    NextSequence++,
-                    state.OriginSteamId,
-                    target));
+                canonicalPayload,
+                () => IsActiveSyncSequenceOperationCurrent &&
+                    SpawnSyncNativeTargetPolicy.IsCurrent(targetIdentity, target));
 
-            CoopMod.Logger.LogInfo(
-                $"{LogPrefix} Host canonicalized interaction-event state: " +
-                $"origin={state.OriginSteamId}, uid={target.unique_id}, " +
-                $"obj_id={target.obj_id}, events={state.Events.Count}");
+            if (SpawnSyncNativeTargetPolicy.IsCurrent(targetIdentity, target))
+                CoopMod.Logger.LogInfo(
+                    $"{LogPrefix} Host canonicalized interaction-event state: " +
+                    $"origin={state.OriginSteamId}, uid={target.unique_id}, " +
+                    $"obj_id={target.obj_id}, events={state.Events.Count}");
         }
 
         private void HandleCanonicalInteractionEvents(
@@ -2418,7 +3534,8 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (!TryReadInteractionEvents(reader, senderID, out InteractionEventState state))
                 return;
 
-            WorldGameObject target = ResolveInteractionEventWgo(state);
+            WorldGameObject target = ResolveInteractionEventWgo(
+                state, out NativeWgoIdResolver.Binding targetIdentity);
             if (target == null)
             {
                 CoopMod.Logger.LogWarning(
@@ -2427,11 +3544,12 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            ApplyInteractionEvents(target, state.Events);
-            CoopMod.Logger.LogInfo(
-                $"{LogPrefix} Applied canonical interaction-event state: " +
-                $"origin={state.OriginSteamId}, uid={target.unique_id}, " +
-                $"obj_id={target.obj_id}, events={state.Events.Count}");
+            if (!ApplyInteractionEvents(target, ref targetIdentity, state.Events)) return;
+            if (SpawnSyncNativeTargetPolicy.IsCurrent(targetIdentity, target))
+                CoopMod.Logger.LogInfo(
+                    $"{LogPrefix} Applied canonical interaction-event state: " +
+                    $"origin={state.OriginSteamId}, uid={target.unique_id}, " +
+                    $"obj_id={target.obj_id}, events={state.Events.Count}");
         }
 
         private bool TryReadInteractionEvents(
@@ -2447,8 +3565,8 @@ namespace GraveyardKeeperCoop.Multiplayer
             {
                 OriginSteamId = reader.ReadUInt64(),
                 UniqueId = reader.ReadInt64(),
-                ObjId = reader.ReadString(),
-                CustomTag = reader.ReadString(),
+                ObjId = BoundedBinaryReads.ReadString(reader),
+                CustomTag = BoundedBinaryReads.ReadString(reader),
                 Position = new Vector3(
                     reader.ReadSingle(),
                     reader.ReadSingle(),
@@ -2458,6 +3576,8 @@ namespace GraveyardKeeperCoop.Multiplayer
             int count = reader.ReadInt32();
             if (parsed.OriginSteamId == 0UL || parsed.UniqueId <= 0L ||
                 string.IsNullOrEmpty(parsed.ObjId) || parsed.ObjId == "0" ||
+                HasOversizeIdentifier(
+                    senderID, "interaction events", parsed.ObjId, parsed.CustomTag) ||
                 count < 0 || count > MaxInteractionEvents ||
                 !IsFinite(parsed.Position.x) ||
                 !IsFinite(parsed.Position.y) ||
@@ -2469,7 +3589,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             parsed.Events = new List<string>(count);
             for (int i = 0; i < count; i++)
             {
-                string eventId = reader.ReadString();
+                string eventId = BoundedBinaryReads.ReadString(reader);
                 if (string.IsNullOrEmpty(eventId) ||
                     eventId.Length > MaxInteractionEventLength)
                 {
@@ -2529,64 +3649,30 @@ namespace GraveyardKeeperCoop.Multiplayer
         }
 
         private static WorldGameObject ResolveInteractionEventWgo(
-            InteractionEventState state)
+            InteractionEventState state,
+            out NativeWgoIdResolver.Binding binding)
         {
-            WorldGameObject target =
-                WorldMap.GetWorldGameObjectByUniqueId(state.UniqueId, false);
-            if (target != null &&
-                string.Equals(target.obj_id, state.ObjId, StringComparison.Ordinal))
-            {
-                return target;
-            }
-
-            if (!string.IsNullOrEmpty(state.CustomTag))
-            {
-                target = WorldMap.GetWorldGameObjectByCustomTag(
+            return SpawnSyncNativeTargetPolicy.TryResolveInteractionOptionsTarget(
+                    state.UniqueId,
+                    state.ObjId,
                     state.CustomTag,
-                    true);
-                if (target != null &&
-                    string.Equals(target.obj_id, state.ObjId, StringComparison.Ordinal))
-                {
-                    return target;
-                }
-            }
-
-            List<WorldGameObject> candidates =
-                WorldMap.GetWorldGameObjectsByObjId(state.ObjId);
-            if (candidates == null)
-                return null;
-
-            WorldGameObject nearest = null;
-            float nearestSqr = 256f * 256f;
-            for (int i = 0; i < candidates.Count; i++)
-            {
-                WorldGameObject candidate = candidates[i];
-                if (candidate == null || candidate.is_removed || candidate.is_player)
-                    continue;
-
-                float distanceSqr =
-                    (candidate.transform.position - state.Position).sqrMagnitude;
-                if (distanceSqr < nearestSqr)
-                {
-                    nearest = candidate;
-                    nearestSqr = distanceSqr;
-                }
-            }
-            return nearest;
+                    out WorldGameObject target,
+                    out binding)
+                ? target
+                : null;
         }
 
-        private static void ApplyInteractionEvents(
+        private static bool ApplyInteractionEvents(
             WorldGameObject target,
+            ref NativeWgoIdResolver.Binding binding,
             List<string> events)
         {
             bool wasApplying = IsApplyingCanonicalWgoState;
             IsApplyingCanonicalWgoState = true;
             try
             {
-                target.custom_interaction_events = events == null
-                    ? new List<string>()
-                    : new List<string>(events);
-                target.RedrawBubble(null);
+                return SpawnSyncNativeTargetPolicy.ApplyInteractionOptions(
+                    target, ref binding, events);
             }
             finally
             {
@@ -2604,109 +3690,57 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return false;
 
             placement.UniqueId = reader.ReadInt64();
-            placement.ObjId = reader.ReadString();
-            placement.CustomTag = reader.ReadString();
-            placement.GdPointTag = reader.ReadString();
+            placement.ObjId = BoundedBinaryReads.ReadString(reader);
+            placement.CustomTag = BoundedBinaryReads.ReadString(reader);
+            placement.GdPointTag = BoundedBinaryReads.ReadString(reader);
             placement.Active = reader.ReadBoolean();
             placement.RouteCompleted = reader.ReadBoolean();
 
             return placement.UniqueId != 0L &&
                    !string.IsNullOrEmpty(placement.ObjId) &&
-                   !string.IsNullOrEmpty(placement.GdPointTag);
+                   !string.IsNullOrEmpty(placement.GdPointTag) &&
+                   !HasOversizeIdentifier(
+                       senderID, "flow placement",
+                       placement.ObjId, placement.CustomTag, placement.GdPointTag);
         }
 
-        private static byte[] SerializeFlowPlacement(
-            byte subType,
-            uint sequence,
-            WorldGameObject wgo,
-            string gdPointTag,
-            bool active,
-            bool routeCompleted)
+        private static WorldGameObject ResolveFlowPlacementWgo(
+            FlowPlacement placement,
+            out NativeWgoIdResolver.Binding binding)
         {
-            using (var stream = new MemoryStream(128))
-            using (var writer = new BinaryWriter(stream, Encoding.UTF8))
-            {
-                writer.Write(PayloadVersion);
-                writer.Write(subType);
-                writer.Write(sequence);
-                writer.Write(wgo.unique_id);
-                writer.Write(wgo.obj_id ?? "");
-                writer.Write(wgo.custom_tag ?? "");
-                writer.Write(gdPointTag ?? "");
-                writer.Write(active);
-                writer.Write(routeCompleted);
-                writer.Flush();
-                return stream.ToArray();
-            }
+            return SpawnSyncNativeTargetPolicy.TryResolveFlowPlacementTarget(
+                    placement.UniqueId, placement.ObjId, placement.CustomTag,
+                    out WorldGameObject target, out binding)
+                ? target
+                : null;
         }
 
-        private static WorldGameObject ResolveFlowPlacementWgo(FlowPlacement placement)
-        {
-            if (WGORegistry.Instance != null &&
-                WGORegistry.Instance.TryGet(placement.UniqueId, out WorldGameObject indexed))
-            {
-                return indexed;
-            }
-
-            WorldGameObject byUniqueId =
-                WorldMap.GetWorldGameObjectByUniqueId(placement.UniqueId, false);
-            if (byUniqueId != null)
-                return byUniqueId;
-
-            if (!string.IsNullOrEmpty(placement.CustomTag))
-            {
-                WorldGameObject byTag =
-                    WorldMap.GetWorldGameObjectByCustomTag(placement.CustomTag, true);
-                if (byTag != null &&
-                    string.Equals(byTag.obj_id, placement.ObjId, StringComparison.Ordinal))
-                {
-                    return byTag;
-                }
-            }
-
-            List<WorldGameObject> byObjId =
-                WorldMap.GetWorldGameObjectsByObjId(placement.ObjId);
-            return byObjId != null && byObjId.Count == 1 ? byObjId[0] : null;
-        }
-
-        private static void ApplyFlowPlacement(
+        private static bool ApplyFlowPlacement(
             WorldGameObject target,
+            ref NativeWgoIdResolver.Binding binding,
             GDPoint gdPoint,
             bool active,
-            bool routeCompleted)
+            bool routeCompleted,
+            Func<bool> operationCurrent = null)
         {
             bool wasApplying = IsApplyingCanonicalFlowPlacement;
             IsApplyingCanonicalFlowPlacement = true;
             try
             {
-                target.transform.position = gdPoint.transform.position;
-                target.RefreshPositionCache();
-                target.gameObject.SetActive(active);
-                target.OnCameToGDPoint(gdPoint);
-                bool bishopReachedStock =
-                    GraveyardKeeperCoop.Patches.BishopScheduleRepairPatches
-                        .ObserveGdPointArrival(target, gdPoint);
-                if (bishopReachedStock)
-                {
-                    GraveyardKeeperCoop.Patches.BishopScheduleRepairPatches
-                        .ConfirmStockPlacement(target);
-                }
-                ChunkedGameObject chunk =
-                    target.GetComponent<ChunkedGameObject>();
-                if (routeCompleted && chunk != null)
-                {
-                    // Flow_GoTo normally releases this in its local completion
-                    // callback. Observers do not run that callback, so a client-owned
-                    // route otherwise leaves the host NPC permanently chunk-active.
-                    chunk.active_now_because_of_movement = false;
-                }
-                chunk?.RecalculateChunk();
-                NpcVisualSync.Instance?.AcceptCanonicalPlacement(
+                return SpawnSyncNativeTargetPolicy.ApplyFlowPlacement(
                     target,
-                    gdPoint.transform.position);
-                LiveWGOTransformSync.Instance?.AcceptCanonicalPlacement(
-                    target,
-                    gdPoint.transform.position);
+                    ref binding,
+                    gdPoint,
+                    active,
+                    GraveyardKeeperCoop.Patches.BishopScheduleRepairPatches
+                        .ObserveGdPointArrival,
+                    GraveyardKeeperCoop.Patches.BishopScheduleRepairPatches
+                        .ConfirmStockPlacement,
+                    (wgo, position) => NpcVisualSync.Instance?.AcceptCanonicalPlacement(
+                        wgo, position),
+                    (wgo, position) => LiveWGOTransformSync.Instance?.AcceptCanonicalPlacement(
+                        wgo, position),
+                    operationCurrent);
             }
             finally
             {
@@ -2720,19 +3754,21 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             if (!CheckSequence(reader, senderID))
                 return;
+            Func<string> admitted = CaptureSenderSessionGuard(senderID, false, CaptureSyncSequenceOperation());
 
             long requestedUniqueId = reader.ReadInt64();
-            string objId = reader.ReadString();
+            string objId = BoundedBinaryReads.ReadString(reader);
             bool active = reader.ReadBoolean();
             int jsonLen = reader.ReadInt32();
             if (requestedUniqueId <= 0L ||
                 string.IsNullOrEmpty(objId) || objId == "0" ||
+                HasOversizeIdentifier(senderID, "cutscene actor", objId) ||
                 jsonLen <= 0 || jsonLen > MaxSerializedWgoBytes)
             {
                 return;
             }
 
-            byte[] jsonBytes = reader.ReadBytes(jsonLen);
+            byte[] jsonBytes = BoundedBinaryReads.ReadBytes(reader, jsonLen);
             bool ownsRemoteCutscene =
                 GraveyardKeeperCoop.Patches.CutsceneSyncPatches
                     .IsRemoteNpcVisualAuthority(senderID) ||
@@ -2771,10 +3807,13 @@ namespace GraveyardKeeperCoop.Multiplayer
             WorldGameObject actor = ApplyCanonicalCutsceneActorState(
                 existing,
                 serialized,
-                active);
+                active,
+                admitted);
             if (actor == null)
                 return;
 
+            if (existing != null)
+                ObserveNpcOverwrite(senderID, existing, serialized.obj_id);
             BroadcastCanonicalCutsceneActorSpawn(
                 senderID.m_SteamID,
                 requestedUniqueId,
@@ -2794,22 +3833,24 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             if (!CheckSequence(reader, senderID))
                 return;
+            Func<string> admitted = CaptureSenderSessionGuard(senderID, true, CaptureSyncSequenceOperation());
 
             ulong originSteamId = reader.ReadUInt64();
             long requestedUniqueId = reader.ReadInt64();
             long canonicalUniqueId = reader.ReadInt64();
-            string objId = reader.ReadString();
+            string objId = BoundedBinaryReads.ReadString(reader);
             bool active = reader.ReadBoolean();
             int jsonLen = reader.ReadInt32();
             if (originSteamId == 0UL || requestedUniqueId <= 0L ||
                 canonicalUniqueId <= 0L ||
                 string.IsNullOrEmpty(objId) || objId == "0" ||
+                HasOversizeIdentifier(senderID, "canonical cutscene actor", objId) ||
                 jsonLen <= 0 || jsonLen > MaxSerializedWgoBytes)
             {
                 return;
             }
 
-            byte[] jsonBytes = reader.ReadBytes(jsonLen);
+            byte[] jsonBytes = BoundedBinaryReads.ReadBytes(reader, jsonLen);
             if (jsonBytes.Length != jsonLen ||
                 !TryDeserializeWgo(
                     jsonBytes,
@@ -2841,7 +3882,8 @@ namespace GraveyardKeeperCoop.Multiplayer
             WorldGameObject actor = ApplyCanonicalCutsceneActorState(
                 existing,
                 serialized,
-                active);
+                active,
+                admitted);
             if (actor != null)
             {
                 CoopMod.Logger.LogInfo(
@@ -2857,6 +3899,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             SerializableWGO serialized,
             bool active)
         {
+            if (!AdmitWgoInstall(serialized, null)) return false;
             WorldGameObject local =
                 WorldMap.GetWorldGameObjectByUniqueId(
                     requestedUniqueId,
@@ -2864,7 +3907,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 ResolveExistingCutsceneActor(
                     requestedUniqueId,
                     serialized);
-            if (local == null ||
+            if (!AdmitWgoInstall(serialized, local) || local == null ||
                 !string.Equals(
                     local.obj_id,
                     serialized.obj_id,
@@ -2896,7 +3939,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 }
 
                 if (!string.IsNullOrEmpty(serialized.custom_tag))
-                    local.custom_tag = serialized.custom_tag;
+                    NativeWgoIdResolver.AssignCustomTag(local, serialized.custom_tag);
                 local.gameObject.SetActive(active);
                 local.RefreshPositionCache();
                 WGORegistry.Instance?.Register(local);
@@ -2916,11 +3959,14 @@ namespace GraveyardKeeperCoop.Multiplayer
         private WorldGameObject ApplyCanonicalCutsceneActorState(
             WorldGameObject target,
             SerializableWGO serialized,
-            bool active)
+            bool active,
+            Func<string> revalidate)
         {
+            if (revalidate() != null || !AdmitWgoInstall(serialized, target)) return null;
             WorldGameObject applied = null;
             ApplyRemote(() =>
             {
+                if (revalidate() != null || !AdmitWgoInstall(serialized, target)) return;
                 bool wasApplying = IsApplyingCanonicalWgoState;
                 IsApplyingCanonicalWgoState = true;
                 try
@@ -2934,16 +3980,28 @@ namespace GraveyardKeeperCoop.Multiplayer
                     if (previousUniqueId > 0L &&
                         previousUniqueId != serialized.unique_id)
                     {
-                        WGORegistry.Instance?.Unregister(previousUniqueId);
+                        WGORegistry.Instance?.Unregister(destination);
                         WorldMap.OnDestroyWGO(destination);
                     }
 
-                    destination.RestoreFromSerializedObject(
-                        serialized,
-                        destination.transform.parent != MainGame.me?.world_root);
-                    destination.gameObject.SetActive(active);
-                    FinalizeRemoteWgoRestore(destination);
-                    WGORegistry.Instance?.Register(destination);
+                    bool restored = SpawnSyncRestoreCommit.RestoreThenRegister(
+                        () => destination.RestoreFromSerializedObject(
+                            serialized,
+                            destination.transform.parent != MainGame.me?.world_root),
+                        () =>
+                        {
+                            destination.gameObject.SetActive(active);
+                            FinalizeRemoteWgoRestore(destination);
+                        },
+                        revalidate,
+                        () => WGORegistry.Instance?.Register(destination),
+                        () => RemoveWgoInstanceWithoutSync(destination),
+                        reason => LogRefusedRestore(
+                            "cutscene actor",
+                            serialized.unique_id,
+                            serialized.obj_id,
+                            reason));
+                    if (!restored) return;
                     applied = destination;
                 }
                 finally
@@ -2962,6 +4020,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             if (!TrySerializeWgo(actor, out string json))
                 return;
+            if (!TryReserveNextSequence(out uint sequence)) return;
 
             byte[] jsonBytes = Encoding.UTF8.GetBytes(json);
             using (var stream = new MemoryStream(jsonBytes.Length + 64))
@@ -2969,7 +4028,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             {
                 writer.Write(PayloadVersion);
                 writer.Write(SubCanonicalCutsceneActorSpawn);
-                writer.Write(NextSequence++);
+                writer.Write(sequence);
                 writer.Write(originSteamId);
                 writer.Write(requestedUniqueId);
                 writer.Write(actor.unique_id);
@@ -2978,8 +4037,8 @@ namespace GraveyardKeeperCoop.Multiplayer
                 writer.Write(jsonBytes.Length);
                 writer.Write(jsonBytes);
                 writer.Flush();
-                SteamP2PManager.Instance?.BroadcastSpawnSync(
-                    stream.ToArray());
+                SteamP2PManager.Instance?.BroadcastSpawnSync(stream.ToArray(),
+                    () => IsActiveSyncSequenceOperationCurrent);
             }
         }
 
@@ -3075,17 +4134,25 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (!CheckSequence(reader, senderID)) return;
 
             long uid = reader.ReadInt64();
-            string objId = reader.ReadString();
+            uint incarnation = reader.ReadUInt32();
+            string objId = BoundedBinaryReads.ReadString(reader);
             int jsonLen = reader.ReadInt32();
+            if (incarnation == 0U || IsStaleIncarnation(uid, incarnation)) return;
+            if (HasOversizeIdentifier(senderID, "spawned object", objId)) return;
             if (jsonLen <= 0 || jsonLen > MaxSerializedWgoBytes) return;
-            byte[] jsonBytes = reader.ReadBytes(jsonLen);
+            byte[] jsonBytes = BoundedBinaryReads.ReadBytes(reader, jsonLen);
             if (jsonBytes.Length != jsonLen) return;
 
             var existing = WorldMap.GetWorldGameObjectByUniqueId(uid, false);
             if (!TryDeserializeWgo(jsonBytes, uid, objId, out SerializableWGO serialized)) return;
+            object operation = CaptureSyncSequenceOperation();
+            if (operation == null) return;
+            Func<string> admitted = CaptureSenderSessionGuard(senderID, true, operation);
+            PlayersTavernEngine tavernAtReceive = CurrentTavernEngine();
 
             ApplyRemote(() =>
             {
+                if (!AdmitWgoInstall(serialized, existing)) return;
                 WorldGameObject target = existing ?? WorldGameObject.InstantiateWGOPrefab();
                 if (target == null)
                 {
@@ -3095,11 +4162,18 @@ namespace GraveyardKeeperCoop.Multiplayer
 
                 long previousUid = target.unique_id;
                 if (previousUid != 0L)
-                    WGORegistry.Instance?.Unregister(previousUid);
+                    WGORegistry.Instance?.Unregister(target);
 
-                target.RestoreFromSerializedObject(serialized, existing == null);
-                FinalizeRemoteWgoRestore(target);
-                WGORegistry.Instance?.Register(target);
+                bool registered = SpawnSyncRestoreCommit.RestoreThenRegister(
+                    () => target.RestoreFromSerializedObject(serialized, existing == null),
+                    () => FinalizeRemoteWgoRestore(target),
+                    admitted,
+                    () => WGORegistry.Instance?.Register(target),
+                    () => RemoveWgoInstanceWithoutSync(target),
+                    reason => LogRefusedRestore("spawned", uid, objId, reason));
+                if (!registered) return;
+                WGOStateSync.Instance?.NoteIncarnation(uid, incarnation);
+                NoteTavernVisitorArrival(target, tavernAtReceive, admitted);
                 CoopMod.Logger.LogInfo(
                     existing != null
                         ? $"{LogPrefix} Applied spawned WGO state: uid={uid}, " +
@@ -3109,15 +4183,45 @@ namespace GraveyardKeeperCoop.Multiplayer
             });
         }
 
+        // Guide F3: an arrived object that the member's tavern engine names joins the engine's visitor list, when the list lacks it.
+        // The engine is never initialized again and nothing about the object changes. The engine was captured when the frame
+        // arrived, so a save replaced while the object restored changes nothing.
+        private void NoteTavernVisitorArrival(WorldGameObject arrived, PlayersTavernEngine tavernAtReceive,
+            Func<string> admitted)
+        {
+            if (arrived == null || tavernAtReceive == null || IsHost || !SessionAuthorityConfig.EnableDlcStories) return;
+            TavernVisitorArrivals.Outcome outcome =
+                TavernVisitorArrivals.TryAdd(tavernAtReceive, CurrentTavernEngine, arrived, admitted);
+            if (outcome == TavernVisitorArrivals.Outcome.Appended || outcome == TavernVisitorArrivals.Outcome.Replaced)
+                CoopMod.Logger.LogInfo(
+                    $"{LogPrefix} Added a tavern visitor to the engine list: uid={arrived.unique_id}, " +
+                    $"obj_id={arrived.obj_id}, outcome={outcome}");
+        }
+
         private void HandleWgoReplaced(BinaryReader reader, CSteamID senderID)
         {
             if (!TryReadWgoReplacement(
                     reader,
                     senderID,
+                    true,
                     out WgoReplacement replacement))
                 return;
+            if (IsStaleIncarnation(replacement.NewUniqueId, replacement.Incarnation)) return;
 
-            ApplyWgoReplacement(replacement, "canonical");
+            WorldGameObject applied = ApplyWgoReplacement(
+                replacement,
+                "canonical",
+                CaptureSenderSessionGuard(senderID, true, CaptureSyncSequenceOperation()));
+            if (applied != null)
+                WGOStateSync.Instance?.NoteIncarnation(replacement.NewUniqueId, replacement.Incarnation);
+        }
+
+        // An incarnation older than the one this machine holds names an object a newer creation
+        // replaced; the frame changes nothing.
+        private static bool IsStaleIncarnation(long uniqueId, uint incarnation)
+        {
+            var sync = WGOStateSync.Instance;
+            return sync != null && sync.TryGetIncarnation(uniqueId, out uint held) && incarnation < held;
         }
 
         private void HandleWgoReplaceRequest(
@@ -3127,14 +4231,14 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (!TryReadWgoReplacement(
                     reader,
                     senderID,
+                    false,
                     out WgoReplacement replacement))
                 return;
+            Func<string> admitted = CaptureSenderSessionGuard(senderID, false, CaptureSyncSequenceOperation());
 
-            string placementKey = BuildPlacementKey(
-                senderID.m_SteamID,
-                replacement.OldUniqueId);
-            if (canonicalPlacementIds.TryGetValue(
-                    placementKey,
+            if (placementBook.TryGet(
+                    senderID.m_SteamID,
+                    replacement.OldUniqueId,
                     out long canonicalUniqueId))
             {
                 replacement.OldUniqueId = canonicalUniqueId;
@@ -3144,11 +4248,21 @@ namespace GraveyardKeeperCoop.Multiplayer
                 replacement.Serialized = remapped;
             }
 
+            // A member's replacement is still applied on the host; the host
+            // only notes one outside the member's reach (product decision of
+            // 2026-10-28: observe first). The note is taken before applying,
+            // which moves the object, and written only once it has applied.
+            string replacementNote = MemberWorldEditObserver.CaptureReplacement(
+                senderID,
+                replacement.NewUniqueId,
+                replacement.OldUniqueId);
+
             WorldGameObject target =
-                ApplyWgoReplacement(replacement, "client request");
+                ApplyWgoReplacement(replacement, "client request", admitted);
             if (target == null)
                 return;
 
+            MemberWorldEditObserver.Write(replacementNote);
             SendWgoReplaced(replacement.OldUniqueId, target);
             CoopMod.Logger.LogInfo(
                 $"{LogPrefix} Host canonicalized WGO replacement from {senderID}: " +
@@ -3160,6 +4274,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             public long OldUniqueId;
             public long NewUniqueId;
+            public uint Incarnation;
             public string ObjId;
             public SerializableWGO Serialized;
         }
@@ -3167,6 +4282,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         private bool TryReadWgoReplacement(
             BinaryReader reader,
             CSteamID senderID,
+            bool canonical,
             out WgoReplacement replacement)
         {
             replacement = null;
@@ -3175,19 +4291,24 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             long oldUid = reader.ReadInt64();
             long newUid = reader.ReadInt64();
-            string objId = reader.ReadString();
+            // Only the host's canonical replacement names the new object's incarnation; a member's
+            // request does not, and the host assigns it when the replacement applies.
+            uint incarnation = canonical ? reader.ReadUInt32() : 0U;
+            if (canonical && incarnation == 0U) return false;
+            string objId = BoundedBinaryReads.ReadString(reader);
             int jsonLen = reader.ReadInt32();
             if (oldUid == 0L ||
                 newUid == 0L ||
                 string.IsNullOrEmpty(objId) ||
                 objId == "0" ||
+                HasOversizeIdentifier(senderID, "replacement", objId) ||
                 jsonLen <= 0 ||
                 jsonLen > MaxSerializedWgoBytes)
             {
                 return false;
             }
 
-            byte[] jsonBytes = reader.ReadBytes(jsonLen);
+            byte[] jsonBytes = BoundedBinaryReads.ReadBytes(reader, jsonLen);
             if (jsonBytes.Length != jsonLen ||
                 !TryDeserializeWgo(
                     jsonBytes,
@@ -3202,6 +4323,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             {
                 OldUniqueId = oldUid,
                 NewUniqueId = newUid,
+                Incarnation = incarnation,
                 ObjId = objId,
                 Serialized = serialized
             };
@@ -3210,11 +4332,22 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private WorldGameObject ApplyWgoReplacement(
             WgoReplacement replacement,
-            string source)
+            string source,
+            Func<string> admitted)
         {
+            if (replacement == null || admitted() != null ||
+                !AdmitWgoInstall(replacement.Serialized, null)) return null;
             WorldGameObject applied = null;
             ApplyRemote(() =>
             {
+                WorldGameObject oldTarget = WorldMap.GetWorldGameObjectByUniqueId(
+                    replacement.OldUniqueId, false);
+                WorldGameObject newTarget = WorldMap.GetWorldGameObjectByUniqueId(
+                    replacement.NewUniqueId, false);
+                if (!AdmitWgoInstall(replacement.Serialized, oldTarget) ||
+                    !AdmitWgoInstall(replacement.Serialized, newTarget)) return;
+                if (oldTarget != null && !string.Equals(oldTarget.obj_id, replacement.ObjId, StringComparison.Ordinal))
+                    GraveyardKeeperCoop.Patches.RemoteWorkReplacementGuard.StopLocalWorkForReplacement(oldTarget);
                 WorldGameObject target =
                     WorldMap.GetWorldGameObjectByUniqueId(
                         replacement.NewUniqueId,
@@ -3233,30 +4366,50 @@ namespace GraveyardKeeperCoop.Multiplayer
                     return;
                 }
 
+                // Stopping local work above can call out and replace the map's
+                // target. Validate the final resolved object, not only the
+                // instances seen before that callback.
+                if (!AdmitWgoInstall(replacement.Serialized, target) || admitted() != null) return;
+
+                // A felled tree falls here too, on a visual copy; the swap below is not delayed.
+                GameObject fallCopy = RemoteFallPresentation.TryStart(target, replacement.ObjId);
                 bool wasApplying = IsApplyingCanonicalWgoState;
                 IsApplyingCanonicalWgoState = true;
                 try
                 {
-                    WGORegistry.Instance?.Unregister(
-                        replacement.OldUniqueId);
+                    if (replacement.OldUniqueId > 0L)
+                        WGORegistry.Instance?.Unregister(
+                            replacement.OldUniqueId);
+                    else if (target.unique_id == replacement.OldUniqueId)
+                        WGORegistry.Instance?.Unregister(target);
                     if (target.unique_id != 0L &&
                         target.unique_id != replacement.OldUniqueId)
                     {
-                        WGORegistry.Instance?.Unregister(
-                            target.unique_id);
+                        WGORegistry.Instance?.Unregister(target);
                     }
 
-                    target.RestoreFromSerializedObject(
-                        replacement.Serialized,
-                        target.transform.parent !=
-                        MainGame.me?.world_root);
-                    FinalizeRemoteWgoRestore(target);
-                    WGORegistry.Instance?.Register(target);
+                    bool registered = SpawnSyncRestoreCommit.RestoreThenRegister(
+                        () => target.RestoreFromSerializedObject(
+                            replacement.Serialized,
+                            target.transform.parent !=
+                            MainGame.me?.world_root),
+                        () => FinalizeRemoteWgoRestore(target),
+                        admitted,
+                        () => WGORegistry.Instance?.Register(target),
+                        () => RemoveWgoInstanceWithoutSync(target),
+                        reason => LogRefusedRestore(
+                            source + " replacement",
+                            replacement.NewUniqueId,
+                            replacement.ObjId,
+                            reason));
+                    if (!registered) return;
                     applied = target;
                 }
                 finally
                 {
                     IsApplyingCanonicalWgoState = wasApplying;
+                    if (applied == null)
+                        RemoteFallPresentation.Discard(fallCopy);
                 }
 
                 CoopMod.Logger.LogInfo(
@@ -3470,7 +4623,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             sequence = reader.ReadUInt32();
             pose = new BuildingPreviewPose
             {
-                ObjId = reader.ReadString(),
+                ObjId = BoundedBinaryReads.ReadString(reader),
                 Position = new Vector3(
                     reader.ReadSingle(),
                     reader.ReadSingle(),
@@ -3490,11 +4643,11 @@ namespace GraveyardKeeperCoop.Multiplayer
                 // Zone metadata was appended to the existing preview envelope,
                 // so older preview-capable peers remain wire-compatible.
                 ZoneId = reader.BaseStream.Position < reader.BaseStream.Length
-                    ? reader.ReadString()
+                    ? BoundedBinaryReads.ReadString(reader)
                     : string.Empty,
                 CustomSubZoneId =
                     reader.BaseStream.Position < reader.BaseStream.Length
-                        ? reader.ReadString()
+                        ? BoundedBinaryReads.ReadString(reader)
                         : string.Empty,
                 FootprintCells = new List<Vector2>()
             };
@@ -3525,7 +4678,7 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             if (originSteamId == 0UL || session == 0 || sequence == 0 ||
                 string.IsNullOrEmpty(pose.ObjId) || pose.ObjId == "0" ||
-                pose.ObjId == "_cursor" || pose.ObjId.Length > 256 ||
+                pose.ObjId.Length > 256 ||
                 pose.ZoneId.Length > 256 ||
                 pose.CustomSubZoneId.Length > 256 ||
                 !IsFinite(pose.Position) || !IsFinite(pose.Rotation) ||
@@ -3606,7 +4759,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             for (int i = 0; i < 100000; i++)
             {
                 if (nextTemporaryPlacementId < TemporaryPlacementIdMin)
-                    nextTemporaryPlacementId = TemporaryPlacementIdMax;
+                    return 0L;
 
                 long candidate = nextTemporaryPlacementId--;
                 bool registryHasCandidate = WGORegistry.Instance != null &&
@@ -3625,12 +4778,8 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (wgo == null)
                 return;
 
-            long uniqueId = wgo.unique_id;
-            if (uniqueId > 0L)
-            {
-                WGORegistry.Instance?.Unregister(uniqueId);
-                WorldMap.OnDestroyWGO(wgo);
-            }
+            WGORegistry.Instance?.Unregister(wgo);
+            WorldMap.OnDestroyWGO(wgo);
             UnityEngine.Object.Destroy(wgo.gameObject);
         }
 
@@ -3667,7 +4816,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             {
                 if (oldUniqueId > 0L)
                 {
-                    WGORegistry.Instance?.Unregister(oldUniqueId);
+                    WGORegistry.Instance?.Unregister(wgo);
                     WorldMap.OnDestroyWGO(wgo);
                 }
 
@@ -3692,7 +4841,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 {
                     if (wgo.unique_id == newUniqueId)
                     {
-                        WGORegistry.Instance?.Unregister(newUniqueId);
+                        WGORegistry.Instance?.Unregister(wgo);
                         WorldMap.OnDestroyWGO(wgo);
                     }
                     wgo.unique_id = oldUniqueId;
@@ -3729,18 +4878,14 @@ namespace GraveyardKeeperCoop.Multiplayer
                    uniqueId <= TemporaryPlacementIdMax;
         }
 
-        private static string BuildPlacementKey(
-            ulong originSteamId,
-            long temporaryUniqueId)
+        // The facts a receive handler was admitted under, captured at dispatch and checked again
+        // after each native restore: the lobby, the local role, the sender (the lobby owner for a
+        // host frame, a lobby member for a member's request) and the sync sequence lease.
+        private static void LogRefusedRestore(string source, long uniqueId, string objId, string reason)
         {
-            return originSteamId.ToString() + ":" + temporaryUniqueId.ToString();
-        }
-
-        private static bool IsExpectedHost(CSteamID senderID)
-        {
-            CSteamID lobbyID = SteamLobbyManager.Instance?.CurrentLobbyID ?? CSteamID.Nil;
-            return lobbyID != CSteamID.Nil &&
-                   SteamMatchmaking.GetLobbyOwner(lobbyID) == senderID;
+            CoopMod.Logger.LogWarning(
+                $"{LogPrefixStatic} Refused restored WGO from {source}: uid={uniqueId}, " +
+                $"obj_id={objId}: {reason}; the restored object was destroyed");
         }
 
         internal static bool PeerSupportsBuildingPreview(CSteamID peer)
@@ -3822,13 +4967,24 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private const string LogPrefixStatic = "[SpawnSync]";
 
+        private static bool AdmitWgoInstall(SerializableWGO serialized, WorldGameObject target)
+        {
+            if (Ownership.NativeSerializableWgoBoundary.TryValidateForInstall(serialized, out string error) &&
+                Ownership.NativeSerializableWgoBoundary.TryValidateTarget(target, out error)) return true;
+            CoopMod.Logger.LogWarning($"{LogPrefixStatic} Refused WGO install: {error}");
+            return false;
+        }
+
         private bool TrySerializeWgo(WorldGameObject wgo, out string json)
         {
             json = null;
             try
             {
-                SerializableWGO serialized = SerializableWGO.FromWGO(wgo);
-                json = JsonUtility.ToJson(serialized);
+                if (!Ownership.NativeSerializableWgoBoundary.TryCapture(wgo, out _, out json, out string error))
+                {
+                    CoopMod.Logger.LogWarning($"{LogPrefix} Refused WGO capture: {error}");
+                    return false;
+                }
                 int byteCount = string.IsNullOrEmpty(json) ? 0 : Encoding.UTF8.GetByteCount(json);
                 if (byteCount <= 0 || byteCount > MaxSerializedWgoBytes)
                 {
@@ -3850,8 +5006,13 @@ namespace GraveyardKeeperCoop.Multiplayer
             serialized = default(SerializableWGO);
             try
             {
-                string json = Encoding.UTF8.GetString(jsonBytes);
-                serialized = JsonUtility.FromJson<SerializableWGO>(json);
+                string json = new UTF8Encoding(false, true).GetString(jsonBytes);
+                if (!Ownership.NativeSerializableWgoBoundary.TryDeserialize(json, expectedUid,
+                        expectedObjId, out serialized, out string error))
+                {
+                    CoopMod.Logger.LogWarning($"{LogPrefix} Refused WGO JSON: {error}");
+                    return false;
+                }
                 if (serialized.unique_id != expectedUid ||
                     string.IsNullOrEmpty(serialized.obj_id) ||
                     !string.Equals(serialized.obj_id, expectedObjId, StringComparison.Ordinal))

@@ -100,6 +100,10 @@ namespace GraveyardKeeperCoop.LocalCoop
 
         private void StartFollowing(WorldGameObject idle, WorldGameObject active)
         {
+            // Decision K: fail closed outside local co-op. Both callers check the mode too.
+            if (LocalCoopManager.Instance?.IsLocalCoopEnabled != true)
+                return;
+
             idlePlayer = idle;
             activePlayer = active;
             lastActivePlayerPosition = active.tf.position;

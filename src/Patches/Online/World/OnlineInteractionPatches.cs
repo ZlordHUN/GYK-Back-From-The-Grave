@@ -13,211 +13,14 @@ namespace GraveyardKeeperCoop.Patches
     /// Only the local player should see and interact with nearby objects.
     /// </summary>
     [HarmonyPatch]
-    public static class OnlineInteractionPatches
+    public static partial class OnlineInteractionPatches
     {
-        private static readonly System.Reflection.FieldInfo CollisionsField = AccessTools.Field(typeof(InteractionComponent), "_collisions");
-        private static readonly System.Reflection.FieldInfo NearestHasInteractionField = AccessTools.Field(typeof(InteractionComponent), "_nearest_has_interaction");
-        private static readonly System.Reflection.MethodInfo FindCurrentInteractionNearestMethod = AccessTools.Method(typeof(InteractionComponent), "FindCurrentInteractionNearest");
         private static readonly HashSet<string> SuppressedTeleportQuestKeysLogged = new HashSet<string>();
         private const string FirstMorgueExitQuest =
             "go_to_graveyard_and_talk_with_skull";
         private const string FirstMorgueExitTeleportTag = "tp_mortuary_a";
         private static float partyMorgueExitCheckUntil;
-
-        [HarmonyPatch(typeof(InteractionComponent), "UpdateComponent")]
-        [HarmonyPrefix]
-        public static bool UpdateComponent_Prefix(InteractionComponent __instance)
-        {
-            if (!IsRemoteOnlinePlayer(__instance))
-                return true;
-
-            ClearRemoteInteractionState(__instance);
-            return false;
-        }
-
-        [HarmonyPatch(typeof(InteractionComponent), "UpdateComponent")]
-        [HarmonyPostfix]
-        public static void UpdateComponent_Postfix(InteractionComponent __instance)
-        {
-            if (IsRemoteOnlinePlayer(__instance) ||
-                __instance?.wgo != MainGame.me?.player)
-            {
-                return;
-            }
-
-            OnlineCoopManager onlineCoop = OnlineCoopManager.Instance;
-            PlayerTradeManager trade = PlayerTradeManager.Instance;
-            if (onlineCoop == null || !onlineCoop.IsOnlineCoopEnabled || trade == null)
-                return;
-
-            // Player avatars are not part of vanilla's interaction collision list.
-            // Resolve them after every local interaction update, including the
-            // vanilla early-return path when that collision list is empty. Any
-            // ordinary world interaction wins; player trading is only a fallback.
-            WorldGameObject ordinaryTarget = __instance.nearest;
-            if (ordinaryTarget != null &&
-                !trade.IsInteractionPromptTarget(ordinaryTarget))
-            {
-                trade.ClearInteractionPrompt();
-                return;
-            }
-
-            if (trade.TrySelectInteractionTarget(
-                    __instance,
-                    out WorldGameObject tradeTarget,
-                    out CSteamID tradeTargetSteamId))
-            {
-                __instance.nearest = tradeTarget;
-                NearestHasInteractionField?.SetValue(__instance, true);
-                __instance.components.character.wgo_hilighted_for_work = null;
-                trade.ShowInteractionPrompt(tradeTarget, tradeTargetSteamId);
-                return;
-            }
-
-            trade.ClearInteractionPrompt();
-        }
-
-        /// <summary>
-        /// Patch UpdateInteractionNearest to only allow local player to highlight objects.
-        /// Remote player's InteractionComponent should not trigger PrepareForInteraction
-        /// since that shows the interact bubble to the actual human player.
-        /// </summary>
-        [HarmonyPatch(typeof(InteractionComponent), "UpdateInteractionNearest")]
-        [HarmonyPrefix]
-        public static bool UpdateInteractionNearest_Prefix(InteractionComponent __instance)
-        {
-            if (IsRemoteOnlinePlayer(__instance))
-            {
-                ClearRemoteInteractionState(__instance);
-                return false;
-            }
-
-            // Only apply in online coop
-            var onlineCoop = OnlineCoopManager.Instance;
-            if (onlineCoop == null || !onlineCoop.IsOnlineCoopEnabled)
-                return true; // Let original method run normally
-
-            if (FindCurrentInteractionNearestMethod == null || CollisionsField == null)
-                return true;
-
-            // Find the ordinary interaction target first. The postfix only offers
-            // player trading when this search produces no usable world target.
-            WorldGameObject nearestWGO =
-                (WorldGameObject)FindCurrentInteractionNearestMethod.Invoke(__instance, null);
-
-            // If nothing changed, skip further processing
-            if (nearestWGO == __instance.nearest)
-            {
-                return false; // Skip original method
-            }
-
-            if (nearestWGO == null)
-            {
-                __instance.nearest?.UnprepareForInteraction();
-                __instance.nearest = null;
-                __instance.components.character.wgo_hilighted_for_work = null;
-                return false;
-            }
-            
-            // Update the nearest reference
-            __instance.nearest = nearestWGO;
-            
-            // Unprepare all other collided objects for interaction
-            var collisions = (List<WorldGameObject>)CollisionsField.GetValue(__instance);
-            
-            foreach (WorldGameObject collision in collisions)
-            {
-                if (collision != __instance.nearest)
-                {
-                    collision.UnprepareForInteraction();
-                }
-            }
-            
-            // CRITICAL: Only show interaction prompts for the LOCAL player
-            // Check if this InteractionComponent belongs to the local player
-            bool isLocalPlayer = false;
-            
-            if (__instance.wgo != null && __instance.wgo.is_player)
-            {
-                // Compare with MainGame's player unique_id
-                if (MainGame.me?.player != null)
-                {
-                    isLocalPlayer = (MainGame.me.player.unique_id == __instance.wgo.unique_id);
-                }
-            }
-            
-            if (isLocalPlayer)
-            {
-                // Clear any previous highlight
-                __instance.components.character.wgo_hilighted_for_work = null;
-                
-                // Don't show interaction prompt while moving
-                if (__instance.wgo.components.character.average_step > 0.01f && 
-                    LazyInput.GetDirection().magnitude > 0f)
-                {
-                    __instance.nearest = null;
-                }
-                else
-                {
-                    // Show interaction prompt (the "E" bubble)
-                    __instance.nearest.PrepareForInteraction(__instance.components.character);
-                }
-            }
-            // else: Remote player - don't call PrepareForInteraction, no bubble shown
-            
-            return false; // Skip original method, we've handled it
-        }
-
-        /// <summary>
-        /// A remote avatar is not a vanilla interactable, and pickup handling runs
-        /// before InteractionComponent.Interact. Consume the bound interaction key
-        /// here when the current deterministic proximity target is another player.
-        /// This also covers controller A through the game's GameKey binding.
-        /// </summary>
-        [HarmonyPatch(typeof(BaseCharacterComponent), "ProcessInteraction")]
-        [HarmonyPrefix]
-        [HarmonyPriority(Priority.First)]
-        public static bool ProcessInteraction_Prefix(
-            BaseCharacterComponent __instance,
-            ref bool __result)
-        {
-            if (__instance?.wgo != MainGame.me?.player ||
-                !LazyInput.GetKeyDown(GameKey.Interaction))
-            {
-                return true;
-            }
-
-            InteractionComponent interaction = __instance.wgo.components?.interaction;
-            if (PlayerTradeManager.Instance?.TryHandleInteraction(interaction) != true)
-                return true;
-
-            __result = true;
-            return false;
-        }
-        
-        /// <summary>
-        /// Prevent remote player's InteractionComponent from running Interact at all.
-        /// Only the local player should be able to interact with objects.
-        /// </summary>
-        [HarmonyPatch(typeof(InteractionComponent), "Interact")]
-        [HarmonyPrefix]
-        [HarmonyPriority(Priority.High)] // Run before other patches
-        public static bool Interact_Prefix(InteractionComponent __instance, ref bool __result)
-        {
-            if (PlayerTradeManager.Instance?.TryHandleInteraction(__instance) == true)
-            {
-                __result = true;
-                return false;
-            }
-
-            if (IsRemoteOnlinePlayer(__instance))
-            {
-                __result = false;
-                return false;
-            }
-            
-            return true; // Allow local player interactions
-        }
+        private static float partyMorgueExitRefusalLoggedFor;
 
         /// <summary>
         /// The vanilla house door flow is sensitive to quest checks that run before the Teleport
@@ -250,8 +53,15 @@ namespace GraveyardKeeperCoop.Patches
         [HarmonyPriority(Priority.High)]
         public static void WorldGameObject_Interact_Prefix(WorldGameObject __instance, WorldGameObject other_obj, bool interaction_start)
         {
-            if (!interaction_start || !IsOnlineLocalPlayer(other_obj) || !IsInsideTeleport(__instance))
+            if (!interaction_start || !IsOnlineLocalPlayer(other_obj))
                 return;
+            if (!IsInsideTeleport(__instance))
+            {
+                // A lock lifted for an exit whose teleport never reported back
+                // is put back before any other use, the outside door included.
+                RestorePassThroughTeleportLock("before using '" + __instance?.custom_tag + "' after leaving");
+                return;
+            }
 
             if (IsFirstMorgueExit(__instance))
             {
@@ -266,9 +76,7 @@ namespace GraveyardKeeperCoop.Patches
             if (lockTp <= 0.5f)
                 return;
 
-            other_obj.data.SetParam("lock_tp", 0f);
-            other_obj.data.SetParam("lock_tp_param", 0f);
-            CoopMod.Logger.LogInfo($"[OnlineInteraction] Cleared stale teleport lock before using '{__instance.custom_tag}'");
+            LiftTeleportLockForExit(other_obj.data, __instance.custom_tag);
         }
 
         /// <summary>
@@ -309,6 +117,13 @@ namespace GraveyardKeeperCoop.Patches
                 (!quests.IsQuestCurrent(FirstMorgueExitQuest) &&
                  !quests.IsQuestSucced(FirstMorgueExitQuest)))
             {
+                // Once per exit attempt: shows the check ran and found no corpse.
+                if (partyMorgueExitRefusalLoggedFor != partyMorgueExitCheckUntil)
+                {
+                    partyMorgueExitRefusalLoggedFor = partyMorgueExitCheckUntil;
+                    CoopMod.Logger.LogInfo(
+                        "[OnlineInteraction] First morgue exit: no player is carrying the corpse");
+                }
                 return;
             }
 
@@ -317,20 +132,6 @@ namespace GraveyardKeeperCoop.Patches
             __result = new Item("body", 1);
             CoopMod.Logger.LogInfo(
                 "[OnlineInteraction] First morgue exit accepted shared quest proof that the corpse already left");
-        }
-
-        private static bool IsRemoteOnlinePlayer(InteractionComponent interaction)
-        {
-            var onlineCoop = OnlineCoopManager.Instance;
-            if (onlineCoop == null || !onlineCoop.IsOnlineCoopEnabled || interaction?.wgo == null || !interaction.wgo.is_player)
-                return false;
-
-            WorldGameObject remotePlayer = onlineCoop.GetRemotePlayer();
-            if (remotePlayer != null && interaction.wgo == remotePlayer)
-                return true;
-
-            WorldGameObject localPlayer = MainGame.me?.player;
-            return localPlayer != null && interaction.wgo != localPlayer;
         }
 
         private static bool ShouldSuppressOnlineTeleportInteractionQuest(string key)
@@ -377,13 +178,26 @@ namespace GraveyardKeeperCoop.Patches
                 onlineCoop.GetRemotePlayersSnapshot();
             for (int i = 0; i < remotes.Count; i++)
             {
-                Item overhead = remotes[i].Value
-                    ?.wgo?.components?.character?.GetOverheadItem();
-                if (!IsBody(overhead))
-                    continue;
+                BaseCharacterComponent character =
+                    remotes[i].Value?.wgo?.components?.character;
+                Item overhead = character?.GetOverheadItem();
+                if (IsBody(overhead))
+                {
+                    body = overhead;
+                    return true;
+                }
 
-                body = overhead;
-                return true;
+                // Another player's carried corpse is only shown on their
+                // character here (kept out of the native carried-item slot),
+                // so the native call above always came back empty for it.
+                if (OnlineCoopManager.TryGetSessionActorCarriedItem(
+                        character, out Item shown) && IsBody(shown))
+                {
+                    // A fresh read-only item for the flow's name check; the
+                    // shown copy itself is never handed to native code.
+                    body = new Item(shown.id, 1);
+                    return true;
+                }
             }
 
             return false;
@@ -409,40 +223,6 @@ namespace GraveyardKeeperCoop.Patches
             }
         }
 
-        private static void ClearRemoteInteractionState(InteractionComponent interaction)
-        {
-            try
-            {
-                if (interaction.nearest != null)
-                {
-                    interaction.nearest.UnprepareForInteraction();
-                    interaction.nearest = null;
-                }
-
-                interaction.nearest_drop = null;
-
-                var collisions = CollisionsField?.GetValue(interaction) as List<WorldGameObject>;
-                if (collisions != null)
-                {
-                    for (int i = 0; i < collisions.Count; i++)
-                    {
-                        collisions[i]?.UnprepareForInteraction();
-                    }
-                    collisions.Clear();
-                }
-
-                // Drop highlighting is global in the base game. Clearing it from
-                // the remote avatar's suppressed interaction update also clears
-                // the real local player's highlighted corpse/drop, which makes
-                // TryOtherInteractions unable to pick it up. The remote update
-                // never runs FindNearestDrop, so it has no drop highlight of its
-                // own to clear here.
-            }
-            catch (System.Exception ex)
-            {
-                CoopMod.Logger.LogWarning($"[OnlineInteraction] Failed to clear remote interaction state: {ex.Message}");
-            }
-        }
     }
 
     /// <summary>
@@ -453,7 +233,11 @@ namespace GraveyardKeeperCoop.Patches
     public static class OnlineSleepSyncPatches
     {
         private static bool manualWakeRequested;
-        private static bool suppressSleepRecovery;
+        // True only while the native SleepGUI.Update body runs, the one place
+        // that credits a sleeper's energy and hp.
+        private static bool inNativeSleepUpdate;
+        private static readonly SleepRecoveryLedger recoveryLedger =
+            new SleepRecoveryLedger();
 
         [HarmonyPatch(typeof(SleepGUI), nameof(SleepGUI.Open))]
         [HarmonyPrefix]
@@ -500,7 +284,7 @@ namespace GraveyardKeeperCoop.Patches
         public static void SleepUpdate_Prefix()
         {
             GameTimeSync sync = GameTimeSync.Instance;
-            suppressSleepRecovery = sync?.IsLocalSleepWaitingForParty == true;
+            inNativeSleepUpdate = true;
 
             if (sync?.IsLocalSleeping == true &&
                 LazyInput.GetKeyDown(GameKey.Interaction))
@@ -513,14 +297,14 @@ namespace GraveyardKeeperCoop.Patches
         [HarmonyPostfix]
         public static void SleepUpdate_Postfix()
         {
-            suppressSleepRecovery = false;
+            inNativeSleepUpdate = false;
         }
 
         [HarmonyPatch(typeof(SleepGUI), nameof(SleepGUI.Update))]
         [HarmonyFinalizer]
         public static System.Exception SleepUpdate_Finalizer(System.Exception __exception)
         {
-            suppressSleepRecovery = false;
+            inNativeSleepUpdate = false;
             return __exception;
         }
 
@@ -528,16 +312,43 @@ namespace GraveyardKeeperCoop.Patches
         [HarmonyPrefix]
         public static bool PlayerEnergySet_Prefix(WorldGameObject __instance, float value)
         {
-            WorldGameObject localPlayer = MainGame.me?.player;
-            return !suppressSleepRecovery || __instance != localPlayer || value <= __instance.energy;
+            return value <= __instance.energy || AdmitsSleepRecoveryGain(__instance, "energy");
         }
 
         [HarmonyPatch(typeof(WorldGameObject), nameof(WorldGameObject.hp), MethodType.Setter)]
         [HarmonyPrefix]
         public static bool PlayerHpSet_Prefix(WorldGameObject __instance, float value)
         {
-            WorldGameObject localPlayer = MainGame.me?.player;
-            return !suppressSleepRecovery || __instance != localPlayer || value <= __instance.hp;
+            return value <= __instance.hp || AdmitsSleepRecoveryGain(__instance, "hp");
+        }
+
+        /// <summary>
+        /// Gates one stat gain made by the native sleep loop. Only the local
+        /// player's own character, while asleep, is a personal recovery; its gain
+        /// is held if the ledger already credited this stat on this frame of this
+        /// sleep session. Every other gain, including remote sync, passes unchanged.
+        /// </summary>
+        private static bool AdmitsSleepRecoveryGain(WorldGameObject target, string stat)
+        {
+            if (!inNativeSleepUpdate)
+                return true;
+
+            GameTimeSync sync = GameTimeSync.Instance;
+            bool targetIsLocal = target != null && target == MainGame.me?.player;
+            RecoveryRate rate = SleepRecoveryPolicy.PersonalRecoveryRate(
+                targetIsLocal,
+                sync?.IsLocalSleeping == true,
+                sync?.IsFastForwardAuthorized == true);
+            if (rate == RecoveryRate.None)
+                return true;
+
+            ulong steamId = SteamUser.GetSteamID().m_SteamID;
+            bool ledgerAdmits = recoveryLedger.TryAdmit(
+                steamId == 0 ? null : steamId.ToString(),
+                sync.LocalSleepSessionId,
+                stat,
+                Time.frameCount);
+            return SleepRecoveryPolicy.AdmitsGain(rate, ledgerAdmits);
         }
 
         [HarmonyPatch(typeof(SleepGUI), "OnPressedBack")]

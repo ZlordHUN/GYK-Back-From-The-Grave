@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using Steamworks;
 using UnityEngine;
+using GraveyardKeeperCoop.Multiplayer;
+using GraveyardKeeperCoop.Multiplayer.Characters;
+using GraveyardKeeperCoop.LocalCoop;
+using GraveyardKeeperCoop.Multiplayer.Operations;
 using GraveyardKeeperCoop.UI;
 using GraveyardKeeperCoop.Utils;
 
@@ -10,17 +14,64 @@ namespace GraveyardKeeperCoop.Network
     /// <summary>
     /// Manages Steam lobby functionality including creation, joining, and invitations
     /// </summary>
-    public class SteamLobbyManager
+    public partial class SteamLobbyManager
     {
         public const string LobbyStatusInLobby = "In Lobby";
         public const string LobbyStatusInGame = "In Game";
         public const string LobbyDataDLC = "dlc";
         public const string LobbyDataModVersion = "mod_version";
         public const string LobbyDataProtocolRevision = "protocol_revision";
+        public const string LobbyDataGameBuild = "game_build";
+        public const string LobbyDataAuthorityConfig = "authority_config";
+
+        private static string localGameBuildToken;
+
+        /// <summary>
+        /// The installed game build, normalized from Unity's product version. An
+        /// unavailable or malformed version yields an empty token, which never
+        /// matches and therefore fails the compatibility check closed.
+        /// </summary>
+        public static string LocalGameBuildToken
+        {
+            get
+            {
+                if (localGameBuildToken == null)
+                {
+                    if (GameBuildIdentity.TryNormalize(
+                            Application.version,
+                            out string token))
+                    {
+                        localGameBuildToken = token;
+                    }
+                    else
+                    {
+                        localGameBuildToken = string.Empty;
+                        CoopMod.Logger.LogWarning(
+                            "[LOBBY] The installed game build is unavailable " +
+                            $"(Application.version='{Application.version ?? "null"}'). " +
+                            "The exact-compatibility check rejects peers when " +
+                            "either build is unavailable, so no peer can be " +
+                            "admitted until a valid product version is reported.");
+                    }
+                }
+                return localGameBuildToken;
+            }
+        }
+        /// <summary>
+        /// The canonical token for this build's shared session settings. An empty
+        /// token means the configuration could not be read, which never matches
+        /// and therefore fails the compatibility check closed.
+        /// </summary>
+        public static string LocalAuthorityConfigToken =>
+            AuthorityConfigSnapshot.LocalToken;
+
         private const float MemberCompatibilityValidationTimeout = 3f;
         private const float InviteCompatibilityLookupTimeout = 3f;
+        private const float ActorOperationSessionValidationInterval = 1f;
+        private const int ActorOperationSessionTransientFailureLimit = 3;
 
         private static SteamLobbyManager _instance;
+        internal static SteamLobbyManager ExistingInstance => _instance;
         public static SteamLobbyManager Instance
         {
             get
@@ -48,6 +99,17 @@ namespace GraveyardKeeperCoop.Network
         private CSteamID pendingInviteLobbyID = CSteamID.Nil;
         private string pendingInviteFriendName;
         private float pendingInviteCompatibilityDeadline;
+        // Public fork issue 23 (user decision 12-06): an invite that arrives while this player
+        // is in a lobby or joining one is not shown over it. It waits until the Join Game screen
+        // next opens with no lobby in the way, and Gerry shows it there as usual.
+        private bool pendingInviteWaitsForJoinScreen;
+        private float nextActorOperationSessionValidationAt;
+        private int actorOperationSessionTransientFailureCount;
+        private bool actorOperationSessionTransientRetryPending;
+        private bool clientLobbyAdmissionPending;
+        private CSteamID pendingClientLobbyID = CSteamID.Nil;
+        private CSteamID pendingClientLobbyOwner = CSteamID.Nil;
+        private FrozenLobbyAdmissionRoster pendingClientLobbyRoster;
 
         // Steam callbacks
         private Callback<LobbyCreated_t> lobbyCreatedCallback;
@@ -55,18 +117,6 @@ namespace GraveyardKeeperCoop.Network
         private Callback<GameLobbyJoinRequested_t> joinRequestCallback;
         private Callback<LobbyChatUpdate_t> lobbyChatUpdateCallback;
         private Callback<LobbyDataUpdate_t> lobbyDataUpdateCallback;
-
-        // Lobby search
-        private CallResult<LobbyMatchList_t> lobbySearchCallResult;
-        private bool isSearching = false;
-        private int activeSearchId = 0;
-        private LobbySearchMode activeSearchMode = LobbySearchMode.Friends;
-        public bool IsSearching => isSearching;
-
-        /// <summary>
-        /// Fired when a lobby search completes. The list contains all matching lobbies found.
-        /// </summary>
-        public event Action<LobbySearchMode, List<LobbySearchResult>> OnLobbySearchCompleted;
 
         /// <summary>
         /// Fires after a successful OnLobbyEnter (i.e. the local player has actually
@@ -76,8 +126,17 @@ namespace GraveyardKeeperCoop.Network
         public event Action<CSteamID> OnLobbyJoined;
 
         public CSteamID CurrentLobbyID => currentLobbyID;
+
+        /// <summary>
+        /// True when <paramref name="player"/> is already a member of the lobby
+        /// this player is in. Such a player needs no invite: one would reopen
+        /// the join screen over the lobby they are in.
+        /// </summary>
+        public bool IsCurrentLobbyMember(CSteamID player) =>
+            isInLobby && currentLobbyID != CSteamID.Nil && player != CSteamID.Nil &&
+            SteamFrameCache.IsLobbyMember(currentLobbyID, player);
         public bool IsInLobby => isInLobby;
-        public bool IsJoining => isJoining;
+        public bool IsJoining => isJoining || clientLobbyAdmissionPending;
         public bool IsHost => isHost;
         public ModConfig.SessionVisibility CurrentSessionVisibility => currentSessionVisibility;
         public bool AllowsRichPresenceJoin => currentSessionVisibility != ModConfig.SessionVisibility.Private;
@@ -105,7 +164,7 @@ namespace GraveyardKeeperCoop.Network
             // Register Steam callbacks
             CoopMod.Logger.LogInfo("[LOBBY] Registering Steam callbacks...");
             lobbyCreatedCallback = Callback<LobbyCreated_t>.Create(OnLobbyCreated);
-            lobbyEnterCallback = Callback<LobbyEnter_t>.Create(OnLobbyEnter);
+            lobbyEnterCallback = Callback<LobbyEnter_t>.Create(OnLobbyEnterNotification);
             joinRequestCallback = Callback<GameLobbyJoinRequested_t>.Create(OnJoinRequest);
             lobbyChatUpdateCallback = Callback<LobbyChatUpdate_t>.Create(OnLobbyChatUpdate);
             lobbyDataUpdateCallback = Callback<LobbyDataUpdate_t>.Create(OnLobbyDataUpdate);
@@ -134,7 +193,15 @@ namespace GraveyardKeeperCoop.Network
             CoopMod.Logger.LogInfo($"[LOBBY] SteamManager.Initialized = {SteamManager.Initialized}");
             CoopMod.Logger.LogInfo($"[LOBBY] isInLobby = {isInLobby}");
             CoopMod.Logger.LogInfo($"[LOBBY] currentLobbyID = {currentLobbyID}");
-            
+
+            // Owner decision 71: refuse before any Steam call, so nothing half-starts.
+            if (!LocalCoopOnlineMixPolicy.Allows(CurrentLocalCoopMixState(), LocalCoopOnlineEntry.CreateOnlineLobby))
+            {
+                CoopMod.Logger.LogWarning("[LOBBY] Refusing to create lobby: local split-screen co-op is on or a Player 2 exists.");
+                ShowUserDialog(LocalCoopOnlineMixPolicy.RefusalMessage);
+                return;
+            }
+
             if (!SteamManager.Initialized)
             {
                 CoopMod.Logger.LogError("[LOBBY] Cannot create lobby - Steam not initialized!");
@@ -144,6 +211,12 @@ namespace GraveyardKeeperCoop.Network
             if (isInLobby)
             {
                 CoopMod.Logger.LogWarning("[LOBBY] Already in a lobby! Leave current lobby before creating a new one.");
+                return;
+            }
+
+            if (pendingLobbyJoin != null || isJoining)
+            {
+                ShowUserDialog("A Steam join request is still finishing. Retry hosting shortly.");
                 return;
             }
 
@@ -181,91 +254,41 @@ namespace GraveyardKeeperCoop.Network
         }
 
         /// <summary>
-        /// Join an existing Steam lobby
-        /// </summary>
-        public void JoinLobby(CSteamID lobbyID)
-        {
-            CoopMod.Logger.LogInfo("[LOBBY] ========== JoinLobby() CALLED ==========");
-            CoopMod.Logger.LogInfo($"[LOBBY] Target lobbyID = {lobbyID}");
-            CoopMod.Logger.LogInfo($"[LOBBY] SteamManager.Initialized = {SteamManager.Initialized}");
-            CoopMod.Logger.LogInfo($"[LOBBY] isInLobby = {isInLobby}, isJoining = {isJoining}");
-            
-            if (!SteamManager.Initialized)
-            {
-                CoopMod.Logger.LogError("[LOBBY] Cannot join lobby - Steam not initialized!");
-                return;
-            }
-
-            if (isInLobby)
-            {
-                CoopMod.Logger.LogWarning("[LOBBY] Already in a lobby! Leave current lobby before joining another.");
-                return;
-            }
-
-            if (isJoining)
-            {
-                CoopMod.Logger.LogWarning("[LOBBY] Already joining a lobby! Ignoring duplicate join request.");
-                return;
-            }
-
-            if (lobbyID == CSteamID.Nil)
-            {
-                CoopMod.Logger.LogError("[LOBBY] Invalid lobby ID (CSteamID.Nil)!");
-                return;
-            }
-
-            // Best-effort preflight for lobby-browser/LAN entries where Steam has
-            // already cached lobby metadata. Invite/rich-presence joins may not have
-            // data yet, so OnLobbyEnter repeats this check authoritatively.
-            string knownHostVersion =
-                SteamMatchmaking.GetLobbyData(lobbyID, LobbyDataModVersion);
-            if (!string.IsNullOrEmpty(knownHostVersion) &&
-                !TryValidateHostModVersion(
-                    knownHostVersion,
-                    out string versionRejectMessage))
-            {
-                CoopMod.Logger.LogWarning(
-                    $"[LOBBY] Refusing to join lobby {lobbyID}: " +
-                    versionRejectMessage.Replace('\n', ' '));
-                RejectJoinAttempt(versionRejectMessage, leaveLobby: false);
-                return;
-            }
-
-            string knownHostProtocol =
-                SteamMatchmaking.GetLobbyData(lobbyID, LobbyDataProtocolRevision);
-            if (!string.IsNullOrEmpty(knownHostProtocol) &&
-                !TryValidateHostProtocolRevision(
-                    knownHostProtocol,
-                    out string protocolRejectMessage))
-            {
-                CoopMod.Logger.LogWarning(
-                    $"[LOBBY] Refusing to join lobby {lobbyID}: " +
-                    protocolRejectMessage.Replace('\n', ' '));
-                RejectJoinAttempt(protocolRejectMessage, leaveLobby: false);
-                return;
-            }
-
-            string knownDLCRequirements = SteamMatchmaking.GetLobbyData(lobbyID, LobbyDataDLC);
-            if (!string.IsNullOrEmpty(knownDLCRequirements) &&
-                !TryValidateDLCRequirements(knownDLCRequirements, out string dlcRejectMessage))
-            {
-                CoopMod.Logger.LogWarning($"[LOBBY] Refusing to join lobby {lobbyID}: {dlcRejectMessage}");
-                RejectJoinAttempt(dlcRejectMessage, leaveLobby: false);
-                return;
-            }
-
-            isJoining = true;
-            CoopMod.Logger.LogInfo($"[LOBBY] Joining Steam lobby {lobbyID}...");
-            CoopMod.Logger.LogInfo($"[LOBBY] Local Steam ID: {SteamUser.GetSteamID()}");
-            SteamMatchmaking.JoinLobby(lobbyID);
-            CoopMod.Logger.LogInfo("[LOBBY] JoinLobby call sent to Steam API");
-        }
-
-        /// <summary>
         /// Leave the current lobby
         /// </summary>
         public void LeaveLobby(string reason = "local_leave")
         {
+            SteamFrameCache.InvalidateMembers();
+            if (!ReferenceEquals(Instance, this))
+                return;
+            // A solo host projection must clear with the lobby even though no
+            // online session was ever enabled for it.
+            OnlineCoopManager.Instance?.ClearSoloHostProjectionOnTeardown();
+
+            SteamP2PManager teardownTransport = SteamP2PManager.Instance;
+            ActorOperationSessionBinding teardownSession =
+                teardownTransport?.WorldEntryAdmissionSession;
+            WorldEntryLoadAttempt teardownAttempt =
+                teardownTransport?.ActiveWorldEntryAttempt;
+            if (NativeCampaignBootstrapCoordinator.TryHandleSessionTeardown(
+                    teardownTransport, teardownSession, teardownAttempt,
+                    "The active lobby ended during native new-game bootstrap: " +
+                        reason))
+                return;
+            if (NativeBootstrapEntrantRoute.TryHandleSessionTeardown(
+                    teardownTransport, teardownSession, teardownAttempt,
+                    "the lobby ended (" + reason + ")"))
+                return;
+            if (ReceivedSavePreHandoffOwner.TryHandleSessionTeardown(
+                    teardownTransport, teardownSession, teardownAttempt,
+                    "the lobby ended (" + reason + ")"))
+                return;
+
+            AuthorityConfigSnapshot.Invalidate();
+            SteamP2PManager.CancelPendingLobbyLookup();
+            CancelRequestedLobbyJoin();
+            CancelPendingClientLobbyOpen();
+            ClearPendingInviteCompatibilityCheck();
             if (!isInLobby || currentLobbyID == CSteamID.Nil)
             {
                 CoopMod.Logger.LogWarning("Not in a lobby!");
@@ -273,7 +296,12 @@ namespace GraveyardKeeperCoop.Network
             }
 
             CoopMod.Logger.LogInfo($"Leaving Steam lobby {currentLobbyID}...");
+            ClearActorOperationSessionLobbyMetadata(currentLobbyID);
             SessionLogContext.EndLobby(reason);
+            // A cutscene this player is watching ends while the local actor is
+            // still bound: ClearLobbySession ends that actor before its hub
+            // release, and the camera and control restores belong to it.
+            GraveyardKeeperCoop.Patches.CutsceneSyncPatches.EndObservedPresentationForLobbyExit(reason);
             SteamP2PManager.Instance.ClearLobbySession();
             SteamMatchmaking.LeaveLobby(currentLobbyID);
             SteamJoinFlow.ClearPresence();
@@ -286,10 +314,16 @@ namespace GraveyardKeeperCoop.Network
             isHost = false;
             originalHostID = CSteamID.Nil;
             reliableTransportLobbyID = CSteamID.Nil;
+            AuthorityConfigSnapshot.Invalidate();
             currentSessionVisibility = ModConfig.SessionVisibility.Friends;
             pendingMemberCompatibilityChecks.Clear();
             validatedMemberCompatibility.Clear();
+            deferredRunningLobbyMembers.Clear();
             ClearPendingInviteCompatibilityCheck();
+            nextActorOperationSessionValidationAt = 0f;
+            actorOperationSessionTransientFailureCount = 0;
+            actorOperationSessionTransientRetryPending = false;
+            ClearPendingClientLobbyAdmission();
         }
 
         /// <summary>
@@ -318,6 +352,12 @@ namespace GraveyardKeeperCoop.Network
             if (friendID == CSteamID.Nil)
             {
                 CoopMod.Logger.LogError("[INVITE] Invalid friend Steam ID (CSteamID.Nil)!");
+                return false;
+            }
+
+            if (IsCurrentLobbyMember(friendID))
+            {
+                CoopMod.Logger.LogWarning($"[INVITE] {friendID} is already in this lobby; no invite sent");
                 return false;
             }
 
@@ -411,6 +451,24 @@ namespace GraveyardKeeperCoop.Network
         }
 
         /// <summary>
+        /// True while this game is in, or is entering, an online lobby. Read by the
+        /// local split-screen mix policy (owner decision 71).
+        /// </summary>
+        internal bool HasOnlineLobbyOrSession =>
+            isInLobby || isJoining || clientLobbyAdmissionPending || pendingLobbyJoin != null;
+
+        /// <summary>Members of the current lobby other than this player.</summary>
+        internal int OnlineRemoteMemberCount => Math.Max(0, GetLobbyMemberCount() - 1);
+
+        /// <summary>
+        /// The local and online facts for the local split-screen mix policy. Join,
+        /// create and accept entries read them through this method, so a test
+        /// double can supply them without the Unity layer.
+        /// </summary>
+        internal LocalCoopOnlineMixState CurrentLocalCoopMixState() =>
+            LocalCoopManager.CurrentOnlineMixState();
+
+        /// <summary>
         /// Get lobby owner Steam ID
         /// </summary>
         public CSteamID GetLobbyOwner()
@@ -495,23 +553,85 @@ namespace GraveyardKeeperCoop.Network
             return false;
         }
 
+        public static bool TryValidateHostGameBuild(
+            string hostGameBuild,
+            out string rejectionMessage)
+        {
+            if (GameBuildIdentity.IsMatch(hostGameBuild, LocalGameBuildToken))
+            {
+                rejectionMessage = string.Empty;
+                return true;
+            }
+
+            string displayedHostBuild =
+                GameBuildIdentity.TryNormalize(hostGameBuild, out string token)
+                    ? token
+                    : "unavailable (outdated mod)";
+            string displayedLocalBuild =
+                GameBuildIdentity.TryNormalize(LocalGameBuildToken, out string local)
+                    ? local
+                    : "unavailable";
+            rejectionMessage =
+                "Cannot join: game build mismatch.\n" +
+                $"Your game build: {displayedLocalBuild}\n" +
+                $"Host game build: {displayedHostBuild}";
+            return false;
+        }
+
+        public static bool TryValidateHostAuthorityConfig(
+            string hostAuthorityConfig,
+            out string rejectionMessage)
+        {
+            if (SessionAuthorityConfig.TryValidateHostToken(hostAuthorityConfig,
+                    out _))
+            {
+                rejectionMessage = string.Empty;
+                return true;
+            }
+
+            string displayedHost =
+                AuthorityConfigIdentity.TryNormalize(
+                    hostAuthorityConfig,
+                    out string hostToken)
+                    ? hostToken
+                    : "unavailable or unrecognized (outdated mod)";
+            rejectionMessage =
+                "Cannot join: the host's shared session settings are unavailable.\n" +
+                $"Host session settings: {displayedHost}";
+            return false;
+        }
+
         public static bool TryValidateHostCompatibility(
             string hostVersion,
             string hostProtocolRevision,
+            string hostGameBuild,
+            string hostAuthorityConfig,
             out string rejectionMessage)
         {
             if (!TryValidateHostModVersion(hostVersion, out rejectionMessage))
                 return false;
 
-            return TryValidateHostProtocolRevision(
-                hostProtocolRevision,
+            if (!TryValidateHostProtocolRevision(
+                    hostProtocolRevision,
+                    out rejectionMessage))
+            {
+                return false;
+            }
+
+            if (!TryValidateHostGameBuild(hostGameBuild, out rejectionMessage))
+                return false;
+
+            return TryValidateHostAuthorityConfig(
+                hostAuthorityConfig,
                 out rejectionMessage);
         }
 
         public static string BuildInviteCompatibilityNotice(
             string inviterName,
             string hostVersion,
-            string hostProtocolRevision)
+            string hostProtocolRevision,
+            string hostGameBuild,
+            string hostAuthorityConfig)
         {
             string localVersion = PluginInfo.PLUGIN_VERSION ?? string.Empty;
             string normalizedHostVersion = (hostVersion ?? string.Empty).Trim();
@@ -559,6 +679,35 @@ namespace GraveyardKeeperCoop.Network
 
             string normalizedHostProtocol =
                 (hostProtocolRevision ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(normalizedHostProtocol) &&
+                string.Equals(
+                    normalizedHostProtocol,
+                    CoopProtocol.Revision,
+                    StringComparison.Ordinal))
+            {
+                if (GameBuildIdentity.IsMatch(hostGameBuild, LocalGameBuildToken))
+                {
+                    return invitation +
+                        "the host's shared session settings are unavailable or " +
+                        "unrecognized, so the session cannot be joined safely. " +
+                        "Please ask the host to update or reinstall the mod.";
+                }
+
+                string displayedLocalBuild =
+                    GameBuildIdentity.TryNormalize(LocalGameBuildToken, out string localBuild)
+                        ? localBuild
+                        : "unavailable";
+                string displayedHostBuild =
+                    GameBuildIdentity.TryNormalize(hostGameBuild, out string hostBuild)
+                        ? hostBuild
+                        : "unavailable (outdated mod)";
+                return invitation +
+                    "you are playing different game builds. " +
+                    $"Your game build is {displayedLocalBuild}, the host game build is " +
+                    $"{displayedHostBuild}. Please update the game so both of you run " +
+                    $"the same build.";
+            }
+
             return invitation +
                 "your multiplayer protocols are incompatible. " +
                 $"Please reinstall matching builds of version {localVersion}. " +
@@ -684,20 +833,1047 @@ namespace GraveyardKeeperCoop.Network
             return false;
         }
 
+        private bool TryCreateAndAdvertiseActorOperationSession(
+            CSteamID lobbyID,
+            out string failureCode)
+        {
+            CSteamID localActor = SteamUser.GetSteamID();
+            CSteamID owner = SteamMatchmaking.GetLobbyOwner(lobbyID);
+            if (!ActorOperationSession.TryCreateHost(
+                    lobbyID.m_SteamID,
+                    localActor.m_SteamID,
+                    owner.m_SteamID,
+                    out ActorOperationSessionBinding binding,
+                    out ActorOperationSessionFailure failure))
+            {
+                failureCode = ActorOperationSession.GetDiagnosticCode(failure);
+                return false;
+            }
+
+            // Publish the epoch before the publisher. If this lobby ever retained
+            // an old owner's fields, the still-old publisher keeps the pair
+            // inadmissible until the final owner field is visible; publishing in
+            // the opposite order could momentarily bind a new owner to an old
+            // epoch.
+            bool epochWritten = SteamMatchmaking.SetLobbyData(
+                lobbyID,
+                ActorOperationSession.LobbyDataKey,
+                binding.EncodedEpoch);
+            bool publisherWritten = epochWritten &&
+                                    SteamMatchmaking.SetLobbyData(
+                                        lobbyID,
+                                        ActorOperationSession
+                                            .LobbyPublisherDataKey,
+                                        binding.EncodedPublisherSteamId);
+            if (!epochWritten || !publisherWritten)
+            {
+                ClearActorOperationSessionLobbyMetadata(lobbyID);
+                ActorOperationSession.TryClear(
+                    lobbyID.m_SteamID,
+                    out ActorOperationSessionFailure _);
+                failureCode = "actor_session.metadata_publish_failed";
+                return false;
+            }
+
+            if (!TryValidateActorOperationSession(
+                    lobbyID,
+                    owner,
+                    out failureCode))
+            {
+                return false;
+            }
+
+            // The host's command path belongs to this binding's epoch. A refused
+            // composition only leaves the path closed; the lobby carries on. The
+            // station lease route reads the live craft lane through the reader, and
+            // the quest routes read the live catalog, the host's parameters and the
+            // host's quest ledger.
+            Multiplayer.Operations.VendorTradeHostSeams.Install(Multiplayer.VendorTradeLeaseSend.LiveHostSeams());
+            Multiplayer.Operations.TavernSettlementHostSeams.Install(Multiplayer.TavernSettlementSend.LiveHostSeams());
+            Multiplayer.Operations.ZombieWorkerHostSeams.Install(Multiplayer.ZombieWorkerLiveStations.LiveSeams());
+            // Note GB: the host's live reads and on-behalf runs for graph.onbehalf:v1.
+            Multiplayer.Operations.GraphOnBehalfHostSeams.Install(new Multiplayer.GraphOnBehalfLive.HostStations());
+            // Note FK: the host's graph manifest and campaign lists for phrase.write:v1.
+            Multiplayer.Operations.PhraseWriteHostSeams.Install(new Multiplayer.Operations.PhraseWriteHostSeams(new Multiplayer.PhraseWriteHostLive()));
+            // Note FG part 3: the host's graph manifest and tavern locks for tavern.idle-lock:v1.
+            Multiplayer.Operations.TavernIdleLockHostSeams.Install(new Multiplayer.Operations.TavernIdleLockHostSeams(new Multiplayer.TavernIdleLockHostLive()));
+            Multiplayer.Operations.PlayerDeathNoticeSeams.Install(Multiplayer.PlayerDeathReceiptNative.LiveNotice());
+            Multiplayer.Operations.SermonStartHostSeams.Install(GraveyardKeeperCoop.Patches.SermonStartPatches.LiveSeams());
+            Multiplayer.Operations.SceneStartHostSeams.Install(Multiplayer.SceneStartLive.Seams());
+            Multiplayer.SceneWriteLive.Install();
+            Multiplayer.SceneStartSend.ResetForSession();
+            // Phase C: the host's script operations read the live world and admission, and close their scripts when a
+            // new world generation becomes the active one. The subscription is idempotent, and the handler does
+            // nothing while no host composition is current.
+            Multiplayer.Operations.ScriptOperationHostSeams.Install(new LiveScriptOperationAuthority());
+            SteamP2PManager.WorldGenerationActivated -= OnWorldGenerationActivatedForScripts;
+            SteamP2PManager.WorldGenerationActivated += OnWorldGenerationActivatedForScripts;
+            bool began = Multiplayer.Operations.HostCommandComposition.BeginWithSources(
+                binding.Epoch,
+                binding.LocalActorSteamId,
+                Multiplayer.Operations.CraftLeaseStationReader.Live,
+                () => Multiplayer.Persistence.SaveCutItemHold.IsHolding,
+                Multiplayer.QuestHostSeams.Live(),
+                Multiplayer.TechPurchaseHostSeams.Live(),
+                Multiplayer.TechPopupConfirmHostSeams.Live(),
+                Multiplayer.GameLogicsRequestRoute.Live(),
+                message => CoopMod.Logger.LogInfo(message));
+            // The host's quest sync may have been enabled before this composition began. Its lists are then
+            // adopted into the new ledger now, so the routes do not refuse every catalogued quest as unknown.
+            if (began)
+                Multiplayer.QuestSync.Instance?.TryAdoptHostQuestLedger();
+            return true;
+        }
+
+        /// <summary>
+        /// A native world generation became the active one: the host session's script operations close every script
+        /// that was authorized for another world. Nothing happens on a client or without a host composition.
+        /// </summary>
+        private static void OnWorldGenerationActivatedForScripts(ulong generation)
+        {
+            try
+            {
+                Multiplayer.Operations.HostCommandComposition.Current?.ScriptOperations
+                    .OnWorldActivated(generation);
+            }
+            catch (Exception ex)
+            {
+                CoopMod.Logger.LogWarning("[ScriptOperations] world activation release failed: " + ex.GetType().Name);
+            }
+        }
+
+        /// <summary>
+        /// What the host's script ledger reads from the running game: the active native world's generation, and the
+        /// admission a player holds now in the character registry (the default key for a player with none). Facts
+        /// only; it grants nothing and changes nothing.
+        /// </summary>
+        private sealed class LiveScriptOperationAuthority : Multiplayer.Operations.IScriptOperationAuthority
+        {
+            public ulong GetWorldGeneration()
+            {
+                SteamP2PManager transport = SteamP2PManager.ExistingInstance;
+                return transport == null ? 0UL : transport.ActiveWorldGenerationId;
+            }
+
+            public Multiplayer.PeerSessionKey GetCurrentAdmission(ulong actorSteamId)
+            {
+                if (actorSteamId == 0UL ||
+                    !SteamIdCharacterResolver.TryResolve(actorSteamId, out SteamIdCharacterHandle handle, out CharacterHandleFailure _) ||
+                    handle == null ||
+                    !SteamIdCharacterResolver.TryCaptureActorContext(handle, out CharacterActorContext context, out CharacterHandleFailure _) ||
+                    context == null ||
+                    !Multiplayer.PeerSessionKeyActorExtensions.TryFromActor(context, out Multiplayer.PeerSessionKey key))
+                {
+                    return default(Multiplayer.PeerSessionKey);
+                }
+
+                return key;
+            }
+        }
+
+        private bool TryInstallClientActorOperationSession(
+            CSteamID lobbyID,
+            CSteamID expectedOwner,
+            out string failureCode)
+        {
+            CSteamID ownerBefore = SteamMatchmaking.GetLobbyOwner(lobbyID);
+            if (expectedOwner == CSteamID.Nil || ownerBefore == CSteamID.Nil)
+            {
+                failureCode = "actor_session.invalid_host";
+                return false;
+            }
+            if (ownerBefore != expectedOwner)
+            {
+                failureCode = "actor_session.host_mismatch";
+                return false;
+            }
+
+            string encodedPublisherSteamId = SteamMatchmaking.GetLobbyData(
+                lobbyID,
+                ActorOperationSession.LobbyPublisherDataKey);
+            string encodedEpoch = SteamMatchmaking.GetLobbyData(
+                lobbyID,
+                ActorOperationSession.LobbyDataKey);
+            CSteamID ownerAfter = SteamMatchmaking.GetLobbyOwner(lobbyID);
+            if (!ActorOperationSession.TryInstallClientFromOwnerMetadata(
+                    lobbyID.m_SteamID,
+                    SteamUser.GetSteamID().m_SteamID,
+                    ownerBefore.m_SteamID,
+                    ownerAfter.m_SteamID,
+                    encodedPublisherSteamId,
+                    encodedEpoch,
+                    out ActorOperationSessionBinding installed,
+                    out ActorOperationSessionFailure failure))
+            {
+                failureCode = ActorOperationSession.GetDiagnosticCode(failure);
+                return false;
+            }
+
+            // The client's heads store follows this binding: it accepts heads only
+            // from the binding's host, and it is released at lobby exit and epoch change.
+            Multiplayer.Operations.HostCommandHeadsStore.Begin(
+                installed.HostSteamId,
+                installed.LocalActorSteamId,
+                installed.Epoch,
+                message => CoopMod.Logger.LogInfo(message));
+
+            // The client's sender begins after its heads store, for the same session.
+            // It is released with the store at lobby exit, epoch change and host departure.
+            Multiplayer.Operations.HostCommandClientSender.Begin(
+                message => CoopMod.Logger.LogInfo(message));
+
+            failureCode = ActorOperationSession.GetDiagnosticCode(
+                ActorOperationSessionFailure.None);
+            return true;
+        }
+
+        private bool TryValidateActorOperationSession(
+            CSteamID lobbyID,
+            CSteamID expectedOwner,
+            out string failureCode)
+        {
+            CSteamID ownerBefore = SteamMatchmaking.GetLobbyOwner(lobbyID);
+            if (expectedOwner == CSteamID.Nil || ownerBefore == CSteamID.Nil)
+            {
+                failureCode = "actor_session.invalid_host";
+                return false;
+            }
+            if (ownerBefore != expectedOwner)
+            {
+                failureCode = "actor_session.host_mismatch";
+                return false;
+            }
+
+            string encodedPublisherSteamId = SteamMatchmaking.GetLobbyData(
+                lobbyID,
+                ActorOperationSession.LobbyPublisherDataKey);
+            string encodedEpoch = SteamMatchmaking.GetLobbyData(
+                lobbyID,
+                ActorOperationSession.LobbyDataKey);
+            CSteamID ownerAfter = SteamMatchmaking.GetLobbyOwner(lobbyID);
+            if (ownerAfter == CSteamID.Nil)
+            {
+                failureCode = "actor_session.unstable_owner";
+                return false;
+            }
+            if (ownerAfter != ownerBefore)
+            {
+                failureCode = "actor_session.host_mismatch";
+                return false;
+            }
+            if (!ActorOperationSession.TryValidateOwnerMetadata(
+                    lobbyID.m_SteamID,
+                    SteamUser.GetSteamID().m_SteamID,
+                    ownerBefore.m_SteamID,
+                    ownerAfter.m_SteamID,
+                    encodedPublisherSteamId,
+                    encodedEpoch,
+                    out ActorOperationSessionBinding _,
+                    out ActorOperationSessionFailure failure))
+            {
+                failureCode = ActorOperationSession.GetDiagnosticCode(failure);
+                return false;
+            }
+
+            failureCode = ActorOperationSession.GetDiagnosticCode(
+                ActorOperationSessionFailure.None);
+            return true;
+        }
+
+        private void FailCurrentActorOperationSession(string failureCode)
+        {
+            const string message =
+                "The multiplayer session identity is unavailable or changed. " +
+                "The lobby was closed to protect campaign and character state.";
+            CoopMod.Logger.LogError(
+                $"[ActorSession] Closed lobby: {failureCode}");
+            bool onlineWasEnabled =
+                OnlineCoopManager.Instance?.IsOnlineCoopEnabled == true;
+            LeaveLobby("actor_session_invalid");
+            if (onlineWasEnabled)
+                OnlineCoopManager.Instance?.DisableOnlineCoop();
+            ShowUserDialog(message);
+        }
+
+        private void OnAuthorityConfigurationChanged()
+        {
+            const string message =
+                "Shared multiplayer settings changed. The lobby was closed to " +
+                "protect campaign state. Your changes were kept; create or join " +
+                "a fresh lobby with matching settings.";
+            bool onlineWasEnabled =
+                OnlineCoopManager.Instance?.IsOnlineCoopEnabled == true;
+            CoopMod.Logger.LogWarning("[LOBBY] " + message);
+            LeaveLobby("authority_configuration_changed");
+            if (onlineWasEnabled)
+                OnlineCoopManager.Instance?.DisableOnlineCoop();
+            RejectJoinAttempt(message, leaveLobby: false);
+        }
+
+        private static bool IsTransientActorOperationSessionFailure(
+            string failureCode)
+        {
+            return string.Equals(
+                       failureCode,
+                       "actor_session.invalid_host",
+                       StringComparison.Ordinal) ||
+                   string.Equals(
+                       failureCode,
+                       "actor_session.unstable_owner",
+                       StringComparison.Ordinal) ||
+                   string.Equals(
+                       failureCode,
+                       "actor_session.missing_publisher",
+                       StringComparison.Ordinal) ||
+                   string.Equals(
+                       failureCode,
+                       "actor_session.missing_epoch",
+                       StringComparison.Ordinal) ||
+                   string.Equals(
+                       failureCode,
+                       "actor_session.metadata_read_failed",
+                       StringComparison.Ordinal) ||
+                   string.Equals(
+                       failureCode,
+                       "peer_compatibility.metadata_unavailable",
+                       StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// A confirmed owner/publisher/epoch/role mismatch closes immediately.
+        /// Steam may transiently return no owner, lobby metadata, or existing
+        /// member compatibility metadata, so those unavailable reads receive a
+        /// small bounded retry window instead of invalidating a valid lobby on
+        /// one callback or poll.
+        /// </summary>
+        private bool RetryTransientActorOperationSessionFailure(
+            string failureCode)
+        {
+            if (!IsTransientActorOperationSessionFailure(failureCode))
+            {
+                FailCurrentActorOperationSession(failureCode);
+                return false;
+            }
+
+            float now = Time.realtimeSinceStartup;
+            if (actorOperationSessionTransientRetryPending &&
+                now < nextActorOperationSessionValidationAt)
+            {
+                // LobbyDataUpdate_t may be emitted in bursts for lobby and member
+                // metadata. Those callbacks all describe the same unavailable
+                // validation window and must not consume several retry attempts.
+                return true;
+            }
+
+            actorOperationSessionTransientFailureCount++;
+            if (actorOperationSessionTransientFailureCount >=
+                ActorOperationSessionTransientFailureLimit)
+            {
+                FailCurrentActorOperationSession(failureCode);
+                return false;
+            }
+
+            CoopMod.Logger.LogWarning(
+                "[LobbyAdmission] Required metadata temporarily unavailable; " +
+                $"retry {actorOperationSessionTransientFailureCount}/" +
+                $"{ActorOperationSessionTransientFailureLimit} " +
+                $"({failureCode})");
+            nextActorOperationSessionValidationAt =
+                now + ActorOperationSessionValidationInterval;
+            actorOperationSessionTransientRetryPending = true;
+            return true;
+        }
+
+        private void MarkActorOperationSessionValidationSuccessful()
+        {
+            actorOperationSessionTransientFailureCount = 0;
+            actorOperationSessionTransientRetryPending = false;
+            nextActorOperationSessionValidationAt =
+                Time.realtimeSinceStartup +
+                ActorOperationSessionValidationInterval;
+        }
+
+        private static void ClearActorOperationSessionLobbyMetadata(
+            CSteamID lobbyID)
+        {
+            if (!SteamManager.Initialized || lobbyID == CSteamID.Nil)
+                return;
+
+            CSteamID localActor = SteamUser.GetSteamID();
+            if (localActor == CSteamID.Nil ||
+                SteamMatchmaking.GetLobbyOwner(lobbyID) != localActor)
+            {
+                return;
+            }
+
+            bool publisherCleared = SteamMatchmaking.SetLobbyData(
+                lobbyID,
+                ActorOperationSession.LobbyPublisherDataKey,
+                string.Empty);
+            bool epochCleared = SteamMatchmaking.SetLobbyData(
+                lobbyID,
+                ActorOperationSession.LobbyDataKey,
+                string.Empty);
+            if (!publisherCleared || !epochCleared)
+            {
+                CoopMod.Logger.LogWarning(
+                    "[ActorSession] Could not clear all lobby identity metadata; " +
+                    "the embedded publisher binding will reject a transferred " +
+                    "owner.");
+            }
+        }
+
+        private void ClearPendingClientLobbyAdmission()
+        {
+            clientLobbyAdmissionPending = false;
+            pendingClientLobbyID = CSteamID.Nil;
+            pendingClientLobbyOwner = CSteamID.Nil;
+            pendingClientLobbyRoster = null;
+        }
+
+        private bool BeginPendingClientLobbyAdmission(
+            CSteamID lobbyID,
+            CSteamID expectedOwner,
+            string failureCode)
+        {
+            if (!IsTransientActorOperationSessionFailure(failureCode) ||
+                lobbyID == CSteamID.Nil)
+            {
+                return false;
+            }
+
+            clientLobbyAdmissionPending = true;
+            pendingClientLobbyID = lobbyID;
+            pendingClientLobbyOwner = expectedOwner;
+            pendingClientLobbyRoster = null;
+            actorOperationSessionTransientFailureCount = 0;
+            actorOperationSessionTransientRetryPending = false;
+            if (!RetryTransientActorOperationSessionFailure(failureCode))
+            {
+                ClearPendingClientLobbyAdmission();
+                return false;
+            }
+
+            // LobbyEnter may race propagation of a newly published owner epoch.
+            // No reliable transport, peer registry, gameplay transition, or
+            // subscriber callback is started until a later read installs it.
+            if (!SteamMatchmaking.RequestLobbyData(lobbyID))
+            {
+                CoopMod.Logger.LogWarning(
+                    "[ActorSession] Steam rejected the pending lobby metadata " +
+                    "refresh; bounded polling remains active");
+            }
+            return true;
+        }
+
+        private bool BeginPendingClientRosterAdmission(
+            CSteamID lobbyID,
+            CSteamID expectedOwner,
+            FrozenLobbyAdmissionRoster frozenRoster,
+            string failureCode)
+        {
+            if (!IsTransientActorOperationSessionFailure(failureCode) ||
+                lobbyID == CSteamID.Nil || expectedOwner == CSteamID.Nil ||
+                frozenRoster == null)
+            {
+                return false;
+            }
+
+            clientLobbyAdmissionPending = true;
+            pendingClientLobbyID = lobbyID;
+            pendingClientLobbyOwner = expectedOwner;
+            pendingClientLobbyRoster = frozenRoster;
+            actorOperationSessionTransientFailureCount = 0;
+            actorOperationSessionTransientRetryPending = false;
+            if (!RetryTransientActorOperationSessionFailure(failureCode))
+            {
+                ClearPendingClientLobbyAdmission();
+                return false;
+            }
+
+            // Freeze this exact roster for every retry. RequestLobbyData can
+            // accelerate propagation, while the bounded poll remains the source
+            // of progress if Steam emits no matching callback.
+            if (!SteamMatchmaking.RequestLobbyData(lobbyID))
+            {
+                CoopMod.Logger.LogWarning(
+                    "[LobbyAdmission] Steam rejected the pending compatibility " +
+                    "metadata refresh; bounded polling remains active");
+            }
+            return true;
+        }
+
+        private bool RetryPendingClientRosterAdmission(
+            CSteamID lobbyID,
+            CSteamID expectedOwner,
+            FrozenLobbyAdmissionRoster frozenRoster,
+            string failureCode,
+            bool resumingFrozenRoster)
+        {
+            if (!IsTransientActorOperationSessionFailure(failureCode))
+                return false;
+
+            // The first unavailable read starts this admission stage once. Every
+            // later read consumes that same counter and retains the same immutable
+            // owner/roster binding; it must never reset the timeout window.
+            return resumingFrozenRoster
+                ? RetryTransientActorOperationSessionFailure(failureCode)
+                : BeginPendingClientRosterAdmission(
+                    lobbyID,
+                    expectedOwner,
+                    frozenRoster,
+                    failureCode);
+        }
+
+        private bool TryResumePendingClientLobbyAdmission()
+        {
+            if (!clientLobbyAdmissionPending)
+                return false;
+
+            CSteamID lobbyID = pendingClientLobbyID;
+            CSteamID expectedOwner = pendingClientLobbyOwner;
+            FrozenLobbyAdmissionRoster frozenRoster =
+                pendingClientLobbyRoster;
+            if (!isInLobby || isHost || lobbyID == CSteamID.Nil ||
+                currentLobbyID != lobbyID)
+            {
+                ClearPendingClientLobbyAdmission();
+                FailCurrentActorOperationSession(
+                    "actor_session.pending_admission_invalid");
+                return true;
+            }
+
+            if (!TryRequireWaitingLobbyForClientAdmission(
+                    expectedOwner,
+                    frozenRoster,
+                    resumingFrozenRoster: true))
+            {
+                return true;
+            }
+
+            if (frozenRoster != null)
+            {
+                if (expectedOwner == CSteamID.Nil)
+                {
+                    ClearPendingClientLobbyAdmission();
+                    FailCurrentActorOperationSession(
+                        "actor_session.pending_admission_invalid");
+                    return true;
+                }
+
+                CompleteLobbyAdmission(
+                    expectedOwner,
+                    SteamUser.GetSteamID(),
+                    frozenRoster,
+                    resumingFrozenRoster: true);
+                return true;
+            }
+
+            if (expectedOwner == CSteamID.Nil)
+            {
+                CSteamID observedOwner =
+                    SteamMatchmaking.GetLobbyOwner(lobbyID);
+                if (observedOwner == CSteamID.Nil)
+                {
+                    RetryTransientActorOperationSessionFailure(
+                        "actor_session.invalid_host");
+                    return true;
+                }
+                if (observedOwner == SteamUser.GetSteamID())
+                {
+                    ClearPendingClientLobbyAdmission();
+                    FailCurrentActorOperationSession(
+                        "actor_session.host_mismatch");
+                    return true;
+                }
+
+                expectedOwner = observedOwner;
+                pendingClientLobbyOwner = observedOwner;
+                originalHostID = observedOwner;
+            }
+
+            if (!TryInstallClientActorOperationSession(
+                    lobbyID,
+                    expectedOwner,
+                    out string failureCode))
+            {
+                if (!RetryTransientActorOperationSessionFailure(failureCode))
+                    ClearPendingClientLobbyAdmission();
+                return true;
+            }
+
+            if (!TryRequireWaitingLobbyForClientAdmission(
+                    expectedOwner,
+                    frozenRoster: null,
+                    resumingFrozenRoster: true))
+            {
+                return true;
+            }
+
+            CSteamID localPlayer = SteamUser.GetSteamID();
+            ClearPendingClientLobbyAdmission();
+            MarkActorOperationSessionValidationSuccessful();
+            CompleteLobbyAdmission(expectedOwner, localPlayer);
+            return true;
+        }
+
+        private static bool TryValidateLobbyMemberCompatibility(
+            CSteamID lobbyID,
+            CSteamID member,
+            out string failureCode)
+        {
+            if (lobbyID == CSteamID.Nil || member == CSteamID.Nil)
+            {
+                failureCode = "peer_compatibility.invalid_identity";
+                return false;
+            }
+
+            string memberVersion = SteamMatchmaking.GetLobbyMemberData(
+                lobbyID,
+                member,
+                LobbyDataModVersion);
+            string memberProtocol = SteamMatchmaking.GetLobbyMemberData(
+                lobbyID,
+                member,
+                LobbyDataProtocolRevision);
+            string memberGameBuild = SteamMatchmaking.GetLobbyMemberData(
+                lobbyID,
+                member,
+                LobbyDataGameBuild);
+            if (string.IsNullOrEmpty(memberVersion) ||
+                string.IsNullOrEmpty(memberProtocol) ||
+                string.IsNullOrEmpty(memberGameBuild))
+            {
+                failureCode = "peer_compatibility.metadata_unavailable";
+                return false;
+            }
+            if (!string.Equals(
+                    memberVersion.Trim(),
+                    PluginInfo.PLUGIN_VERSION ?? string.Empty,
+                    StringComparison.Ordinal))
+            {
+                failureCode = "peer_compatibility.product_mismatch";
+                return false;
+            }
+            if (!string.Equals(
+                    memberProtocol.Trim(),
+                    CoopProtocol.Revision,
+                    StringComparison.Ordinal))
+            {
+                failureCode = "peer_compatibility.protocol_mismatch";
+                return false;
+            }
+            if (!GameBuildIdentity.IsMatch(memberGameBuild, LocalGameBuildToken))
+            {
+                failureCode = "peer_compatibility.game_build_mismatch";
+                return false;
+            }
+
+            failureCode = "peer_compatibility.none";
+            return true;
+        }
+
+        private bool TryRequireWaitingLobbyForClientAdmission(
+            CSteamID expectedOwner,
+            FrozenLobbyAdmissionRoster frozenRoster,
+            bool resumingFrozenRoster)
+        {
+            if (isHost)
+                return true;
+
+            LobbyJoinStatusReadiness readiness =
+                RunningWorldJoinAdmission.Readiness(GetLobbyData("status"));
+            if (readiness == LobbyJoinStatusReadiness.Waiting ||
+                readiness == LobbyJoinStatusReadiness.Running)
+                return true;
+
+            const string statusUnavailable = "actor_session.metadata_read_failed";
+            bool retryPending;
+            if (frozenRoster != null)
+            {
+                retryPending = RetryPendingClientRosterAdmission(
+                    currentLobbyID,
+                    expectedOwner,
+                    frozenRoster,
+                    statusUnavailable,
+                    resumingFrozenRoster && clientLobbyAdmissionPending);
+            }
+            else if (clientLobbyAdmissionPending)
+            {
+                retryPending = RetryTransientActorOperationSessionFailure(
+                    statusUnavailable);
+            }
+            else
+            {
+                retryPending = BeginPendingClientLobbyAdmission(
+                    currentLobbyID,
+                    expectedOwner,
+                    statusUnavailable);
+            }
+
+            if (retryPending || !isInLobby)
+                return false;
+
+            RejectJoinAttempt(
+                "Cannot join: the lobby's waiting state could not be verified. " +
+                "Please retry.",
+                leaveLobby: true);
+            return false;
+        }
+
+        private bool TryValidateWaitingLobbyStatus(out string failureCode)
+        {
+            LobbyJoinStatusReadiness readiness =
+                RunningWorldJoinAdmission.Readiness(GetLobbyData("status"));
+            if (readiness == LobbyJoinStatusReadiness.Waiting ||
+                readiness == LobbyJoinStatusReadiness.Running)
+            {
+                failureCode = "actor_session.none";
+                return true;
+            }
+
+            failureCode = "actor_session.metadata_read_failed";
+            return false;
+        }
+
+        private bool RevalidateClientLobbyAdmissionBeforePublication(
+            CSteamID expectedOwner,
+            FrozenLobbyAdmissionRoster frozenRoster)
+        {
+            if (isHost)
+                return true;
+
+            CSteamID observedOwner =
+                SteamMatchmaking.GetLobbyOwner(currentLobbyID);
+            if (observedOwner != expectedOwner || expectedOwner == CSteamID.Nil)
+            {
+                RejectJoinAttempt(
+                    "Cannot join: the lobby owner changed during admission.",
+                    leaveLobby: true);
+                return false;
+            }
+
+            if (!TryValidateActorOperationSession(
+                    currentLobbyID,
+                    expectedOwner,
+                    out string failureCode) ||
+                !TryMatchFrozenClientLobbyAdmissionRoster(
+                    currentLobbyID,
+                    frozenRoster,
+                    out failureCode))
+            {
+                CoopMod.Logger.LogWarning(
+                    "[ActorSession] Final client admission revalidation failed: " +
+                    failureCode);
+                RejectJoinAttempt(
+                    "Cannot join: the lobby session or member roster changed " +
+                    "during admission.",
+                    leaveLobby: true);
+                return false;
+            }
+
+            return TryRequireWaitingLobbyForClientAdmission(
+                expectedOwner,
+                frozenRoster,
+                resumingFrozenRoster: false);
+        }
+
+        private static bool TryFreezeClientLobbyAdmissionRoster(
+            CSteamID lobbyID,
+            CSteamID localActor,
+            CSteamID expectedOwner,
+            out FrozenLobbyAdmissionRoster frozenRoster,
+            out string failureCode)
+        {
+            frozenRoster = null;
+            if (!TryCaptureLobbyRoster(lobbyID, out HashSet<ulong> initial) ||
+                !TryCaptureLobbyRoster(lobbyID, out HashSet<ulong> confirmed))
+            {
+                failureCode = "actor_session.unstable_roster";
+                return false;
+            }
+            if (!FrozenLobbyAdmissionRoster.TryCreate(
+                    initial,
+                    confirmed,
+                    localActor.m_SteamID,
+                    expectedOwner.m_SteamID,
+                    out frozenRoster,
+                    out FrozenLobbyAdmissionRosterFailure rosterFailure))
+            {
+                failureCode = GetLobbyAdmissionRosterFailureCode(
+                    rosterFailure,
+                    frozenSnapshotExists: false);
+                return false;
+            }
+
+            failureCode = "actor_session.none";
+            return true;
+        }
+
+        private static bool TryMatchFrozenClientLobbyAdmissionRoster(
+            CSteamID lobbyID,
+            FrozenLobbyAdmissionRoster frozenRoster,
+            out string failureCode)
+        {
+            if (frozenRoster == null ||
+                !TryCaptureLobbyRoster(lobbyID, out HashSet<ulong> current))
+            {
+                failureCode = "actor_session.roster_changed";
+                return false;
+            }
+            if (!frozenRoster.Matches(
+                    current,
+                    out FrozenLobbyAdmissionRosterFailure rosterFailure))
+            {
+                failureCode = GetLobbyAdmissionRosterFailureCode(
+                    rosterFailure,
+                    frozenSnapshotExists: true);
+                return false;
+            }
+
+            failureCode = "actor_session.none";
+            return true;
+        }
+
+        private static string GetLobbyAdmissionRosterFailureCode(
+            FrozenLobbyAdmissionRosterFailure failure,
+            bool frozenSnapshotExists)
+        {
+            if (failure == FrozenLobbyAdmissionRosterFailure.CapacityExceeded)
+                return "actor_session.roster_capacity";
+            if (failure == FrozenLobbyAdmissionRosterFailure.InvalidIdentity ||
+                failure ==
+                    FrozenLobbyAdmissionRosterFailure.RequiredMemberMissing)
+            {
+                return "actor_session.invalid_client_roster";
+            }
+
+            return frozenSnapshotExists
+                ? "actor_session.roster_changed"
+                : "actor_session.unstable_roster";
+        }
+
+        private bool TryAdmitExistingClientLobbyMembers(
+            CSteamID lobbyID,
+            CSteamID expectedOwner,
+            FrozenLobbyAdmissionRoster frozenRoster,
+            out string failureCode)
+        {
+            CSteamID localActor = SteamUser.GetSteamID();
+            if (!isInLobby || isHost || lobbyID == CSteamID.Nil ||
+                currentLobbyID != lobbyID || localActor == CSteamID.Nil ||
+                expectedOwner == CSteamID.Nil || expectedOwner == localActor ||
+                frozenRoster == null)
+            {
+                failureCode = "actor_session.invalid_client_roster";
+                return false;
+            }
+
+            // Bind roster admission to the already-installed owner/epoch before
+            // minting any remote character handles. Every phase must still match
+            // the two-snapshot roster frozen by CompleteLobbyAdmission.
+            if (!TryValidateActorOperationSession(
+                    lobbyID,
+                    expectedOwner,
+                    out failureCode))
+            {
+                return false;
+            }
+            if (!TryMatchFrozenClientLobbyAdmissionRoster(
+                    lobbyID,
+                    frozenRoster,
+                    out failureCode))
+            {
+                return false;
+            }
+            if (!TryValidateWaitingLobbyStatus(out failureCode))
+                return false;
+
+            var compatibleMembers = new List<CSteamID>();
+            ulong[] frozenMembers = frozenRoster.CopyMemberSteamIds();
+            for (int memberIndex = 0;
+                 memberIndex < frozenMembers.Length;
+                 memberIndex++)
+            {
+                ulong memberValue = frozenMembers[memberIndex];
+                if (memberValue == localActor.m_SteamID)
+                    continue;
+
+                CSteamID member = new CSteamID(memberValue);
+                if (!TryValidateLobbyMemberCompatibility(
+                        lobbyID,
+                        member,
+                        out failureCode))
+                {
+                    return false;
+                }
+                compatibleMembers.Add(member);
+            }
+
+            // Do not mint a character handle until every member in the stable
+            // snapshot has exact product/protocol evidence and the owner-authored
+            // epoch is still the one we installed. A minted registry handle is
+            // globally resolvable structural identity, not private authorization;
+            // compatibility membership and OnPeerEnteredLobby remain withheld.
+            if (!TryValidateActorOperationSession(
+                    lobbyID,
+                    expectedOwner,
+                    out failureCode))
+            {
+                return false;
+            }
+            if (!TryMatchFrozenClientLobbyAdmissionRoster(
+                    lobbyID,
+                    frozenRoster,
+                    out failureCode))
+            {
+                return false;
+            }
+            for (int i = 0; i < compatibleMembers.Count; i++)
+            {
+                if (!TryValidateLobbyMemberCompatibility(
+                        lobbyID,
+                        compatibleMembers[i],
+                        out failureCode))
+                {
+                    return false;
+                }
+            }
+
+            for (int i = 0; i < compatibleMembers.Count; i++)
+            {
+                CSteamID member = compatibleMembers[i];
+                bool alreadyAdmitted = SteamIdCharacterResolver.TryResolve(
+                    member,
+                    out SteamIdCharacterHandle _,
+                    out CharacterHandleFailure _);
+                if (!alreadyAdmitted &&
+                    !SteamIdCharacterResolver.TryAdmit(
+                        member,
+                        out SteamIdCharacterHandle _,
+                        out CharacterHandleFailure handleFailure))
+                {
+                    failureCode =
+                        $"character_handle.roster_admission.{handleFailure}";
+                    return false;
+                }
+            }
+
+            if (!TryValidateWaitingLobbyStatus(out failureCode))
+                return false;
+
+            // Commit only after the prepared handles still belong to the exact
+            // owner/epoch, roster, and compatibility snapshot. Until this point
+            // no remote peer is application-compatible or reliable-transport
+            // eligible.
+            if (!TryValidateActorOperationSession(
+                    lobbyID,
+                    expectedOwner,
+                    out failureCode))
+            {
+                return false;
+            }
+            if (!TryMatchFrozenClientLobbyAdmissionRoster(
+                    lobbyID,
+                    frozenRoster,
+                    out failureCode))
+            {
+                return false;
+            }
+            for (int i = 0; i < compatibleMembers.Count; i++)
+            {
+                if (!TryValidateLobbyMemberCompatibility(
+                        lobbyID,
+                        compatibleMembers[i],
+                        out failureCode))
+                {
+                    return false;
+                }
+            }
+
+            if (!TryValidateWaitingLobbyStatus(out failureCode))
+                return false;
+
+            // Publish the already-validated batch only after the final checks.
+            // A later publication failure is rejected by the caller through the
+            // normal lobby teardown, which revokes every prepared handle.
+            try
+            {
+                for (int i = 0; i < compatibleMembers.Count; i++)
+                {
+                    validatedMemberCompatibility.Add(
+                        compatibleMembers[i].m_SteamID);
+                }
+                // Publish every prepared member. Structural registry admission is
+                // intentionally separate from compatibility membership and
+                // OnPeerEnteredLobby, so an already-minted handle must not make
+                // this commit omit that peer.
+                for (int i = 0; i < compatibleMembers.Count; i++)
+                {
+                    SteamP2PManager.Instance.OnPeerEnteredLobby(
+                        compatibleMembers[i]);
+                    if (!TryValidateWaitingLobbyStatus(out failureCode))
+                        return false;
+                    SteamP2PManager.Instance.MarkLobbyPeerAdmissionCompleted(
+                        compatibleMembers[i]);
+                }
+            }
+            catch (Exception ex)
+            {
+                CoopMod.Logger.LogError(
+                    "[CharacterHandle] Existing roster publication failed: " +
+                    ex.Message);
+                failureCode = "actor_session.roster_publish_failed";
+                return false;
+            }
+
+            failureCode = ActorOperationSession.GetDiagnosticCode(
+                ActorOperationSessionFailure.None);
+            return true;
+        }
+
+        private static bool TryCaptureLobbyRoster(
+            CSteamID lobbyID,
+            out HashSet<ulong> roster)
+        {
+            roster = new HashSet<ulong>();
+            if (lobbyID == CSteamID.Nil)
+                return false;
+
+            int memberCount = SteamMatchmaking.GetNumLobbyMembers(lobbyID);
+            if (memberCount <= 0)
+                return false;
+
+            for (int i = 0; i < memberCount; i++)
+            {
+                CSteamID member =
+                    SteamMatchmaking.GetLobbyMemberByIndex(lobbyID, i);
+                if (member == CSteamID.Nil ||
+                    !roster.Add(member.m_SteamID))
+                {
+                    roster.Clear();
+                    return false;
+                }
+            }
+
+            return roster.Count == memberCount;
+        }
+
         // ===== Steam Callback Handlers =====
 
-        private void InitializeReliableTransport(CSteamID lobbyID)
+        private bool InitializeReliableTransport(CSteamID lobbyID)
         {
             if (lobbyID == CSteamID.Nil)
-                return;
+                return false;
 
             SteamP2PManager p2p = SteamP2PManager.Instance;
             if (p2p?.Reliable == null)
-                return;
+                return false;
 
             if (reliableTransportLobbyID != lobbyID)
             {
-                p2p.BeginLobbySession(lobbyID);
+                if (!p2p.BeginLobbySession(lobbyID))
+                    return false;
                 reliableTransportLobbyID = lobbyID;
             }
 
@@ -713,8 +1889,24 @@ namespace GraveyardKeeperCoop.Network
                 CoopProtocol.Revision);
             SteamMatchmaking.SetLobbyMemberData(
                 lobbyID,
+                LobbyDataGameBuild,
+                LocalGameBuildToken);
+            SteamMatchmaking.SetLobbyMemberData(
+                lobbyID,
+                LobbyDataAuthorityConfig,
+                LocalAuthorityConfigToken);
+            SteamMatchmaking.SetLobbyMemberData(
+                lobbyID,
                 ReliableTransport.LegacyCapabilityKey,
                 string.Empty);
+            // Debug/ForceNativeReliableRoute, before the capability: a peer that
+            // sees the capability also sees whether this player has the setting on.
+            // A player without it publishes nothing, as before.
+            if (p2p.Reliable.ForcesNativeRoute)
+                SteamMatchmaking.SetLobbyMemberData(
+                    lobbyID,
+                    ReliableTransport.ForceNativeKey,
+                    ReliableTransport.ForceNativeValue);
             SteamMatchmaking.SetLobbyMemberData(
                 lobbyID,
                 ReliableTransport.NonceKey,
@@ -732,14 +1924,10 @@ namespace GraveyardKeeperCoop.Network
                 Multiplayer.InventorySync.PersonalUseCapabilityKey,
                 Multiplayer.InventorySync.PersonalUseCapabilityValue);
 
-            CSteamID localID = SteamUser.GetSteamID();
-            int memberCount = SteamMatchmaking.GetNumLobbyMembers(lobbyID);
-            for (int i = 0; i < memberCount; i++)
-            {
-                CSteamID memberID = SteamMatchmaking.GetLobbyMemberByIndex(lobbyID, i);
-                if (memberID != localID)
-                    p2p.OnPeerEnteredLobby(memberID);
-            }
+            // Existing peers are added only by stable-roster admission after
+            // their exact member product/protocol metadata has been checked.
+            // Future peers follow the same validation path from LobbyChatUpdate.
+            return true;
         }
 
         private void OnLobbyCreated(LobbyCreated_t callback)
@@ -760,18 +1948,51 @@ namespace GraveyardKeeperCoop.Network
             isHost = true;
             pendingMemberCompatibilityChecks.Clear();
             validatedMemberCompatibility.Clear();
+            deferredRunningLobbyMembers.Clear();
+            CancelPendingClientLobbyOpen();
 
-            InitializeReliableTransport(currentLobbyID);
+            if (!TryCreateAndAdvertiseActorOperationSession(
+                    currentLobbyID,
+                    out string actorSessionFailure))
+            {
+                const string error =
+                    "Could not establish the authoritative multiplayer session.";
+                CoopMod.Logger.LogError(
+                    $"[ActorSession] Host setup failed: {actorSessionFailure}");
+                LeaveLobby("actor_session_setup_failed");
+                ShowUserDialog(error);
+                return;
+            }
+
+            if (!InitializeReliableTransport(currentLobbyID))
+            {
+                const string error =
+                    "Could not establish the Steam-ID character session.";
+                CoopMod.Logger.LogError("[LOBBY] " + error);
+                LeaveLobby("character_scope_failed");
+                ShowUserDialog(error);
+                return;
+            }
 
             CoopMod.Logger.LogInfo($"[LOBBY] ✓ Successfully created lobby: {currentLobbyID}");
             CoopMod.Logger.LogInfo("[LOBBY] You are the HOST!");
             CoopMod.Logger.LogInfo($"[LOBBY] isInLobby = {isInLobby}, isHost = {isHost}");
 
-            // Set some default lobby data
+            // Set some default lobby data. The shared configuration is snapshotted
+            // here for the whole session. A later shared-setting edit closes it
+            // rather than running with an obsolete advertised identity.
+            if (!AuthorityConfigSnapshot.TryBeginSession(OnAuthorityConfigurationChanged))
+            {
+                LeaveLobby("authority_configuration_unavailable");
+                ShowUserDialog("Cannot host: shared session settings are unavailable.");
+                return;
+            }
             SetLobbyData("game", "Graveyard Keeper");
             SetLobbyData("mod", PluginInfo.PLUGIN_DISPLAY_NAME);
             SetLobbyData(LobbyDataModVersion, PluginInfo.PLUGIN_VERSION);
             SetLobbyData(LobbyDataProtocolRevision, CoopProtocol.Revision);
+            SetLobbyData(LobbyDataGameBuild, LocalGameBuildToken);
+            SetLobbyData(LobbyDataAuthorityConfig, LocalAuthorityConfigToken);
             SetLobbyData("host_name", SteamFriends.GetPersonaName());
             SetLobbyData("max_players", ModConfig.MaxPlayers.Value.ToString());
             SetLobbyData("visibility", currentSessionVisibility.ToString());
@@ -789,6 +2010,7 @@ namespace GraveyardKeeperCoop.Network
 
         private void OnLobbyEnter(LobbyEnter_t callback)
         {
+            SteamFrameCache.InvalidateMembers();
             CoopMod.Logger.LogInfo("[LOBBY] ========== OnLobbyEnter CALLBACK ==========");
             CoopMod.Logger.LogInfo($"[LOBBY] Lobby ID: {callback.m_ulSteamIDLobby}");
             CoopMod.Logger.LogInfo($"[LOBBY] Chat Room Enter Response: {callback.m_EChatRoomEnterResponse}");
@@ -815,9 +2037,16 @@ namespace GraveyardKeeperCoop.Network
             originalHostID = owner; // Store for later host-left detection
             pendingMemberCompatibilityChecks.Clear();
             validatedMemberCompatibility.Clear();
+            deferredRunningLobbyMembers.Clear();
+            ClearPendingClientLobbyAdmission();
+            CancelPendingClientLobbyOpen();
+            actorOperationSessionTransientFailureCount = 0;
+            actorOperationSessionTransientRetryPending = false;
+            nextActorOperationSessionValidationAt = 0f;
 
             string declaredVisibility = GetLobbyData("visibility");
             if (!isHost &&
+                owner != CSteamID.Nil &&
                 string.Equals(
                     declaredVisibility,
                     ModConfig.SessionVisibility.Friends.ToString(),
@@ -833,13 +2062,26 @@ namespace GraveyardKeeperCoop.Network
                 return;
             }
 
+            if (!isHost &&
+                !TryRequireWaitingLobbyForClientAdmission(
+                    owner,
+                    frozenRoster: null,
+                    resumingFrozenRoster: false))
+            {
+                return;
+            }
+
             if (!isHost)
             {
                 string hostVersion = GetLobbyData(LobbyDataModVersion);
                 string hostProtocol = GetLobbyData(LobbyDataProtocolRevision);
+                string hostGameBuild = GetLobbyData(LobbyDataGameBuild);
+                string hostAuthorityConfig = GetLobbyData(LobbyDataAuthorityConfig);
                 if (!TryValidateHostCompatibility(
                         hostVersion,
                         hostProtocol,
+                        hostGameBuild,
+                        hostAuthorityConfig,
                         out string compatibilityRejectMessage))
                 {
                     CoopMod.Logger.LogWarning(
@@ -850,16 +2092,295 @@ namespace GraveyardKeeperCoop.Network
                     return;
                 }
 
+                // The host's settings are the session's settings. Bind them
+                // before any shared behaviour reads a local ModConfig value.
+                if (!SessionAuthorityConfig.TryBindHost(hostAuthorityConfig,
+                        out string authorityBindError))
+                {
+                    CoopMod.Logger.LogWarning(
+                        $"[LOBBY] Refusing lobby {currentLobbyID}: " +
+                        authorityBindError.Replace('\n', ' '));
+                    RejectJoinAttempt(authorityBindError, leaveLobby: true);
+                    return;
+                }
             }
 
-            InitializeReliableTransport(currentLobbyID);
+            string actorSessionFailure;
+            bool actorSessionReady = isHost
+                ? TryValidateActorOperationSession(
+                    currentLobbyID,
+                    owner,
+                    out actorSessionFailure)
+                : TryInstallClientActorOperationSession(
+                    currentLobbyID,
+                    owner,
+                    out actorSessionFailure);
+            if (!actorSessionReady)
+            {
+                CoopMod.Logger.LogWarning(
+                    $"[ActorSession] Lobby admission failed: " +
+                    actorSessionFailure);
+                if (!isHost &&
+                    BeginPendingClientLobbyAdmission(
+                        currentLobbyID,
+                        owner,
+                        actorSessionFailure))
+                {
+                    return;
+                }
+                RejectJoinAttempt(
+                    "Cannot join: the host's authoritative multiplayer " +
+                    "session metadata is unavailable or invalid.",
+                    leaveLobby: true);
+                return;
+            }
+
+            if (!TryRequireWaitingLobbyForClientAdmission(
+                    owner,
+                    frozenRoster: null,
+                    resumingFrozenRoster: false))
+            {
+                return;
+            }
+
+            MarkActorOperationSessionValidationSuccessful();
+            CompleteLobbyAdmission(owner, localPlayer);
+        }
+
+        private void CompleteLobbyAdmission(
+            CSteamID owner,
+            CSteamID localPlayer,
+            FrozenLobbyAdmissionRoster frozenRoster = null,
+            bool resumingFrozenRoster = false)
+        {
+            if (!isInLobby || currentLobbyID == CSteamID.Nil ||
+                owner == CSteamID.Nil || localPlayer == CSteamID.Nil ||
+                SteamUser.GetSteamID() != localPlayer)
+            {
+                RejectJoinAttempt(
+                    "Cannot join: the lobby admission identity is invalid.",
+                    leaveLobby: true);
+                return;
+            }
+
+            CSteamID observedOwner =
+                SteamMatchmaking.GetLobbyOwner(currentLobbyID);
+            if (observedOwner == CSteamID.Nil)
+            {
+                if (frozenRoster != null &&
+                    RetryPendingClientRosterAdmission(
+                        currentLobbyID,
+                        owner,
+                        frozenRoster,
+                        "actor_session.invalid_host",
+                        resumingFrozenRoster))
+                {
+                    return;
+                }
+                if (!isInLobby)
+                    return;
+
+                RejectJoinAttempt(
+                    "Cannot join: the lobby owner is unavailable during " +
+                    "admission.",
+                    leaveLobby: true);
+                return;
+            }
+            if (observedOwner != owner)
+            {
+                RejectJoinAttempt(
+                    "Cannot join: the lobby owner changed during admission.",
+                    leaveLobby: true);
+                return;
+            }
+
+            if (!TryRequireWaitingLobbyForClientAdmission(
+                    owner,
+                    frozenRoster,
+                    resumingFrozenRoster))
+            {
+                return;
+            }
 
             if (!isHost)
             {
-                // Confirm product and protocol compatibility over Steam P2P before any subscriber
-                // can send save-list, save-transfer, or gameplay traffic. The
-                // host also checks member data as a fallback if this packet is lost.
+                string declaredVisibility = GetLobbyData("visibility");
+                if (string.Equals(
+                        declaredVisibility,
+                        ModConfig.SessionVisibility.Friends.ToString(),
+                        StringComparison.OrdinalIgnoreCase) &&
+                    !IsImmediateSteamFriend(owner))
+                {
+                    RejectJoinAttempt(
+                        "Cannot join: this lobby is restricted to the host's " +
+                        "Steam friends.",
+                        leaveLobby: true);
+                    return;
+                }
+
+                string hostAuthorityConfig = GetLobbyData(LobbyDataAuthorityConfig);
+                if (!TryValidateHostCompatibility(
+                        GetLobbyData(LobbyDataModVersion),
+                        GetLobbyData(LobbyDataProtocolRevision),
+                        GetLobbyData(LobbyDataGameBuild),
+                        hostAuthorityConfig,
+                        out string compatibilityRejectMessage))
+                {
+                    RejectJoinAttempt(
+                        compatibilityRejectMessage,
+                        leaveLobby: true);
+                    return;
+                }
+
+                if (!SessionAuthorityConfig.TryBindHost(hostAuthorityConfig,
+                        out string authorityBindError))
+                {
+                    RejectJoinAttempt(authorityBindError, leaveLobby: true);
+                    return;
+                }
+
+                string hostDLC = GetLobbyData(LobbyDataDLC);
+                if (!TryValidateDLCRequirements(
+                        hostDLC,
+                        out string dlcRejectMessage))
+                {
+                    CoopMod.Logger.LogWarning(
+                        $"[LOBBY] DLC compatibility check failed: " +
+                        dlcRejectMessage);
+                    RejectJoinAttempt(dlcRejectMessage, leaveLobby: true);
+                    return;
+                }
+
+                if (!TryRequireWaitingLobbyForClientAdmission(
+                        owner,
+                        frozenRoster,
+                        resumingFrozenRoster))
+                {
+                    return;
+                }
+            }
+
+            if (!isHost)
+            {
+                if (resumingFrozenRoster && frozenRoster == null)
+                {
+                    RejectJoinAttempt(
+                        "Cannot join: the frozen lobby roster is unavailable.",
+                        leaveLobby: true);
+                    return;
+                }
+                if (frozenRoster == null &&
+                    !TryFreezeClientLobbyAdmissionRoster(
+                        currentLobbyID,
+                        localPlayer,
+                        owner,
+                        out frozenRoster,
+                        out string rosterFreezeFailure))
+                {
+                    CoopMod.Logger.LogError(
+                        "[CharacterHandle] Could not freeze the existing lobby " +
+                        $"roster: {rosterFreezeFailure}");
+                    RejectJoinAttempt(
+                        "Could not establish the lobby's Steam-ID character " +
+                        $"session ({rosterFreezeFailure}).",
+                        leaveLobby: true);
+                    return;
+                }
+
+                if (!TryRequireWaitingLobbyForClientAdmission(
+                        owner,
+                        frozenRoster,
+                        resumingFrozenRoster))
+                {
+                    return;
+                }
+            }
+
+            if (!InitializeReliableTransport(currentLobbyID))
+            {
+                RejectJoinAttempt(
+                    "Could not establish the Steam-ID character session.",
+                    leaveLobby: true);
+                return;
+            }
+
+            if (!TryRequireWaitingLobbyForClientAdmission(
+                    owner,
+                    frozenRoster,
+                    resumingFrozenRoster))
+            {
+                return;
+            }
+
+            if (!isHost)
+            {
+                // LobbyEnter supplies the complete current roster. Prepare every
+                // authenticated existing handle and publish the peer batch only
+                // after exact owner/epoch/roster revalidation succeeds.
+                if (!TryAdmitExistingClientLobbyMembers(
+                        currentLobbyID,
+                        owner,
+                        frozenRoster,
+                        out string rosterFailure))
+                {
+                    if (IsTransientActorOperationSessionFailure(rosterFailure))
+                    {
+                        CoopMod.Logger.LogWarning(
+                            "[CharacterHandle] Existing lobby admission evidence " +
+                            "is temporarily unavailable; retaining the exact " +
+                            "owner and frozen roster for a bounded retry");
+                        bool retryPending = RetryPendingClientRosterAdmission(
+                            currentLobbyID,
+                            owner,
+                            frozenRoster,
+                            rosterFailure,
+                            resumingFrozenRoster);
+                        if (retryPending || !isInLobby)
+                            return;
+                    }
+
+                    CoopMod.Logger.LogError(
+                        "[CharacterHandle] Existing lobby roster admission " +
+                        $"failed: {rosterFailure}");
+                    RejectJoinAttempt(
+                        "Could not establish the lobby's Steam-ID character " +
+                        $"session ({rosterFailure}).",
+                        leaveLobby: true);
+                    return;
+                }
+
+                if (!RevalidateClientLobbyAdmissionBeforePublication(
+                        owner,
+                        frozenRoster))
+                {
+                    return;
+                }
+
+                if (!TryRequireWaitingLobbyForClientAdmission(
+                        owner,
+                        frozenRoster,
+                        resumingFrozenRoster))
+                {
+                    return;
+                }
+
+                if (resumingFrozenRoster)
+                {
+                    ClearPendingClientLobbyAdmission();
+                    MarkActorOperationSessionValidationSuccessful();
+                }
+
+                // Confirm our product and protocol over native Steam reliable
+                // only after the existing peer batch has committed. No subscriber
+                // can send save, transfer, or gameplay traffic before this point.
                 SteamP2PManager.Instance.SendCompatibilityHello(owner);
+
+                if (!RevalidateClientLobbyAdmissionBeforePublication(
+                        owner,
+                        frozenRoster))
+                {
+                    return;
+                }
             }
 
             int memberCount = GetLobbyMemberCount();
@@ -884,18 +2405,18 @@ namespace GraveyardKeeperCoop.Network
             }
             CoopMod.Logger.LogInfo($"Lobby status: {(string.IsNullOrEmpty(lobbyStatus) ? "(empty)" : lobbyStatus)}");
 
+            if (!isHost &&
+                !TryRequireWaitingLobbyForClientAdmission(
+                    owner,
+                    frozenRoster,
+                    resumingFrozenRoster: false))
+            {
+                return;
+            }
+
             // If we're a client (not host), we need to transition to the LobbyGUI
             if (!isHost)
             {
-                // Validate DLC compatibility
-                string hostDLC = GetLobbyData(LobbyDataDLC);
-                if (!TryValidateDLCRequirements(hostDLC, out string dlcRejectMessage))
-                {
-                    CoopMod.Logger.LogWarning($"[LOBBY] DLC compatibility check failed: {dlcRejectMessage}");
-                    RejectJoinAttempt(dlcRejectMessage, leaveLobby: true);
-                    return;
-                }
-
                 SessionLogContext.BeginJoinedLobby(currentLobbyID, owner);
 
                 // Get the host's name for display
@@ -905,72 +2426,41 @@ namespace GraveyardKeeperCoop.Network
                 // Set Rich Presence for Steam overlay "Join Game"
                 SteamJoinFlow.SetInGame(hostName);
 
-                if (IsRunningGameStatus(lobbyStatus))
+                if (!TryRequireWaitingLobbyForClientAdmission(
+                        owner,
+                        frozenRoster,
+                        resumingFrozenRoster: false))
                 {
-                    CoopMod.Logger.LogInfo("[LOBBY] We are a CLIENT joining an already-running game");
-                    BeginRunningGameJoin(owner, hostName);
+                    return;
                 }
-                else
+
+                // Start the host's save list transfer while this peer is still
+                // on the join screen. Publishing the lobby only after the list
+                // arrives means the client never renders an empty save panel.
+                if (ShouldWaitForHostSaveList(GetLobbyData("status")))
                 {
-                    CoopMod.Logger.LogInfo("[LOBBY] We are a CLIENT - transitioning to LobbyGUI...");
-                
-                    // Create LobbyGUI if it doesn't exist
-                    if (LobbyGUI.Instance == null)
-                    {
-                        CoopMod.Logger.LogInfo("[LOBBY] Creating LobbyGUI...");
-                        LobbyGUI.Create();
-                    }
-                
-                    // Open the LobbyGUI as a client
-                    if (LobbyGUI.Instance != null)
-                    {
-                        CoopMod.Logger.LogInfo("[LOBBY] Opening LobbyGUI as client...");
-                        LobbyGUI.Instance.OpenAsClient(hostName);
-                    }
-                    else
-                    {
-                        CoopMod.Logger.LogError("[LOBBY] Failed to create LobbyGUI!");
-                    }
+                    HostSaveListSync.BeginClientJoin(currentLobbyID);
+                    BeginPendingClientLobbyOpen(owner, hostName, frozenRoster,
+                        resumingFrozenRoster);
+                    ServerBrowserGUI.Instance?.ShowHostSaveListWaitStatus(hostName);
+                    CoopMod.Logger.LogInfo(
+                        "[LOBBY] Client admitted; holding the join screen until " +
+                        "the host's save list arrives");
+                    return;
                 }
+
+                PublishClientLobbyAfterJoin(hostName);
+                return;
             }
-            else
-            {
-                SessionLogContext.BeginJoinedLobby(currentLobbyID, owner);
-            }
+
+            SessionLogContext.BeginJoinedLobby(currentLobbyID, owner);
 
             // Notify subscribers only after the lobby is accepted. This prevents
             // side effects like host-save requests from incompatible DLC clients.
             try { OnLobbyJoined?.Invoke(currentLobbyID); }
             catch (Exception ex) { CoopMod.Logger.LogWarning($"[LOBBY] OnLobbyJoined handler threw: {ex.Message}"); }
 
-            // Notify via chat
-            if (isHost)
-            {
-                PostChatMessage($"[System] You are hosting the lobby ({memberCount} players)");
-            }
-            else
-            {
-                PostChatMessage($"[System] Joined lobby! ({memberCount} players)");
-            }
-        }
-
-        private void BeginRunningGameJoin(CSteamID hostID, string hostName)
-        {
-            if (LobbyGUI.Instance == null)
-            {
-                CoopMod.Logger.LogInfo("[LOBBY] Creating LobbyGUI for hidden running-game join flow...");
-                LobbyGUI.Create();
-            }
-
-            if (LobbyGUI.Instance != null)
-            {
-                LobbyGUI.Instance.JoinRunningGameFromHost(hostID, hostName);
-            }
-            else
-            {
-                CoopMod.Logger.LogError("[LOBBY] Failed to create LobbyGUI for running-game join!");
-                PostChatMessage("[System] Failed to join running game: lobby UI unavailable");
-            }
+            PostChatMessage($"[System] You are hosting the lobby ({memberCount} players)");
         }
 
         private void OnJoinRequest(GameLobbyJoinRequested_t callback)
@@ -983,10 +2473,25 @@ namespace GraveyardKeeperCoop.Network
             CoopMod.Logger.LogInfo($"[INVITE] Friend Name: {friendName}");
             CoopMod.Logger.LogInfo("[INVITE] This callback means user clicked Steam overlay invite!");
 
+            if (isInLobby && currentLobbyID == callback.m_steamIDLobby)
+            {
+                CoopMod.Logger.LogInfo("[INVITE] Already in that lobby; ignoring the join request");
+                return;
+            }
+
             pendingInviteLobbyID = callback.m_steamIDLobby;
             pendingInviteFriendName = friendName;
             pendingInviteCompatibilityDeadline =
                 Time.realtimeSinceStartup + InviteCompatibilityLookupTimeout;
+            pendingInviteWaitsForJoinScreen = MustInviteWaitForJoinScreen();
+            if (pendingInviteWaitsForJoinScreen)
+            {
+                CoopMod.Logger.LogInfo(
+                    "[INVITE] Holding the invite until the Join Game screen opens: " +
+                    "this player is in a lobby");
+                ShowInviteHeldNotice(friendName);
+                return;
+            }
 
             // Cached metadata may already be sufficient. Otherwise ask Steam for
             // the lobby data and defer Gerry until compatibility is known.
@@ -1001,9 +2506,83 @@ namespace GraveyardKeeperCoop.Network
             }
         }
 
+        // Set once the game's main menu has opened (MainMenuInviteReadinessPatch). The join screen
+        // and the menu screens that hide the main menu are built from then on.
+        private static bool mainMenuShown;
+
+        /// <summary>Called when the game's main menu opens.</summary>
+        internal static void NoteMainMenuShown() => mainMenuShown = true;
+
+        /// <summary>
+        /// Whether an invite can be shown now: no loading screen is up, and a game is running or the
+        /// game's main menu has opened at least once. Before that (the preloader) the game's input
+        /// and menu screens are not set up, so building or opening the join screen throws and the
+        /// invite was lost. A held invite is shown once this holds. Contributed by IXANOR (public
+        /// fork pull request 25).
+        /// </summary>
+        internal static bool IsInviteUiReady()
+        {
+            GUIElements gui = GUIElements.me;
+            if (gui == null || LoadingGUI.is_shown)
+                return false;
+            if (MainGame.game_started)
+                return true;
+            if (!mainMenuShown && gui.main_menu != null && gui.main_menu.is_shown)
+                mainMenuShown = true;
+            return mainMenuShown;
+        }
+
+        /// <summary>
+        /// Whether an invite arriving now has to wait for the Join Game screen (public fork issue
+        /// 23): this player is in a lobby, on its screen or in a running co-op game, or is joining
+        /// one. Opening the join screen over it broke both screens, and accepting could only fail.
+        /// </summary>
+        internal static bool MustInviteWaitForJoinScreen()
+        {
+            SteamLobbyManager lobby = Instance;
+            return lobby != null &&
+                (lobby.isInLobby || lobby.isJoining || lobby.clientLobbyAdmissionPending ||
+                 lobby.pendingLobbyJoin != null);
+        }
+
+        /// <summary>
+        /// Whether a held invite can be shown now: the Join Game screen is open and no lobby is in
+        /// the way.
+        /// </summary>
+        internal static bool IsJoinScreenReadyForHeldInvite()
+        {
+            if (MustInviteWaitForJoinScreen() || !IsInviteUiReady())
+                return false;
+            JoinGameGUI joinScreen = JoinGameGUI.Instance;
+            return joinScreen != null && joinScreen.is_shown;
+        }
+
+        /// <summary>Whether Steam's own copy of an invite to this lobby is waiting here.</summary>
+        internal bool HasPendingInviteFor(CSteamID lobbyId) =>
+            lobbyId != CSteamID.Nil && pendingInviteLobbyID == lobbyId;
+
+        /// <summary>
+        /// Tells this player (only) that an invite is waiting for the Join Game screen. The line
+        /// stays out of the chat history, which the host sends to players who join later.
+        /// </summary>
+        internal static void ShowInviteHeldNotice(string inviterName)
+        {
+            string name = string.IsNullOrEmpty(inviterName) ? "A friend" : inviterName;
+            ChatManager.ShowLocalNotice(
+                $"[System] {name} invited you to their game. " +
+                "Leave this one and open Join Game to answer.");
+        }
+
         private bool TryPresentPendingInvite(bool allowMissingMetadata)
         {
             if (pendingInviteLobbyID == CSteamID.Nil)
+                return false;
+
+            // Held, not dropped, until the join screen can be built.
+            if (!IsInviteUiReady())
+                return false;
+            // An invite held while this player was in a lobby opens only on the Join Game screen.
+            if (pendingInviteWaitsForJoinScreen && !IsJoinScreenReadyForHeldInvite())
                 return false;
 
             string hostVersion = SteamMatchmaking.GetLobbyData(
@@ -1012,6 +2591,12 @@ namespace GraveyardKeeperCoop.Network
             string hostProtocol = SteamMatchmaking.GetLobbyData(
                 pendingInviteLobbyID,
                 LobbyDataProtocolRevision);
+            string hostGameBuild = SteamMatchmaking.GetLobbyData(
+                pendingInviteLobbyID,
+                LobbyDataGameBuild);
+            string hostAuthorityConfig = SteamMatchmaking.GetLobbyData(
+                pendingInviteLobbyID,
+                LobbyDataAuthorityConfig);
             string localVersion = PluginInfo.PLUGIN_VERSION ?? string.Empty;
             bool productKnown = !string.IsNullOrEmpty(hostVersion);
             bool productMatches = productKnown && string.Equals(
@@ -1020,10 +2605,14 @@ namespace GraveyardKeeperCoop.Network
                 StringComparison.Ordinal);
 
             // A known product mismatch is enough to reject immediately. Matching
-            // products still need the independent protocol field before offering Join.
+            // products still need the independent protocol, game-build and
+            // session-configuration fields before offering Join.
+            bool matchedProductNeedsMetadata = productMatches &&
+                (string.IsNullOrEmpty(hostProtocol) ||
+                 string.IsNullOrEmpty(hostGameBuild) ||
+                 string.IsNullOrEmpty(hostAuthorityConfig));
             if (!allowMissingMetadata &&
-                (!productKnown ||
-                 (productMatches && string.IsNullOrEmpty(hostProtocol))))
+                (!productKnown || matchedProductNeedsMetadata))
             {
                 return false;
             }
@@ -1047,6 +2636,8 @@ namespace GraveyardKeeperCoop.Network
             if (!TryValidateHostCompatibility(
                     hostVersion,
                     hostProtocol,
+                    hostGameBuild,
+                    hostAuthorityConfig,
                     out string compatibilityRejectMessage))
             {
                 CoopMod.Logger.LogWarning(
@@ -1057,7 +2648,9 @@ namespace GraveyardKeeperCoop.Network
                     BuildInviteCompatibilityNotice(
                         friendName,
                         hostVersion,
-                        hostProtocol));
+                        hostProtocol,
+                        hostGameBuild,
+                        hostAuthorityConfig));
                 return true;
             }
 
@@ -1073,6 +2666,7 @@ namespace GraveyardKeeperCoop.Network
             pendingInviteLobbyID = CSteamID.Nil;
             pendingInviteFriendName = null;
             pendingInviteCompatibilityDeadline = 0f;
+            pendingInviteWaitsForJoinScreen = false;
         }
 
         /// <summary>
@@ -1080,6 +2674,7 @@ namespace GraveyardKeeperCoop.Network
         /// </summary>
         private void OnLobbyChatUpdate(LobbyChatUpdate_t callback)
         {
+            SteamFrameCache.InvalidateMembers();
             CoopMod.Logger.LogInfo("[LOBBY] ========== OnLobbyChatUpdate CALLBACK ==========");
             
             // Only process updates for our current lobby
@@ -1089,9 +2684,43 @@ namespace GraveyardKeeperCoop.Network
                 return;
             }
 
-            CSteamID userChanged = new CSteamID(callback.m_ulSteamIDUserChanged);
+            CSteamID userChanged =
+                new CSteamID(callback.m_ulSteamIDUserChanged);
+            EChatMemberStateChange stateChange =
+                (EChatMemberStateChange)callback.m_rgfChatMemberStateChange;
+
+            // Do not let membership callbacks create peer, UI, or gameplay state
+            // while initial client admission is pending. Once a roster is frozen,
+            // every remote lifecycle event is proof that Steam observed a roster
+            // transition even if an immediate roster read happens to look equal.
+            // Only the exact local Entered notification from this join is benign.
+            if (clientLobbyAdmissionPending)
+            {
+                if (pendingClientLobbyRoster != null)
+                {
+                    CSteamID localActor = SteamUser.GetSteamID();
+                    bool exactExpectedLocalEntered =
+                        localActor != CSteamID.Nil &&
+                        userChanged == localActor &&
+                        stateChange ==
+                            EChatMemberStateChange.k_EChatMemberStateChangeEntered;
+                    if (!exactExpectedLocalEntered)
+                    {
+                        CoopMod.Logger.LogError(
+                            "[CharacterHandle] Frozen lobby roster invalidated " +
+                            $"by membership callback for {userChanged}: " +
+                            stateChange);
+                        RejectJoinAttempt(
+                            "Could not establish the lobby's Steam-ID character " +
+                            "session because membership changed during " +
+                            "admission.",
+                            leaveLobby: true);
+                    }
+                }
+                return;
+            }
+
             CSteamID userMakingChange = new CSteamID(callback.m_ulSteamIDMakingChange);
-            EChatMemberStateChange stateChange = (EChatMemberStateChange)callback.m_rgfChatMemberStateChange;
             
             string userName = SteamFriends.GetFriendPersonaName(userChanged);
             CoopMod.Logger.LogInfo($"[LOBBY] User: {userName} ({userChanged})");
@@ -1100,8 +2729,10 @@ namespace GraveyardKeeperCoop.Network
             // Handle different state changes
             if ((stateChange & EChatMemberStateChange.k_EChatMemberStateChangeEntered) != 0)
             {
+                if (userChanged == SteamUser.GetSteamID())
+                    return;
+
                 if (isHost &&
-                    userChanged != SteamUser.GetSteamID() &&
                     currentSessionVisibility == ModConfig.SessionVisibility.Friends &&
                     !IsImmediateSteamFriend(userChanged))
                 {
@@ -1120,21 +2751,40 @@ namespace GraveyardKeeperCoop.Network
                     return;
                 }
 
-                if (isHost && userChanged != SteamUser.GetSteamID())
-                {
-                    ValidateOrQueueLobbyMember(userChanged, userName);
+                if (RejectNewHostPeerDuringWorldEntry(
+                        userChanged,
+                        userName,
+                        alreadyAdmitted: HasCompletedHostPeerAdmission(userChanged)))
                     return;
-                }
 
-                AdmitLobbyMember(userChanged, userName);
+                ValidateOrQueueLobbyMember(userChanged, userName);
             }
             else if ((stateChange & EChatMemberStateChange.k_EChatMemberStateChangeLeft) != 0 ||
                      (stateChange & EChatMemberStateChange.k_EChatMemberStateChangeDisconnected) != 0 ||
                      (stateChange & EChatMemberStateChange.k_EChatMemberStateChangeKicked) != 0 ||
                      (stateChange & EChatMemberStateChange.k_EChatMemberStateChangeBanned) != 0)
             {
-                pendingMemberCompatibilityChecks.Remove(userChanged.m_SteamID);
-                validatedMemberCompatibility.Remove(userChanged.m_SteamID);
+                ForgetDepartedMember(userChanged);
+                SteamP2PManager.Instance?.OnRunningJoinPeerLeft(userChanged);
+                CSteamID departureLobby = currentLobbyID;
+                if (GraveyardKeeperCoop.Multiplayer.GameLoadSync.Instance
+                    ?.NotifyRequiredPlayerLeftLobby(userChanged) == true)
+                {
+                    // The required-player failure above runs first, unchanged. Then the
+                    // departed peer's per-peer state is released once, as the normal path
+                    // releases it, while this lobby session is still the live one. A failure
+                    // that already left the lobby leaves that release to the session teardown.
+                    // Presentation, host-left and lobby UI handling stay on the normal path.
+                    if (departureLobby != CSteamID.Nil && isInLobby &&
+                        currentLobbyID == departureLobby)
+                    {
+                        SteamP2PManager.Instance?.OnPeerLeftLobby(userChanged);
+                        GraveyardKeeperCoop.Multiplayer.GameTimeSync.Instance
+                            ?.NotifySleepPeerLeft(userChanged);
+                        GraveyardKeeperCoop.Multiplayer.LobbyReadySystem.RemovePlayer(userChanged);
+                    }
+                    return;
+                }
                 CoopMod.Logger.LogInfo($"[LOBBY] {userName} left the lobby!");
                 SessionLogContext.PeerLeft(userChanged, stateChange.ToString());
                 SteamP2PManager.Instance.OnPeerLeftLobby(userChanged);
@@ -1171,6 +2821,13 @@ namespace GraveyardKeeperCoop.Network
                         {
                             LobbyGUI.Instance.OnHostDisconnected();
                         }
+                        else
+                        {
+                            // The deferred join may still be holding the join
+                            // dialog, so dismiss it with the host's reason.
+                            ServerBrowserGUI.Instance?.RejectJoin(
+                                "The host has closed the lobby.");
+                        }
                     }
                     return;
                 }
@@ -1204,9 +2861,93 @@ namespace GraveyardKeeperCoop.Network
             if (callback.m_ulSteamIDLobby != currentLobbyID.m_SteamID)
                 return;
 
-            SessionLogContext.RefreshFromLobby(currentLobbyID);
+            if (clientLobbyAdmissionPending)
+            {
+                if (callback.m_bSuccess != 0)
+                {
+                    TryResumePendingClientLobbyAdmission();
+                }
+                else if (callback.m_ulSteamIDMember ==
+                         callback.m_ulSteamIDLobby)
+                {
+                    if (!RetryTransientActorOperationSessionFailure(
+                            "actor_session.metadata_read_failed"))
+                    {
+                        ClearPendingClientLobbyAdmission();
+                    }
+                }
+                return;
+            }
 
             CSteamID member = new CSteamID(callback.m_ulSteamIDMember);
+            if (callback.m_bSuccess == 0)
+            {
+                if (callback.m_ulSteamIDMember ==
+                    callback.m_ulSteamIDLobby)
+                {
+                    RetryTransientActorOperationSessionFailure(
+                        "actor_session.metadata_read_failed");
+                }
+                else
+                {
+                    // Per-member metadata failures belong to compatibility
+                    // handling. They say nothing about the owner-authored lobby
+                    // epoch and must not consume its bounded validation budget.
+                    CoopMod.Logger.LogWarning(
+                        "[ActorSession] Ignoring unrelated failed member-data " +
+                        $"update for {member.m_SteamID}");
+                }
+                return;
+            }
+
+            CSteamID currentOwner = SteamMatchmaking.GetLobbyOwner(currentLobbyID);
+            if (!TryValidateActorOperationSession(
+                    currentLobbyID,
+                    currentOwner,
+                    out string actorSessionFailure))
+            {
+                RetryTransientActorOperationSessionFailure(
+                    actorSessionFailure);
+                return;
+            }
+            MarkActorOperationSessionValidationSuccessful();
+
+            // A reload request is taken only after the owner's session was
+            // checked, from the owner this player's session was admitted under.
+            PartyReload.ObserveLobbyData(this, currentLobbyID, currentOwner);
+
+            SessionLogContext.RefreshFromLobby(currentLobbyID);
+
+            if (validatedMemberCompatibility.Contains(member.m_SteamID))
+            {
+                if (!TryValidateLobbyMemberCompatibility(
+                        currentLobbyID,
+                        member,
+                        out string _))
+                {
+                    RejectLobbyMemberCompatibility(
+                        member,
+                        SteamFriends.GetFriendPersonaName(member),
+                        SteamMatchmaking.GetLobbyMemberData(
+                            currentLobbyID,
+                            member,
+                            LobbyDataModVersion),
+                        SteamMatchmaking.GetLobbyMemberData(
+                            currentLobbyID,
+                            member,
+                            LobbyDataProtocolRevision),
+                        SteamMatchmaking.GetLobbyMemberData(
+                            currentLobbyID,
+                            member,
+                            LobbyDataGameBuild),
+                        SteamMatchmaking.GetLobbyMemberData(
+                            currentLobbyID,
+                            member,
+                            LobbyDataAuthorityConfig));
+                }
+                return;
+            }
+
             if (!pendingMemberCompatibilityChecks.ContainsKey(member.m_SteamID))
                 return;
 
@@ -1216,15 +2957,96 @@ namespace GraveyardKeeperCoop.Network
 
         public void Update()
         {
-            if (pendingInviteLobbyID != CSteamID.Nil &&
-                Time.realtimeSinceStartup >= pendingInviteCompatibilityDeadline)
+            // The host's in-game Load for the whole party runs here, in and out
+            // of a lobby.
+            PartyReload.Pump();
+
+            if (clientLobbyAdmissionPending)
             {
-                CoopMod.Logger.LogWarning(
-                    "[INVITE] Compatibility metadata lookup timed out; treating the invite as incompatible");
-                TryPresentPendingInvite(allowMissingMetadata: true);
+                if (Time.realtimeSinceStartup >=
+                    nextActorOperationSessionValidationAt)
+                {
+                    actorOperationSessionTransientRetryPending = false;
+                    TryResumePendingClientLobbyAdmission();
+                }
+
+                if (clientLobbyAdmissionPending)
+                    return;
             }
 
-            if (!isHost || !isInLobby || pendingMemberCompatibilityChecks.Count == 0)
+            PollPendingClientLobbyOpen();
+
+            if (isInLobby &&
+                currentLobbyID != CSteamID.Nil &&
+                Time.realtimeSinceStartup >=
+                    nextActorOperationSessionValidationAt)
+            {
+                actorOperationSessionTransientRetryPending = false;
+                CSteamID currentOwner =
+                    SteamMatchmaking.GetLobbyOwner(currentLobbyID);
+                if (!TryValidateActorOperationSession(
+                        currentLobbyID,
+                        currentOwner,
+                        out string actorSessionFailure))
+                {
+                    if (!RetryTransientActorOperationSessionFailure(
+                            actorSessionFailure))
+                    {
+                        return;
+                    }
+                }
+                else
+                {
+                    MarkActorOperationSessionValidationSuccessful();
+                }
+            }
+
+            if (pendingInviteLobbyID != CSteamID.Nil)
+            {
+                if (pendingInviteWaitsForJoinScreen && isInLobby &&
+                    currentLobbyID == pendingInviteLobbyID)
+                {
+                    CoopMod.Logger.LogInfo(
+                        "[INVITE] Dropped the held invite: this player is in that lobby now");
+                    ClearPendingInviteCompatibilityCheck();
+                }
+                else if (!IsInviteUiReady() ||
+                         pendingInviteWaitsForJoinScreen && !IsJoinScreenReadyForHeldInvite())
+                {
+                    // Held while the game loads, or until the Join Game screen opens with
+                    // no lobby in the way; the wait for the host's compatibility details
+                    // starts once the invite can be shown.
+                    pendingInviteCompatibilityDeadline =
+                        Time.realtimeSinceStartup + InviteCompatibilityLookupTimeout;
+                }
+                else if (pendingInviteWaitsForJoinScreen)
+                {
+                    // The Join Game screen is open. The inviter's lobby may have changed
+                    // while the invite waited, so ask Steam for its details again; the
+                    // usual compatibility wait then shows it.
+                    pendingInviteWaitsForJoinScreen = false;
+                    pendingInviteCompatibilityDeadline =
+                        Time.realtimeSinceStartup + InviteCompatibilityLookupTimeout;
+                    CoopMod.Logger.LogInfo("[INVITE] Showing the held invite on the Join Game screen");
+                    if (!SteamMatchmaking.RequestLobbyData(pendingInviteLobbyID))
+                        TryPresentPendingInvite(allowMissingMetadata: true);
+                }
+                else if (Time.realtimeSinceStartup >= pendingInviteCompatibilityDeadline)
+                {
+                    CoopMod.Logger.LogWarning(
+                        "[INVITE] Compatibility metadata lookup timed out; treating the invite as incompatible");
+                    TryPresentPendingInvite(allowMissingMetadata: true);
+                }
+                else
+                {
+                    // The details may have arrived while the invite was held.
+                    TryPresentPendingInvite(allowMissingMetadata: false);
+                }
+            }
+
+            ResumeDeferredRunningPeerAdmissions();
+
+            if (!isInLobby || pendingMemberCompatibilityChecks.Count == 0)
                 return;
 
             float now = Time.realtimeSinceStartup;
@@ -1249,14 +3071,26 @@ namespace GraveyardKeeperCoop.Network
                     currentLobbyID,
                     member,
                     LobbyDataProtocolRevision);
+                string memberGameBuild = SteamMatchmaking.GetLobbyMemberData(
+                    currentLobbyID,
+                    member,
+                    LobbyDataGameBuild);
+                string memberAuthorityConfig = SteamMatchmaking.GetLobbyMemberData(
+                    currentLobbyID,
+                    member,
+                    LobbyDataAuthorityConfig);
                 if (!string.IsNullOrEmpty(memberVersion) &&
-                    !string.IsNullOrEmpty(memberProtocol))
+                    !string.IsNullOrEmpty(memberProtocol) &&
+                    !string.IsNullOrEmpty(memberGameBuild) &&
+                    !string.IsNullOrEmpty(memberAuthorityConfig))
                 {
                     CompleteLobbyMemberCompatibilityValidation(
                         member,
                         memberName,
                         memberVersion,
-                        memberProtocol);
+                        memberProtocol,
+                        memberGameBuild,
+                        memberAuthorityConfig);
                 }
                 else if (now >= deadline)
                 {
@@ -1264,7 +3098,11 @@ namespace GraveyardKeeperCoop.Network
                         member,
                         memberName,
                         memberVersion,
-                        memberProtocol);
+                        memberProtocol,
+                        memberGameBuild,
+                        memberAuthorityConfig);
+                    if (!isInLobby)
+                        return;
                 }
             }
         }
@@ -1274,6 +3112,24 @@ namespace GraveyardKeeperCoop.Network
             string memberName,
             bool preserveDeadline = false)
         {
+            if (!isInLobby || currentLobbyID == CSteamID.Nil ||
+                member == CSteamID.Nil || member == SteamUser.GetSteamID() ||
+                !TryCaptureLobbyRoster(
+                    currentLobbyID,
+                    out HashSet<ulong> currentRoster) ||
+                !currentRoster.Contains(member.m_SteamID))
+            {
+                pendingMemberCompatibilityChecks.Remove(member.m_SteamID);
+                validatedMemberCompatibility.Remove(member.m_SteamID);
+                return;
+            }
+
+            if (RejectNewHostPeerDuringWorldEntry(
+                    member,
+                    memberName,
+                    alreadyAdmitted: HasCompletedHostPeerAdmission(member)))
+                return;
+
             string memberVersion = SteamMatchmaking.GetLobbyMemberData(
                 currentLobbyID,
                 member,
@@ -1282,14 +3138,26 @@ namespace GraveyardKeeperCoop.Network
                 currentLobbyID,
                 member,
                 LobbyDataProtocolRevision);
+            string memberGameBuild = SteamMatchmaking.GetLobbyMemberData(
+                currentLobbyID,
+                member,
+                LobbyDataGameBuild);
+            string memberAuthorityConfig = SteamMatchmaking.GetLobbyMemberData(
+                currentLobbyID,
+                member,
+                LobbyDataAuthorityConfig);
             if (!string.IsNullOrEmpty(memberVersion) &&
-                !string.IsNullOrEmpty(memberProtocol))
+                !string.IsNullOrEmpty(memberProtocol) &&
+                !string.IsNullOrEmpty(memberGameBuild) &&
+                !string.IsNullOrEmpty(memberAuthorityConfig))
             {
                 CompleteLobbyMemberCompatibilityValidation(
                     member,
                     memberName,
                     memberVersion,
-                    memberProtocol);
+                    memberProtocol,
+                    memberGameBuild,
+                    memberAuthorityConfig);
                 return;
             }
 
@@ -1307,10 +3175,20 @@ namespace GraveyardKeeperCoop.Network
             CSteamID member,
             string memberName,
             string memberVersion,
-            string memberProtocol)
+            string memberProtocol,
+            string memberGameBuild,
+            string memberAuthorityConfig)
         {
-            pendingMemberCompatibilityChecks.Remove(member.m_SteamID);
             if (validatedMemberCompatibility.Contains(member.m_SteamID))
+            {
+                pendingMemberCompatibilityChecks.Remove(member.m_SteamID);
+                return;
+            }
+
+            if (RejectNewHostPeerDuringWorldEntry(
+                    member,
+                    memberName,
+                    alreadyAdmitted: HasCompletedHostPeerAdmission(member)))
                 return;
 
             string localVersion = PluginInfo.PLUGIN_VERSION ?? string.Empty;
@@ -1323,7 +3201,9 @@ namespace GraveyardKeeperCoop.Network
                     member,
                     memberName,
                     memberVersion,
-                    memberProtocol);
+                    memberProtocol,
+                    memberGameBuild,
+                    memberAuthorityConfig);
                 return;
             }
 
@@ -1336,21 +3216,106 @@ namespace GraveyardKeeperCoop.Network
                     member,
                     memberName,
                     memberVersion,
-                    memberProtocol);
+                    memberProtocol,
+                    memberGameBuild,
+                    memberAuthorityConfig);
                 return;
             }
 
+            if (!GameBuildIdentity.IsMatch(memberGameBuild, LocalGameBuildToken))
+            {
+                RejectLobbyMemberCompatibility(
+                    member,
+                    memberName,
+                    memberVersion,
+                    memberProtocol,
+                    memberGameBuild,
+                    memberAuthorityConfig);
+                return;
+            }
+
+            if (!isHost &&
+                !TryValidateLobbyMemberCompatibility(
+                    currentLobbyID,
+                    member,
+                    out string peerCompatibilityFailure))
+            {
+                if (string.Equals(
+                        peerCompatibilityFailure,
+                        "peer_compatibility.metadata_unavailable",
+                        StringComparison.Ordinal))
+                {
+                    if (!pendingMemberCompatibilityChecks.ContainsKey(
+                            member.m_SteamID))
+                    {
+                        pendingMemberCompatibilityChecks[member.m_SteamID] =
+                            Time.realtimeSinceStartup +
+                            MemberCompatibilityValidationTimeout;
+                    }
+                    return;
+                }
+
+                RejectLobbyMemberCompatibility(
+                    member,
+                    memberName,
+                    memberVersion,
+                    memberProtocol,
+                    memberGameBuild,
+                    memberAuthorityConfig);
+                return;
+            }
+
+            CSteamID currentOwner = SteamMatchmaking.GetLobbyOwner(currentLobbyID);
+            if (!TryValidateActorOperationSession(
+                    currentLobbyID,
+                    currentOwner,
+                    out string actorSessionFailure))
+            {
+                if (RetryTransientActorOperationSessionFailure(
+                        actorSessionFailure) &&
+                    isInLobby &&
+                    !pendingMemberCompatibilityChecks.ContainsKey(
+                        member.m_SteamID))
+                {
+                    pendingMemberCompatibilityChecks[member.m_SteamID] =
+                        Time.realtimeSinceStartup +
+                        MemberCompatibilityValidationTimeout;
+                }
+                return;
+            }
+            MarkActorOperationSessionValidationSuccessful();
+
+            if (RejectNewHostPeerDuringWorldEntry(member, memberName))
+                return;
+
+            if (!TryCaptureLobbyRoster(
+                    currentLobbyID,
+                    out HashSet<ulong> currentRoster) ||
+                !currentRoster.Contains(member.m_SteamID))
+            {
+                pendingMemberCompatibilityChecks.Remove(member.m_SteamID);
+                validatedMemberCompatibility.Remove(member.m_SteamID);
+                return;
+            }
+
+            if (RejectNewHostPeerDuringWorldEntry(member, memberName))
+                return;
+
+            pendingMemberCompatibilityChecks.Remove(member.m_SteamID);
             validatedMemberCompatibility.Add(member.m_SteamID);
             CoopMod.Logger.LogInfo(
                 $"[LOBBY] Accepted {memberName} ({member}) with mod version " +
-                $"{memberVersion} and protocol {memberProtocol}");
+                $"{memberVersion}, protocol {memberProtocol}, game build " +
+                $"{memberGameBuild} and session settings '{memberAuthorityConfig}'");
             AdmitLobbyMember(member, memberName);
         }
 
         internal void HandleCompatibilityHello(
             CSteamID member,
             string memberVersion,
-            string memberProtocol)
+            string memberProtocol,
+            string memberGameBuild,
+            string memberAuthorityConfig)
         {
             if (!isHost || !isInLobby || member == CSteamID.Nil)
                 return;
@@ -1359,16 +3324,21 @@ namespace GraveyardKeeperCoop.Network
                 member,
                 SteamFriends.GetFriendPersonaName(member),
                 memberVersion,
-                memberProtocol);
+                memberProtocol,
+                memberGameBuild,
+                memberAuthorityConfig);
         }
 
         private void RejectLobbyMemberCompatibility(
             CSteamID member,
             string memberName,
             string memberVersion,
-            string memberProtocol)
+            string memberProtocol,
+            string memberGameBuild,
+            string memberAuthorityConfig)
         {
             pendingMemberCompatibilityChecks.Remove(member.m_SteamID);
+            validatedMemberCompatibility.Remove(member.m_SteamID);
             string localVersion = PluginInfo.PLUGIN_VERSION ?? string.Empty;
             string displayedMemberVersion = string.IsNullOrEmpty(memberVersion)
                 ? "unavailable (outdated mod)"
@@ -1376,71 +3346,98 @@ namespace GraveyardKeeperCoop.Network
             string displayedMemberProtocol = string.IsNullOrEmpty(memberProtocol)
                 ? "unavailable (outdated mod)"
                 : memberProtocol.Trim();
+            string displayedMemberGameBuild =
+                GameBuildIdentity.TryNormalize(memberGameBuild, out string memberBuildToken)
+                    ? memberBuildToken
+                    : "unavailable (outdated mod)";
+            string displayedMemberAuthorityConfig =
+                AuthorityConfigIdentity.TryNormalize(
+                    memberAuthorityConfig,
+                    out string memberConfigToken)
+                    ? memberConfigToken
+                    : "unavailable (outdated mod)";
             bool productMismatch = !string.Equals(
                 displayedMemberVersion,
                 localVersion,
                 StringComparison.Ordinal);
-            string rejection = productMismatch
-                ? "Cannot join: mod version mismatch.\n" +
-                  $"Host version: {localVersion}\n" +
-                  $"Your version: {displayedMemberVersion}"
-                : "Cannot join: multiplayer protocol mismatch.\n" +
-                  $"Host protocol: {CoopProtocol.Revision}\n" +
-                  $"Your protocol: {displayedMemberProtocol}";
+            bool protocolMismatch = !string.Equals(
+                displayedMemberProtocol,
+                CoopProtocol.Revision,
+                StringComparison.Ordinal);
+            string rejection;
+            if (productMismatch)
+            {
+                rejection =
+                    "Cannot join: mod version mismatch.\n" +
+                    $"Host version: {localVersion}\n" +
+                    $"Your version: {displayedMemberVersion}";
+            }
+            else if (protocolMismatch)
+            {
+                rejection =
+                    "Cannot join: multiplayer protocol mismatch.\n" +
+                    $"Host protocol: {CoopProtocol.Revision}\n" +
+                    $"Your protocol: {displayedMemberProtocol}";
+            }
+            else if (!GameBuildIdentity.IsMatch(
+                         memberGameBuild,
+                         LocalGameBuildToken))
+            {
+                string displayedLocalBuild =
+                    GameBuildIdentity.TryNormalize(LocalGameBuildToken, out string localBuild)
+                        ? localBuild
+                        : "unavailable";
+                rejection =
+                    "Cannot join: game build mismatch.\n" +
+                    $"Host game build: {displayedLocalBuild}\n" +
+                    $"Your game build: {displayedMemberGameBuild}";
+            }
+            else
+            {
+                rejection = "Cannot join: incompatible lobby member metadata.";
+            }
+
+            if (!isHost)
+            {
+                CoopMod.Logger.LogWarning(
+                    $"[LOBBY] Client closed after incompatible lobby member " +
+                    $"{member.m_SteamID}");
+                RejectJoinAttempt(
+                    "The lobby contains a player with an incompatible mod " +
+                    "version, multiplayer protocol or game build.",
+                    leaveLobby: true);
+                return;
+            }
+
             bool sent = SteamP2PManager.Instance?.SendLobbyKick(
                 member,
                 rejection) == true;
             CoopMod.Logger.LogWarning(
                 $"[LOBBY] Rejected {memberName} ({member}) with mod version " +
-                $"'{displayedMemberVersion}' and protocol " +
-                $"'{displayedMemberProtocol}'; kick_sent={sent}");
+                $"'{displayedMemberVersion}', protocol " +
+                $"'{displayedMemberProtocol}', game build " +
+                $"'{displayedMemberGameBuild}' and session settings " +
+                $"'{displayedMemberAuthorityConfig}'; kick_sent={sent}");
             PostChatMessage(
                 $"[System] Rejected {memberName}: multiplayer compatibility mismatch.");
         }
 
-        private void AdmitLobbyMember(CSteamID member, string memberName)
-        {
-            CoopMod.Logger.LogInfo($"[LOBBY] {memberName} joined the lobby!");
-            SessionLogContext.PeerJoined(member);
-            SteamP2PManager.Instance.OnPeerEnteredLobby(member);
-            OnlineCoopManager.Instance?.HandlePeerEnteredLobby(member);
-
-            CoopMod.Logger.LogInfo(
-                $"[LOBBY] LobbyGUI.Instance: " +
-                $"{(LobbyGUI.Instance != null ? "exists" : "null")}");
-            if (LobbyGUI.Instance != null)
-            {
-                CoopMod.Logger.LogInfo(
-                    $"[LOBBY] LobbyGUI.is_shown: {LobbyGUI.Instance.is_shown}");
-                CoopMod.Logger.LogInfo(
-                    $"[LOBBY] LobbyGUI.gameObject.activeSelf: " +
-                    $"{LobbyGUI.Instance.gameObject.activeSelf}");
-            }
-
-            if (LobbyGUI.Instance != null &&
-                LobbyGUI.Instance.gameObject.activeSelf)
-            {
-                CoopMod.Logger.LogInfo(
-                    $"[LOBBY] Adding player avatar for {memberName}...");
-                LobbyGUI.Instance.AddPlayerWithSteamID(memberName, member);
-            }
-
-            if (isHost)
-                RefreshLanAdvertisement();
-
-            PostChatMessage($"[System] {memberName} joined the lobby!");
-        }
-
         internal bool IsPeerCompatibilityValidated(CSteamID peer)
         {
-            if (peer == CSteamID.Nil || peer == SteamUser.GetSteamID())
+            if (peer == CSteamID.Nil || peer == SteamFrameCache.LocalSteamId)
                 return false;
 
-            if (!isHost)
-                return true;
-
-            return validatedMemberCompatibility.Contains(peer.m_SteamID);
+            return !clientLobbyAdmissionPending &&
+                validatedMemberCompatibility.Contains(peer.m_SteamID) &&
+                SteamP2PManager.Instance?.HasCompletedLobbyPeerAdmission(peer) == true;
         }
+
+        // Passive revocation proof after live Steam queries. This is only a
+        // cached compatibility bit; callers must separately authenticate the
+        // physical peer, local identity and current application/lobby session.
+        internal bool HasCachedPeerCompatibility(ulong peerSteamId) =>
+            !clientLobbyAdmissionPending && peerSteamId != 0 &&
+            validatedMemberCompatibility.Contains(peerSteamId);
 
         /// <summary>
         /// Called when player accepts a Steam invitation
@@ -1448,6 +3445,13 @@ namespace GraveyardKeeperCoop.Network
         private void AcceptInvite(CSteamID lobbyID, string friendName)
         {
             CoopMod.Logger.LogInfo($"Player accepted invitation from {friendName}");
+            // Owner decision 71: refuse before the chat line and the join request.
+            if (!LocalCoopOnlineMixPolicy.Allows(CurrentLocalCoopMixState(), LocalCoopOnlineEntry.AcceptOnlineInvite))
+            {
+                CoopMod.Logger.LogWarning($"[INVITE] Refusing invitation from {friendName}: local split-screen co-op is on or a Player 2 exists.");
+                ShowUserDialog(LocalCoopOnlineMixPolicy.RefusalMessage);
+                return;
+            }
             PostChatMessage($"[System] Joining {friendName}'s game...");
             JoinLobby(lobbyID);
         }
@@ -1460,199 +3464,6 @@ namespace GraveyardKeeperCoop.Network
             CoopMod.Logger.LogInfo($"Player declined invitation from {friendName}");
         }
 
-        // ===== Lobby Search =====
-
-        /// <summary>
-        /// Search for lobbies hosted by Steam friends.
-        /// Requests Graveyard Keeper lobbies, then filters owners to the local friend list.
-        /// Results are returned via the OnLobbySearchCompleted event.
-        /// </summary>
-        public void RequestFriendLobbies()
-        {
-            RequestLobbies(LobbySearchMode.Friends);
-        }
-
-        public void RequestPublicLobbies()
-        {
-            RequestLobbies(LobbySearchMode.Public);
-        }
-
-        public void RequestFavoriteLobbies()
-        {
-            RequestLobbies(LobbySearchMode.Favorites);
-        }
-
-        private void RequestLobbies(LobbySearchMode searchMode)
-        {
-            if (!SteamManager.Initialized)
-            {
-                CoopMod.Logger.LogWarning("[LOBBY SEARCH] Steam not initialized");
-                OnLobbySearchCompleted?.Invoke(searchMode, new List<LobbySearchResult>());
-                return;
-            }
-
-            if (isSearching)
-            {
-                CoopMod.Logger.LogWarning($"[LOBBY SEARCH] Superseding active {activeSearchMode} search with {searchMode} search");
-            }
-
-            int searchId = ++activeSearchId;
-            isSearching = true;
-            activeSearchMode = searchMode;
-            bool publicOnly = searchMode == LobbySearchMode.Public;
-            CoopMod.Logger.LogInfo($"[LOBBY SEARCH] Starting {searchMode} lobby search...");
-
-            // Filter to our game's lobbies
-            SteamMatchmaking.AddRequestLobbyListStringFilter("game", "Graveyard Keeper", ELobbyComparison.k_ELobbyComparisonEqual);
-            if (publicOnly)
-            {
-                SteamMatchmaking.AddRequestLobbyListStringFilter("visibility", ModConfig.SessionVisibility.Public.ToString(), ELobbyComparison.k_ELobbyComparisonEqual);
-            }
-            SteamMatchmaking.AddRequestLobbyListDistanceFilter(ELobbyDistanceFilter.k_ELobbyDistanceFilterWorldwide);
-            // Only need lobbies with at least 1 open slot
-            SteamMatchmaking.AddRequestLobbyListFilterSlotsAvailable(1);
-            // Limit results
-            SteamMatchmaking.AddRequestLobbyListResultCountFilter(50);
-
-            SteamAPICall_t apiCall = SteamMatchmaking.RequestLobbyList();
-            lobbySearchCallResult = CallResult<LobbyMatchList_t>.Create((result, ioFailure) => OnLobbySearchResults(searchMode, searchId, result, ioFailure));
-            lobbySearchCallResult.Set(apiCall);
-
-            CoopMod.Logger.LogInfo("[LOBBY SEARCH] RequestLobbyList sent to Steam API");
-        }
-
-        /// <summary>
-        /// Callback when Steam returns lobby search results.
-        /// Applies browser-tab specific filters before publishing results.
-        /// </summary>
-        private void OnLobbySearchResults(LobbySearchMode searchMode, int searchId, LobbyMatchList_t result, bool ioFailure)
-        {
-            if (searchId != activeSearchId)
-            {
-                CoopMod.Logger.LogInfo($"[LOBBY SEARCH] Ignoring stale {searchMode} search result (id {searchId}, active {activeSearchId})");
-                return;
-            }
-
-            isSearching = false;
-
-            if (ioFailure)
-            {
-                CoopMod.Logger.LogError($"[LOBBY SEARCH] IO failure during {searchMode} lobby search!");
-                OnLobbySearchCompleted?.Invoke(searchMode, new List<LobbySearchResult>());
-                return;
-            }
-
-            int totalLobbies = (int)result.m_nLobbiesMatching;
-            CoopMod.Logger.LogInfo($"[LOBBY SEARCH] Found {totalLobbies} total lobbies matching filters");
-
-            // Build a set of friend Steam IDs for fast lookup when the Friends tab asks.
-            var friendIDs = new HashSet<ulong>();
-            if (searchMode == LobbySearchMode.Friends)
-            {
-                int friendCount = SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate);
-                for (int i = 0; i < friendCount; i++)
-                {
-                    CSteamID friendID = SteamFriends.GetFriendByIndex(i, EFriendFlags.k_EFriendFlagImmediate);
-                    friendIDs.Add(friendID.m_SteamID);
-                }
-            }
-
-            var results = new List<LobbySearchResult>();
-            CSteamID localSteamID = SteamUser.GetSteamID();
-
-            for (int i = 0; i < totalLobbies; i++)
-            {
-                CSteamID lobbyID = SteamMatchmaking.GetLobbyByIndex(i);
-                CSteamID owner = SteamMatchmaking.GetLobbyOwner(lobbyID);
-                if (owner == CSteamID.Nil)
-                {
-                    CoopMod.Logger.LogInfo($"[LOBBY SEARCH] Lobby {lobbyID} has no owner, skipping");
-                    continue;
-                }
-
-                if (owner == localSteamID)
-                {
-                    CoopMod.Logger.LogInfo($"[LOBBY SEARCH] Lobby {lobbyID} is owned by the local player, skipping");
-                    continue;
-                }
-
-                // Only include lobbies owned by friends for the Friends tab.
-                if (searchMode == LobbySearchMode.Friends && !friendIDs.Contains(owner.m_SteamID))
-                {
-                    CoopMod.Logger.LogInfo($"[LOBBY SEARCH] Lobby {lobbyID} owner {owner} is not a friend, skipping");
-                    continue;
-                }
-
-                // Read lobby metadata
-                string hostName = SteamMatchmaking.GetLobbyData(lobbyID, "host_name");
-                string modVersion = SteamMatchmaking.GetLobbyData(
-                    lobbyID,
-                    LobbyDataModVersion);
-                string protocolRevision = SteamMatchmaking.GetLobbyData(
-                    lobbyID,
-                    LobbyDataProtocolRevision);
-                string status = SteamMatchmaking.GetLobbyData(lobbyID, "status");
-                string visibility = SteamMatchmaking.GetLobbyData(lobbyID, "visibility");
-                string dlcRequirements = SteamMatchmaking.GetLobbyData(lobbyID, LobbyDataDLC);
-                int maxPlayers = SteamMatchmaking.GetLobbyMemberLimit(lobbyID);
-                int currentPlayers = SteamMatchmaking.GetNumLobbyMembers(lobbyID);
-                if (maxPlayers <= 0)
-                {
-                    string maxPlayersText = SteamMatchmaking.GetLobbyData(lobbyID, "max_players");
-                    int parsedMaxPlayers;
-                    if (int.TryParse(maxPlayersText, out parsedMaxPlayers))
-                        maxPlayers = parsedMaxPlayers;
-                }
-
-                if (string.Equals(visibility, ModConfig.SessionVisibility.Private.ToString(), StringComparison.OrdinalIgnoreCase))
-                {
-                    CoopMod.Logger.LogInfo($"[LOBBY SEARCH] Lobby {lobbyID} is private, skipping");
-                    continue;
-                }
-
-                if (searchMode == LobbySearchMode.Public &&
-                    !string.Equals(visibility, ModConfig.SessionVisibility.Public.ToString(), StringComparison.OrdinalIgnoreCase))
-                {
-                    CoopMod.Logger.LogInfo($"[LOBBY SEARCH] Lobby {lobbyID} visibility '{visibility}' is not public, skipping");
-                    continue;
-                }
-
-                if (maxPlayers > 0 && currentPlayers >= maxPlayers)
-                {
-                    CoopMod.Logger.LogInfo($"[LOBBY SEARCH] Lobby {lobbyID} is full ({currentPlayers}/{maxPlayers}), skipping");
-                    continue;
-                }
-
-                // Fallback: use friend persona name if host_name not set
-                if (string.IsNullOrEmpty(hostName))
-                    hostName = SteamFriends.GetFriendPersonaName(owner);
-                if (string.IsNullOrEmpty(hostName))
-                    hostName = $"Host {owner.m_SteamID % 10000}";
-
-                if (string.IsNullOrEmpty(status))
-                    status = LobbyStatusInLobby;
-
-                var entry = new LobbySearchResult
-                {
-                    LobbyID = lobbyID,
-                    HostSteamID = owner,
-                    HostName = hostName,
-                    ModVersion = modVersion ?? "",
-                    ProtocolRevision = protocolRevision ?? "",
-                    Status = status,
-                    Visibility = visibility ?? "",
-                    CurrentPlayers = currentPlayers,
-                    MaxPlayers = maxPlayers,
-                    DLCRequirements = dlcRequirements ?? ""
-                };
-
-                results.Add(entry);
-                CoopMod.Logger.LogInfo($"[LOBBY SEARCH] Found {searchMode} lobby: {hostName}'s Game ({currentPlayers}/{maxPlayers}) - {status}");
-            }
-
-            CoopMod.Logger.LogInfo($"[LOBBY SEARCH] Search complete: {results.Count} {searchMode} lobbies found out of {totalLobbies} total");
-            OnLobbySearchCompleted?.Invoke(searchMode, results);
-        }
 
         /// <summary>
         /// Update lobby status metadata (call when game state changes)
@@ -1728,36 +3539,12 @@ namespace GraveyardKeeperCoop.Network
                 Visibility = currentSessionVisibility.ToString(),
                 ModVersion = PluginInfo.PLUGIN_VERSION,
                 ProtocolRevision = CoopProtocol.Revision,
+                GameBuild = LocalGameBuildToken,
+                AuthorityConfig = LocalAuthorityConfigToken,
                 DLCRequirements = ModConfig.GetDLCRequirementsString()
             });
             LanDiscoveryService.Instance.StartAdvertising();
         }
     }
 
-    /// <summary>
-    /// Kind of Steam lobby search requested by the server browser.
-    /// </summary>
-    public enum LobbySearchMode
-    {
-        Friends,
-        Public,
-        Favorites
-    }
-
-    /// <summary>
-    /// Result from a Steam lobby search
-    /// </summary>
-    public class LobbySearchResult
-    {
-        public CSteamID LobbyID { get; set; }
-        public CSteamID HostSteamID { get; set; }
-        public string HostName { get; set; }
-        public string ModVersion { get; set; }
-        public string ProtocolRevision { get; set; }
-        public string Status { get; set; }
-        public string Visibility { get; set; }
-        public int CurrentPlayers { get; set; }
-        public int MaxPlayers { get; set; }
-        public string DLCRequirements { get; set; }
-    }
 }

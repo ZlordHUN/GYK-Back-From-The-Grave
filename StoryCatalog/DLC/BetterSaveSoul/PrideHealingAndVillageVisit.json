@@ -1,8 +1,16 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.better-save-soul.pride-healing-and-village-visit",
   "campaign": "BetterSaveSoul",
   "chapter": "PrideHealingThroughWrathAndGluttonyChargedShards",
+  "playerParameters": [
+    {"key": "done_sauce_for_meal", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ev_s_s17_ready_start", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_s_s15_done", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "soul_max", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "soul_min", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "wait_merchant_cure_for_sauce", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_souls_s_s_16_1",
@@ -136,9 +144,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 1.0 },
-        { "key": "soul_max", "value": 2.0 },
-        { "key": "is_s_s15_done", "value": 1.0 }
+        { "key": "soul_min", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -165,9 +173,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 1.0 },
-        { "key": "soul_max", "value": 2.0 },
-        { "key": "is_s_s15_done", "value": 1.0 }
+        { "key": "soul_min", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -194,9 +202,9 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 1.0 },
-        { "key": "soul_max", "value": 2.0 },
-        { "key": "is_s_s15_done", "value": 1.0 }
+        { "key": "soul_min", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -224,10 +232,10 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 1.0 },
-        { "key": "soul_max", "value": 2.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 }
+        { "key": "soul_min", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -256,10 +264,10 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -293,10 +301,10 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -331,10 +339,10 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -369,10 +377,10 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -408,10 +416,10 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -447,10 +455,10 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -486,10 +494,10 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -526,10 +534,10 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -566,10 +574,10 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -607,10 +615,10 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -648,10 +656,10 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -688,11 +696,11 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 },
-        { "key": "done_sauce_for_meal", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "done_sauce_for_meal", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -730,11 +738,11 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 },
-        { "key": "done_sauce_for_meal", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "done_sauce_for_meal", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -773,10 +781,10 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -815,11 +823,11 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 2.0 },
-        { "key": "soul_max", "value": 3.0 },
-        { "key": "is_s_s15_done", "value": 1.0 },
-        { "key": "ev_s_s17_ready_start", "value": 1.0 },
-        { "key": "done_sauce_for_meal", "value": 1.0 }
+        { "key": "soul_min", "value": 2.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 3.0, "ownership": "shared_campaign" },
+        { "key": "is_s_s15_done", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s17_ready_start", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "done_sauce_for_meal", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_bishop", "taskId": "dlc_souls_s12_1", "state": "Complete" },
@@ -858,7 +866,6 @@
       "cutsceneId": "better_save_soul_heal_euric_with_pride",
       "linkedQuestIds": ["dlc_souls_s_s_16_1"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s16_healing",
         "npc_euric:@souls_s_s16_1_ask"
       ],
       "actors": ["initiating_player", "npc_euric", "soul_healer", "soul_healing_for_human", "global_control"],
@@ -883,13 +890,50 @@
         "immediately-after-blacklisting-override-music-to-dlc_souls_zone_theme_then-on-Eurics-final-GoTo-Out-set-on_the_way-one-do_not_disturb-one_unlock-pride_charged_shard_insert_add-the-real-selectors-Euric-relation-plus-ten-once_restore-control-and-the-blank-default-music-override",
         "on-Eurics-Came-to-dest-at-ev_s_s4_2-persist-and-register-first_village_walk-450-then-try_send_to_room-zero-through-their-separate-unjoined-point-zero-three-second-wrappers_then-set-on_the_way-zero-before-marking-the-route-terminal",
         "restore-only-the-actual-initiators-control-animation-camera-and-music-presentation_on-abort-recovery-timeout-or-disconnect_and-never-move-charge-or-reward-observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:@souls_s_s16_1_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_unlock_global_soul_control",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_global_control",
         "on_use_global_control"
       ],
       "actors": ["collecting_player", "global_control", "tutorial:tut_souls", "world_map"],
@@ -907,15 +951,31 @@
         "exclude-disconnected-nodes-twenty-eight-through-fifty_the-twelve-soul-totem-unlock-nodes-have-no-inbound-control-flow-and-are-not-effects",
         "keep-pickup-and-use-non-gating-for-Eurics-walk-timer-the-note-table-S17-S18-and-the-S19-handoff",
         "on-recovery-scan-loaded-and-offline-inventories-world-drops-transfer-custody-and-the-shared-feature-flag_before-concluding-the-source-was-consumed_and-never-mint-one-control-item-per-player"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "on_use_global_control", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_EnableGlobalCraftControl",
+          "Flow_UnlockCraft"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_use_global_control"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_wait_for_eurics_first_village_walk",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_first_village_walk",
-        "npc_euric:first_village_walk",
-        "npc_euric:try_send_to_room"
+        "npc_euric:first_village_walk"
       ],
       "actors": ["npc_euric", "eurics_room_table_repaired", "eurics_room_table_empty"],
       "observerPolicy": "all_loaded_party_members",
@@ -934,13 +994,50 @@
         "spawn-or-adopt-exactly-one-eurics_room_table_empty-at-the-resolved-eurics_room_table_repaired-transform-with-DoOnCame-false_then-attach-first_use_ev_s_s17-once",
         "if-the-anchor-is-unloaded-or-unresolved-defer-the-spawn_without-using-world-origin-and-never-restart-the-450-second-delay",
         "S16_1-Visible-alone-proves-neither-arrival-registration-countdown-nor-delivery_while-S16_1-Complete-or-a-later-S17-S19-suffix-tombstones-the-table-delivery-and-forbids-respawn"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:first_village_walk", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_read_eurics_first_note",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_first_note",
         "eurics_room_table_empty:first_use_ev_s_s17"
       ],
       "actors": ["initiating_player", "eurics_room_table_empty", "npc_euric", "npc_mrs chain", "npc_tavern owner", "crafting_skull_3", "talking_skull", "npc_smiler", "ev_s_s18_gd_zone_container"],
@@ -958,15 +1055,40 @@
         "journal-the-ev_s_s_17_tavern-dispatch-and-child-entry-before-Flow_RunScripts-immediate-Out-destroys-the-empty-table_because-that-Out-does-not-wait-for-child-completion",
         "after-task-or-table-prefix-recovery-resume-the-missing-note-or-tavern-checkpoint_without-recreating-the-table-rereading-completed-lines-or-launching-a-second-child",
         "acquire-the-downstream-Euric-Chain-Horadric-Smiler-Gerry-zone-and-initiator-leases-before-consuming-the-table-trigger_so-a-busy-actor-cannot-strand-the-one-shot"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "eurics_room_table_empty:first_use_ev_s_s17", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SpawnNPCFromStock",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "eurics_room_table_empty",
+          "ev_s_s_17_tavern"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_visit_horadrics_tavern_with_euric",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s17_tavern",
-        "ev_s_s_17_tavern",
-        "npc_euric:try_send_to_room"
+        "ev_s_s_17_tavern"
       ],
       "actors": ["initiating_player", "npc_euric", "npc_mrs chain", "npc_tavern owner", "crafting_skull_3", "talking_skull", "npc_smiler", "ev_s_s18_gd_zone_container"],
       "observerPolicy": "all_loaded_party_members",
@@ -986,13 +1108,36 @@
         "on-the-second-CameraFade-Finished-if-soul_sins_3-is-unlocked-show-Euric-S19_1-and-unlock-S19-without-setting-ev_s_s17_finished_otherwise-set-ev_s_s17_finished-one_then-enable-the-initiator",
         "join-the-unconnected-fade-Middle-world-staging-leg-with-the-Finished-tech-branch-and-control-leg-before-committing-S17-terminal",
         "treat-S17-and-soul_sins_3-as-an-order-independent-campaign-conjunction_under-one-convergence-lease_so-only-one-producer-publishes-the-S19-task-and-topic"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "ev_s_s_17_tavern", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_DisableGDPoint",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SpawnNPCFromStock",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "ev_s_s_17_tavern"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_resolve_gerrys_soul_room_complaint",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s18_gerry",
         "on_enter_ev_s_s18_gd_zone"
       ],
       "actors": ["initiating_player", "talking_skull", "crafting_skull_3", "npc_smiler", "ev_s_s18_gd_zone_container"],
@@ -1012,13 +1157,32 @@
         "because-the-source-zone-has-no-durable-completion-key_use-the-entered-terminal-receipts-plus-zone-and-actor-archaeology-to-resume-or-adopt-without-replaying-dialogue",
         "only-adopt-fulfilled-unknown-when-the-consumed-zone_talking_skull-absent-or-stock_crafting_skull_3-at-the-mortuary_and-Smiler-at-ev_s_s18_4-Down-all-agree-with-no-live-S18-receipt-conflict_a-disabled-zone-or-any-single-actor-clue-is-never-proof",
         "never-respawn-Gerry-reset-Smiler-or-reenable-the-consumed-zone-for-a-late-joiner-and-always-restore-only-the-actual-entrants-control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "on_enter_ev_s_s18_gd_zone", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_DisableGDPoint",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_TeleportWGOToGDPoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_enter_ev_s_s18_gd_zone"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_purchase_sins_three",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_sins_three",
         "tech_soul_sins_3"
       ],
       "actors": ["purchasing_player"],
@@ -1038,14 +1202,30 @@
         "serialize-the-technology-script-with-S17s-final-tech-test_under-one-convergence-lease_tech-first-publishes-at-S17-without-thoughts-or-finish-flag_while-S17-first-publishes-at-purchase-with-two-thoughts",
         "for-legacy-unlocked-soul_sins_3-without-transaction-receipts-adopt-an-unknown-payer_and-never-recharge-refund-or-guess-a-profile",
         "treat-S19-task-plus-topic-as-canonical-convergence-evidence_without-forcing-ev_s_s17_finished-one-on-the-valid-tech-first-route_and-hand-off-to-the-separately-serialized-index-seven-handler"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "tech_soul_sins_3", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "tech_soul_sins_3"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_insert_pride_shard",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_pride_insert",
-        "pride_charged_shard_insert",
         "unlock_illustration_pride_charged_shard"
       ],
       "actors": ["initiating_player", "tile_church_semicircle_2floors", "pride_charged_shard"],
@@ -1063,14 +1243,30 @@
         "treat-the-tile-held-shard-as-custody-transfer-not-a-new-copy_and-never-grant-the-shard-to-every-player",
         "if-the-show-craft-is-unlocked-but-the-tile-add-is-missing_resume-only-the-idempotent-WGO-add-without-a-second-debit",
         "scan-loaded-and-offline-inventories-world-drops-transfer-custody-and-the-tile-before-migration_S16-itself-only-locks-the-shard-and-never-consumes-it"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "unlock_illustration_pride_charged_shard", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddItemToWGO",
+          "Flow_UnlockCraft"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "unlock_illustration_pride_charged_shard"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_view_pride_illustration",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_pride_illustration",
-        "pride_charged_shard_show_illustration",
         "show_illustration_pride"
       ],
       "actors": ["initiating_player", "tile_church_semicircle_2floors", "illustration_gui"],
@@ -1086,13 +1282,18 @@
         "close-the-GUI-wait-point-five-and-restore-the-viewers-exact-prior-HUD-and-control-state_on-success-abort-timeout-or-disconnect",
         "do-not-force-the-local-illustration-map-HUD-or-control-overlay-onto-observers_and-do-not-create-a-shared-one-time-completion-receipt",
         "this-presentation-writes-no-task-param-item-money-relation-achievement-or-later-story-state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "show_illustration_pride", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_discuss_next_two_sins",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s19_briefing",
         "npc_euric:@souls_s_s19_ask"
       ],
       "actors": ["initiating_player", "npc_euric"],
@@ -1119,13 +1320,50 @@
         "for-a-legitimately-started-later-route_accept-that-its-S20-topic-may-already-be-blacklisted_and-never-reunlock-or-replay-that-route-merely-to-satisfy-the-S19-terminal",
         "for-a-pre-catalogue-durable-S19-suffix-with-no-live-menu_adopt-an-unknown-menu-exit-without-opening-UI-changing-any-players-control-or-forcing-Eurics-facing",
         "this-scene-writes-no-item-money-relation-parameter-achievement-tech-craft-camera-fade-or-world-position-state_and-stops-at-the-reopened-Euric-menu-before-either-S20-handler"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:@souls_s_s19_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_ask_euric_about_wrath",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s20_wrath_briefing",
         "npc_euric:@souls_s_s20_1_ask"
       ],
       "actors": ["initiating_player", "npc_euric"],
@@ -1151,13 +1389,50 @@
         "never-use-the-Gluttony-topic-task-or-later-route-as-proof-of-Wrath_and-never-require-both-S20-branches-or-impose-an-order-between-them",
         "queue-the-Witch-S21-dispatch-while-a-live-S20-Wrath-producer-exists-and-release-it-only-after-gykmp_story_phase_better_save_soul_s20_wrath_complete_when-only-legacy-Wrath-task-plus-topic-evidence-exists-adopt-the-unknown-selector-terminal-without-control-or-facing-writes-then-proceed",
         "this-handler-writes-no-item-price-reward-relation-parameter-achievement-tech-craft-animation-movement-camera-or-fade-state_and-stops-before-Witchs-S21-handler"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:@souls_s_s20_1_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_ask_euric_about_gluttony",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s20_gluttony_briefing",
         "npc_euric:@souls_s_s20_2_ask"
       ],
       "actors": ["initiating_player", "npc_euric"],
@@ -1183,13 +1458,50 @@
         "never-use-the-Wrath-topic-task-or-later-route-as-proof-of-Gluttony_and-never-require-both-S20-branches-or-impose-an-order-between-them",
         "queue-the-Witch-S23-dispatch-while-a-live-S20-Gluttony-producer-exists-and-release-it-only-after-gykmp_story_phase_better_save_soul_s20_gluttony_complete_when-only-legacy-Gluttony-task-plus-topic-evidence-exists-adopt-the-unknown-selector-terminal-without-control-or-facing-writes-then-proceed",
         "this-handler-writes-no-item-price-reward-relation-parameter-achievement-tech-craft-animation-movement-camera-or-fade-state_and-stops-before-Witchs-S23-handler"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:@souls_s_s20_2_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_ask_witch_about_wrath_remedy",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s21_consultation",
         "npc_witch:@souls_s_s21_ask"
       ],
       "actors": ["initiating_player", "npc_witch"],
@@ -1211,13 +1523,81 @@
         "for-an-orphaned-entered-receipt-with-the-full-durable-suffix_restore-only-the-recorded-selectors-control-baseline_release-the-Witch-lease-and-commit_while-an-incomplete-orphan-remains-checkpoint-recoverable",
         "queue-a-fresh-index-twenty-one-honey-selector-or-the-independent-index-twenty-two-Gluttony-selector-until-this-terminal_then-release-and-reacquire-the-Witch-lease",
         "stop-with-Witch-S21-Visible-and-ask2-unlocked_before-any-honey-debit-S21-completion-dialogue-ash-drop-or-Inquisitor-state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@souls_s_s21_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_witch",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_bring_honey_for_wrath_remedy",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s21_honey",
         "npc_witch:@souls_s_s21_ask_2"
       ],
       "actors": ["initiating_player", "npc_witch", "ash_on_shawl"],
@@ -1242,13 +1622,81 @@
         "when-no-producer-is-live_a-receiptless-ask2-blacklisted-or-Witch-S21-Complete-early-paid-prefix-keeps-selector-payer-dialogue-and-control-unknown_skips-live-presentation_and-reconciles-only-one-globally-absent-ash-source-then-Inquisitor-S21_2-Visible-then-S22-unlock-in-raw-order",
         "queue-the-Inquisitor-S22-dispatch-while-this-producer-is-live_for-a-live-run-release-after-ash-source-Inquisitor-task-S22-topic-control-and-Witch-lease-receipts-converge_for-a-recorded-orphan-require-only-its-recorded-selector-cleanup_and-for-receiptless-legacy-mark-payer-dialogue-and-control-not-applicable",
         "stop-before-either-Inquisitor-menu-variant-enters-the-shared-S22-handler_or-blacklists-S22-removes-ash-completes-S21_2-charges-a-shard-or-checks-the-S22-achievement"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@souls_s_s21_ask_2", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_witch",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_ask_witch_about_gluttony_remedy",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s23_consultation",
         "npc_witch:@souls_s_s23_ask"
       ],
       "actors": ["initiating_player", "npc_witch", "gd_witch_2", "gd_witch_finish"],
@@ -1271,13 +1719,81 @@
         "receiptless-full-suffix-adoption-requires-the-route-local-craft-task-suffix_and-does-not-move-animate-or-toggle-an-unknown-selector_a-full-orphan-restores-only-its-recorded-control-baseline-and-safe-recorded-Witch-animation-state",
         "on-live-abort-timeout-missing-destination-or-disconnect_resume-from-the-last-owned-movement-or-animation-checkpoint_or-restore-the-recorded-Witch-and-selector-baselines-before-releasing-the-lease_without-teleporting-from-task-state",
         "never-use-Wrath-task-topic-or-ash-state-as-proof-of-this-independent-branch_and-stop-before-sauce_for_meal_complete-or-any-Merchant-S23_2-S24-state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@souls_s_s23_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_witch",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_cook_first_sauce_for_gluttony",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s23_first_sauce",
         "sauce_for_meal_complete"
       ],
       "actors": ["initiating_player", "table_book_constr"],
@@ -1307,13 +1823,30 @@
         "a-full-unlocked-terminal-has-S24-unlocked-or-blacklisted-plus-a-direct-canonical-deferred-deferred-recovery-or-fulfilled-unknown-receipt_and-wait-zero_a-full-pending-terminal-has-wait-one-plus-the-deferred-wait-receipt_and-neither-Merchant-S23_2-Visible-nor-done-one-alone-proves-either",
         "do-not-duplicate-or-own-npc_merchant-colon-merchant_on_cure_base-dialogue-payment-task-relation-story-point-dinner-or-control-state_reference-only-its-cross-catalog-optional-hook",
         "stop-before-Merchant-index-twenty-entry_or-blacklisting-S24-consuming-sauce-or-sin_shard-completing-S23_2-charging-a-shard-dropping-a-charged-token-or-checking-S24-achievement"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "sauce_for_meal_complete", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "sauce_for_meal_complete"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_charge_wrath_shard_with_inquisitor",
       "linkedQuestIds": ["dlc_souls_s_s_22"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s22_wrath_charge",
         "npc_inquisitor:@souls_s_s22_ask"
       ],
       "actors": ["initiating_player", "npc_inquisitor", "ash_on_shawl", "sin_shard", "wrath_charged_shard"],
@@ -1344,13 +1877,55 @@
         "for-receiptless-legacy-state_task-plus-blacklist-alone-remains-ambiguous_and-only-explicitly-qualified-unique-Wrath-custody_a-source-bound-shared-achievement-check_or-qualified-S25-or-insertion-evidence-may-adopt-the-post-drop-suffix-with-selector-presentation-and-control-marked-not-applicable",
         "before-any-recovery-drop-scan-ground-loaded-and-offline-inventories-transfer-custody-S25-evidence-and-installed-church-WGO-custody_never-remint-from-task-or-blacklist_and-never-recreate-the-consumed-ash-after-S22-reservation-entry-or-later-Wrath-evidence",
         "stop-before-S25s-two-token-zone-gate_Wrath-insertion-craft-unlock-or-consumption_Euric-S25-state_and-all-independent-S24-effects"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_inquisitor:@souls_s_s22_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DisablePlayerAnimation",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveItemFromInventory",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StartCraftByName",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "bonfire_disable_near_portal",
+          "npc_inquisitor",
+          "witch_tasty_burning"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_charge_gluttony_shard_with_merchant",
       "linkedQuestIds": ["dlc_souls_s_s_24"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s24_gluttony_charge",
         "npc_merchant:@souls_s_s24_ask"
       ],
       "actors": ["initiating_player", "npc_merchant", "sauce_for_meal", "sin_shard", "gluttony_charged_shard"],
@@ -1380,7 +1955,41 @@
         "before-any-recovery-drop-scan-ground-loaded-and-offline-inventories-transfer-custody-S25-evidence-and-installed-church-WGO-custody_never-remint-from-task-or-blacklist_and-never-remove-a-second-sauce-or-sin_shard",
         "never-replay-TryDropOverheadItem-or-player-animation-on-observers-or-an-unknown-legacy-selector_and-on-recorded-abort-restore-only-that-selectors-recorded-animation-control-and-facing-baseline",
         "award-no-money-relation-story-points-tech-craft-task-or-phrase-despite-line-eighteens-money-text_and-stop-before-S25s-two-token-zone-gate-both-insertion-craft-unlocks-or-any-Euric-S25-state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:@souls_s_s24_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_ChangeEnvironment",
+          "Flow_CheckKeyQuest",
+          "Flow_DisablePlayerAnimation",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_ProcessMerchantTraiding",
+          "Flow_RemoveItemFromInventory",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherGlobalState",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_merchant",
+          "storage_process_merchant_traiding"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -1394,7 +2003,6 @@
         "better_save_soul_euric_first_village_visit_queued"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s16_healing",
         "npc_euric:@souls_s_s16_1_ask"
       ],
       "triggerKeys": [
@@ -1475,7 +2083,6 @@
       "linkedQuestIds": [],
       "linkedTaskMilestoneIds": ["better_save_soul_euric_first_village_visit_queued"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_global_control",
         "on_use_global_control"
       ],
       "triggerKeys": [
@@ -1510,9 +2117,7 @@
       "linkedQuestIds": [],
       "linkedTaskMilestoneIds": ["better_save_soul_euric_first_village_visit_queued"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_first_village_walk",
-        "npc_euric:first_village_walk",
-        "npc_euric:try_send_to_room"
+        "npc_euric:first_village_walk"
       ],
       "triggerKeys": [
         "npc_euric:dlc_souls_s16_1",
@@ -1555,7 +2160,6 @@
       "linkedQuestIds": [],
       "linkedTaskMilestoneIds": ["better_save_soul_euric_first_note_opened"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_first_note",
         "eurics_room_table_empty:first_use_ev_s_s17"
       ],
       "triggerKeys": [
@@ -1595,9 +2199,7 @@
         "better_save_soul_next_two_sins_ready"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s17_tavern",
-        "ev_s_s_17_tavern",
-        "npc_euric:try_send_to_room"
+        "ev_s_s_17_tavern"
       ],
       "triggerKeys": [
         "gd_ev_s_s17_1",
@@ -1658,7 +2260,6 @@
       "linkedQuestIds": [],
       "linkedTaskMilestoneIds": ["better_save_soul_euric_first_note_opened"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s18_gerry",
         "on_enter_ev_s_s18_gd_zone"
       ],
       "triggerKeys": [
@@ -1699,7 +2300,6 @@
       "linkedQuestIds": [],
       "linkedTaskMilestoneIds": ["better_save_soul_next_two_sins_ready"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_sins_three",
         "tech_soul_sins_3"
       ],
       "triggerKeys": [
@@ -1750,8 +2350,6 @@
       "linkedQuestIds": [],
       "linkedTaskMilestoneIds": ["better_save_soul_euric_first_note_opened"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_pride_insert",
-        "pride_charged_shard_insert",
         "unlock_illustration_pride_charged_shard"
       ],
       "triggerKeys": [
@@ -1789,8 +2387,6 @@
       "linkedQuestIds": [],
       "linkedTaskMilestoneIds": ["better_save_soul_euric_first_note_opened"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_pride_illustration",
-        "pride_charged_shard_show_illustration",
         "show_illustration_pride"
       ],
       "triggerKeys": [
@@ -1819,7 +2415,6 @@
         "better_save_soul_two_sins_investigation_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s19_briefing",
         "npc_euric:@souls_s_s19_ask"
       ],
       "triggerKeys": [
@@ -1885,7 +2480,6 @@
         "better_save_soul_wrath_lead_received"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s20_wrath_briefing",
         "npc_euric:@souls_s_s20_1_ask"
       ],
       "triggerKeys": [
@@ -1937,7 +2531,6 @@
         "better_save_soul_gluttony_lead_received"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s20_gluttony_briefing",
         "npc_euric:@souls_s_s20_2_ask"
       ],
       "triggerKeys": [
@@ -1990,7 +2583,6 @@
         "better_save_soul_honey_for_wrath_requested"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s21_consultation",
         "npc_witch:@souls_s_s21_ask"
       ],
       "triggerKeys": [
@@ -2040,7 +2632,6 @@
         "better_save_soul_inquisitor_wrath_handoff_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s21_honey",
         "npc_witch:@souls_s_s21_ask_2"
       ],
       "triggerKeys": [
@@ -2099,7 +2690,6 @@
         "better_save_soul_gluttony_sauce_requested"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s23_consultation",
         "npc_witch:@souls_s_s23_ask"
       ],
       "triggerKeys": [
@@ -2157,7 +2747,6 @@
         "better_save_soul_merchant_gluttony_handoff_staged"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s23_first_sauce",
         "sauce_for_meal_complete"
       ],
       "triggerKeys": [
@@ -2247,7 +2836,6 @@
         "better_save_soul_inquisitor_wrath_handoff_completed"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s22_wrath_charge",
         "npc_inquisitor:@souls_s_s22_ask"
       ],
       "triggerKeys": [
@@ -2332,7 +2920,6 @@
         "better_save_soul_merchant_gluttony_handoff_completed"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s24_gluttony_charge",
         "npc_merchant:@souls_s_s24_ask"
       ],
       "triggerKeys": [

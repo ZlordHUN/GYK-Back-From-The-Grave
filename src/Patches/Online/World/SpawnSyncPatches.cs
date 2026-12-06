@@ -16,6 +16,10 @@ namespace GraveyardKeeperCoop.Patches
         internal struct BuildPlacementState
         {
             public WorldGameObject Candidate;
+            public GraveyardKeeperCoop.Multiplayer.SpawnSync Receiver;
+            public object SequenceOperation;
+            public object AdmissionLifetime;
+            public bool ReservedPlacementSlot;
         }
 
         internal struct InteractionEventsState
@@ -113,8 +117,11 @@ namespace GraveyardKeeperCoop.Patches
             nameof(WorldGameObject.AddInteractionEvent))]
         [HarmonyPostfix]
         internal static void AddInteractionEvent_Postfix(
-            WorldGameObject __instance)
+            WorldGameObject __instance, string event_id)
         {
+            // A guest's Flow_AddInteractionEvent goes to the host through the scene write lane (decision CS, note DB). The member
+            // edit below then stays unsent for that write, so the host sees one checked write. Every other add is unchanged.
+            if (SceneWriteFamilyPatches.InteractionEventAdded(__instance, event_id)) return;
             GraveyardKeeperCoop.Multiplayer.SpawnSync.Instance
                 ?.NotifyInteractionEventsChanged(__instance);
         }
@@ -165,8 +172,13 @@ namespace GraveyardKeeperCoop.Patches
         [HarmonyPostfix]
         internal static void ReplaceWithObject_Postfix(
             WorldGameObject __instance,
-            ReplacementState __state)
+            ReplacementState __state,
+            bool __runOriginal)
         {
+            // A replace the scene write lane took (Flow_ChangeWGO under a live token) did not run natively, so no member request
+            // is made for it (decision DC). The host's replacement reaches this machine.
+            if (!__runOriginal)
+                return;
             // DoPlace commonly changes a committed blueprint to its *_place object. The
             // placement transaction carries that final state, so sending the normal
             // replacement request as well would create/canonicalize the same WGO twice.
@@ -256,18 +268,36 @@ namespace GraveyardKeeperCoop.Patches
 
         [HarmonyPatch(typeof(BuildModeLogics), "DoPlace")]
         [HarmonyPrefix]
-        internal static void DoPlace_Prefix(out BuildPlacementState __state)
+        internal static bool DoPlace_Prefix(out BuildPlacementState __state)
         {
             __state = new BuildPlacementState
             {
                 Candidate = FloatingWorldGameObject.cur_floating?.wobj
             };
+            var sync = GraveyardKeeperCoop.Multiplayer.SpawnSync.Instance;
+            __state.Receiver = sync;
+            // Decision 75: a member asks the host first. The press is held here, before
+            // any admission is reserved or any cost is taken; the host's approval comes
+            // back and runs this same placement once through the bypass.
+            if (sync != null && !SpawnSyncBuildingIntentNative.BypassingIntentGate &&
+                sync.TryHoldBuildingPlacementForIntent())
+                return false;
+            if (sync != null)
+            {
+                if (!sync.TryBeginBuildingPlacementAdmission(
+                        out bool reserved, out object operation, out object admissionLifetime)) return false;
+                __state.SequenceOperation = operation;
+                __state.AdmissionLifetime = admissionLifetime;
+                __state.ReservedPlacementSlot = reserved;
+                SpawnSyncBuildingIntentNative.MarkPlacementStarted();
+            }
             buildPlacementInProgress = __state.Candidate;
+            return true;
         }
 
         [HarmonyPatch(typeof(BuildModeLogics), "DoPlace")]
         [HarmonyPostfix]
-        internal static void DoPlace_Postfix(BuildPlacementState __state)
+        internal static void DoPlace_Postfix(ref BuildPlacementState __state)
         {
             try
             {
@@ -275,13 +305,16 @@ namespace GraveyardKeeperCoop.Patches
                 if (placed == null || !placed.just_built || placed.is_removed)
                     return;
 
-                GraveyardKeeperCoop.Multiplayer.SpawnSync.Instance
-                    ?.NotifyBuildingPlaced(placed);
+                var sync = __state.Receiver;
+                if (sync != null && ReferenceEquals(sync, GraveyardKeeperCoop.Multiplayer.SpawnSync.Instance) &&
+                    sync.IsBuildingPlacementSequenceCurrent(__state.SequenceOperation))
+                    sync.NotifyBuildingPlaced(placed, __state.SequenceOperation);
             }
             finally
             {
                 if (buildPlacementInProgress == __state.Candidate)
                     buildPlacementInProgress = null;
+                ReleaseBuildingPlacementAdmission(ref __state);
             }
         }
 
@@ -289,11 +322,19 @@ namespace GraveyardKeeperCoop.Patches
         [HarmonyFinalizer]
         internal static Exception DoPlace_Finalizer(
             Exception __exception,
-            BuildPlacementState __state)
+            ref BuildPlacementState __state)
         {
             if (buildPlacementInProgress == __state.Candidate)
                 buildPlacementInProgress = null;
+            ReleaseBuildingPlacementAdmission(ref __state);
             return __exception;
+        }
+
+        private static void ReleaseBuildingPlacementAdmission(ref BuildPlacementState state)
+        {
+            if (!state.ReservedPlacementSlot) return;
+            state.Receiver?.ReleaseBuildingPlacementAdmission(state.AdmissionLifetime);
+            state.ReservedPlacementSlot = false;
         }
 
         [HarmonyPatch(typeof(MainGame), nameof(MainGame.EnterBuildMode))]
@@ -379,6 +420,10 @@ namespace GraveyardKeeperCoop.Patches
                 return;
             }
 
+            GraveyardKeeperCoop.Multiplayer.SpawnSync.Instance
+                ?.ObserveScheduleArrival(__instance, p);
+            GraveyardKeeperCoop.Multiplayer.SpawnSync.Instance
+                ?.ObserveStoryWalkArrival(__instance);
             bool broadcastBishopStock =
                 BishopScheduleRepairPatches.ObserveGdPointArrival(
                     __instance,
@@ -395,6 +440,14 @@ namespace GraveyardKeeperCoop.Patches
             }
 
             bool calledFromFlowNode = IsCalledFromFlowNode();
+            // The host sends its own scenes' Flow placements to the members,
+            // who run no copy of those scenes. A member sends nothing here.
+            if (calledFromFlowNode)
+            {
+                GraveyardKeeperCoop.Multiplayer.SpawnSync.Instance
+                    ?.BroadcastHostFlowPlacement(__instance, p);
+            }
+
             bool routeCompleted =
                 !calledFromFlowNode &&
                 (CutsceneSyncPatches.IsAuthoritativeNpcAnimationWindowActive() ||
@@ -402,6 +455,10 @@ namespace GraveyardKeeperCoop.Patches
                 GraveyardKeeperCoop.Multiplayer.NpcVisualSync.Instance
                     ?.IsRegisteredLocalCutsceneActorForPathRecovery(__instance) == true;
             if (!calledFromFlowNode && !routeCompleted)
+                return;
+
+            // A stock placement under a live token is carried by the scene lane (note d-cov5g1). The canonical request stays unsent then.
+            if (calledFromFlowNode && SceneWriteFamilyPatches.StockPlacementTaken(__instance, p))
                 return;
 
             GraveyardKeeperCoop.Multiplayer.SpawnSync.Instance

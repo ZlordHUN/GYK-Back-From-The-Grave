@@ -30,7 +30,11 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            WorldGameObject player = MainGame.me?.player;
+            if (!TryResolveCommandLocalPlayer(out WorldGameObject player))
+            {
+                respond("The local Steam-ID character is unavailable.");
+                return;
+            }
             GameSave save = MainGame.me?.save;
             if (player == null || save == null || MainGame.me.world_root == null)
             {

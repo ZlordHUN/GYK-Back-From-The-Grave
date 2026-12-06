@@ -1,4 +1,6 @@
 using System.Linq;
+using GraveyardKeeperCoop.LocalCoop;
+using GraveyardKeeperCoop.Patches;
 using UnityEngine;
 
 namespace GraveyardKeeperCoop.UI
@@ -73,6 +75,17 @@ namespace GraveyardKeeperCoop.UI
                 800,
                 new Vector3(0f, 35f, 0f),
                 new Vector3(0.94f, 0.94f, 1f),
+                60f,
+                20f,
+                -175f,
+                100),
+            // 720p: the 900p entry scaled by 720 / 900, as the game scales its own GUIs below 900 pixels tall.
+            new MultiplayerSettingsResolutionLayout(
+                "1280x720",
+                1280,
+                720,
+                new Vector3(0f, 28f, 0f),
+                new Vector3(0.752f, 0.752f, 1f),
                 60f,
                 20f,
                 -175f,
@@ -686,9 +699,21 @@ namespace GraveyardKeeperCoop.UI
                 string[] coopOptions = new string[] { "Disabled", "Enabled" };
                 int currentIndex = ModConfig.EnableLocalCoop.Value ? 1 : 0;
 
-                SetupOptions(localCoopToggle, currentIndex, coopOptions, (index, label) =>
+                System.Action<int, UILabel> applyLocalCoopToggle = null;
+                applyLocalCoopToggle = (index, label) =>
                 {
                     bool enabled = index == 1;
+
+                    // Owner decision 71: refuse turning local co-op on while online players
+                    // exist. The config stays off and the switcher is reset, not half-applied.
+                    if (enabled && !LocalCoopOnlineMixPolicy.Allows(LocalCoopManager.CurrentOnlineMixState(), LocalCoopOnlineEntry.EnableLocalCoop))
+                    {
+                        CoopMod.Logger.LogWarning("Local Co-op refused: online players are present.");
+                        GraveyardKeeperCoop.Utils.ChatManager.AddMessage("[System] " + LocalCoopOnlineMixPolicy.RefusalMessage);
+                        SetupOptions(localCoopToggle, 0, coopOptions, applyLocalCoopToggle);
+                        return;
+                    }
+
                     ModConfig.EnableLocalCoop.Value = enabled;
                     label.text = coopOptions[index];
                     CoopMod.Logger.LogInfo($"Local Co-op {(enabled ? "enabled" : "disabled")}");
@@ -701,7 +726,8 @@ namespace GraveyardKeeperCoop.UI
                     {
                         CoopMod.Logger.LogInfo("Note: Local co-op will activate on next game load");
                     }
-                });
+                };
+                SetupOptions(localCoopToggle, currentIndex, coopOptions, applyLocalCoopToggle);
                 ApplyLabelStyling(localCoopToggle, "Local Co-op");
             }
 
@@ -1489,6 +1515,7 @@ namespace GraveyardKeeperCoop.UI
 
         public override void Open()
         {
+            long timingStarted = MenuTiming.Begin();
             CoopMod.Logger.LogInfo("Opening MultiplayerSettingsGUI");
 
             gameObject.SetActive(true);
@@ -1569,6 +1596,7 @@ namespace GraveyardKeeperCoop.UI
 
             // Refresh all values from config
             RefreshSettings();
+            MenuTiming.End("MultiplayerSettingsGUI.Open", timingStarted);
         }
 
         public override void Hide(bool playSfx = true)

@@ -1,9 +1,13 @@
 using UnityEngine;
 using Steamworks;
+using System;
+using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
+using System.Threading;
 using GraveyardKeeperCoop.UI;
 using GraveyardKeeperCoop.Multiplayer;
+using GraveyardKeeperCoop.Multiplayer.Characters;
+using GraveyardKeeperCoop.Multiplayer.Ownership;
 using GraveyardKeeperCoop.Patches;
 
 namespace GraveyardKeeperCoop.Network
@@ -13,23 +17,50 @@ namespace GraveyardKeeperCoop.Network
     /// Host: Spawns remote player for each client, sends position updates
     /// Client: Spawns remote player for host, receives position updates
     /// </summary>
-    public class OnlineCoopManager : MonoBehaviour
+    public partial class OnlineCoopManager : MonoBehaviour
     {
         private static OnlineCoopManager _instance;
         public static OnlineCoopManager Instance => _instance;
         
         // The local player (Player 1)
         private PlayerComponent localPlayer;
+        // A typed native-startup host activation holds this exact operation
+        // claim across callback-capable peer construction. A replacement call
+        // cannot reuse the same manager until the owner either commits or
+        // releases its claim.
+        private object nativeStartupHostActivationClaim;
+        // The exact remote record promoted by a native-startup activation is
+        // retained until its receipt completes or is retired.
+        private SecondaryRemotePeer nativeStartupHostActivationPeerRecord;
         
-        // The remote player (network-controlled Player 2)
-        private PlayerComponent remotePlayer;
+        // PlayerComponent.SpawnPlayer initializes a non-local character before
+        // returning the component that can be registered in the peer tables.
+        // Keep that narrow synchronous interval explicit so Harmony can identify
+        // the character as a session actor while vanilla initialization runs.
+        private int sessionActorSpawnDepth;
 
+        // This is the single runtime record for every remote avatar. The old
+        // primary fields below are compatibility projections into the selected
+        // record; they do not keep an independent avatar or pose.
         private sealed class SecondaryRemotePeer
         {
-            public CSteamID SteamID;
+            public PeerSessionKey Key;
+            public CharacterActorContext ActorContext;
+            public CSteamID LobbyID;
+            public object LobbyInstance;
+            public object TransportInstance;
+            public object MainGameInstance;
+            public object SaveIdentity;
+            public object SaveSlotIdentity;
+            public object WorldRootIdentity;
+            public object LocalWorldPlayerIdentity;
+            public object LocalPlayerComponentIdentity;
+            public ulong WorldGenerationId;
+            public CSteamID SteamID => new CSteamID(Key.SteamId);
             public PlayerComponent Player;
             public GhostDriver Ghost;
             public GameObject NameTag;
+            public PlayerCosmeticsDriver CosmeticsDriver;
             public string DisplayName;
             public Vector3 TargetPosition;
             public Vector2 Velocity;
@@ -43,18 +74,124 @@ namespace GraveyardKeeperCoop.Network
             public bool ToolAnimationActive;
             public bool ActionExplicitlyStopped;
             public float IdleTimer;
+            public Vector3 LastReceivedVelocity;
+            public bool PositionSeededFromSidecar;
+            public bool TeleportLockActive;
+            public float TeleportLockEndTime;
+            public RemotePlayerRuntimeContext RuntimeContext;
+            public bool HasRuntimeContext;
+            public ulong RuntimeContextTransportNonce;
+            public ulong RuntimeContextSequence;
+            public ulong RuntimePresentationGeneration;
+            public bool SpawnComplete;
+        }
+
+        /// <summary>
+        /// Read-only legacy view for code that still distinguishes "secondary"
+        /// peers. Every entry is sourced from the shared session-keyed table.
+        /// </summary>
+        private sealed class SecondaryRemotePeerMapView :
+            IEnumerable<KeyValuePair<ulong, SecondaryRemotePeer>>
+        {
+            private readonly OnlineCoopManager owner;
+
+            public SecondaryRemotePeerMapView(OnlineCoopManager owner)
+            {
+                this.owner = owner;
+            }
+
+            public int Count => Values.Count;
+
+            public IReadOnlyList<SecondaryRemotePeer> Values =>
+                owner.GetSecondaryRemotePeerSnapshot();
+
+            public IReadOnlyList<ulong> Keys
+            {
+                get
+                {
+                    IReadOnlyList<SecondaryRemotePeer> peers = Values;
+                    var keys = new List<ulong>(peers.Count);
+                    for (int i = 0; i < peers.Count; i++)
+                        keys.Add(peers[i].Key.SteamId);
+                    return keys;
+                }
+            }
+
+            public bool ContainsKey(ulong steamId) =>
+                TryGetValue(steamId, out _);
+
+            public bool TryGetValue(ulong steamId, out SecondaryRemotePeer peer)
+            {
+                if (owner.TryGetRemotePeerRecord(
+                        steamId,
+                        out PeerSessionKey key,
+                        out peer) &&
+                    key != owner.remotePeerRecords.SelectedKey)
+                {
+                    return true;
+                }
+
+                peer = null;
+                return false;
+            }
+
+            public IEnumerator<KeyValuePair<ulong, SecondaryRemotePeer>>
+                GetEnumerator()
+            {
+                IReadOnlyList<SecondaryRemotePeer> peers = Values;
+                var entries = new List<KeyValuePair<ulong, SecondaryRemotePeer>>(
+                    peers.Count);
+                for (int i = 0; i < peers.Count; i++)
+                {
+                    SecondaryRemotePeer peer = peers[i];
+                    entries.Add(new KeyValuePair<ulong, SecondaryRemotePeer>(
+                        peer.Key.SteamId,
+                        peer));
+                }
+                return entries.GetEnumerator();
+            }
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        private sealed class RemotePeerCompatibilityScope : System.IDisposable
+        {
+            private readonly OnlineCoopManager owner;
+            private readonly SecondaryRemotePeer previous;
+            private bool disposed;
+
+            public RemotePeerCompatibilityScope(
+                OnlineCoopManager owner,
+                SecondaryRemotePeer current)
+            {
+                this.owner = owner;
+                previous = owner.remotePeerCompatibilityRecord;
+                owner.remotePeerCompatibilityRecord = current;
+            }
+
+            public void Dispose()
+            {
+                if (disposed)
+                    return;
+                disposed = true;
+                owner.remotePeerCompatibilityRecord = previous;
+            }
         }
 
         private sealed class RedEyeIntroFormationState
         {
+            public RedEyeIntroFormationStartAttempt StartAttempt;
             public PlayerComponent LocalSourcePlayer;
             public PlayerComponent LocalPresentationPlayer;
+            public CustomFlowScript Script;
             public WorldGameObject RedEyeActor;
             public GameObject LocalNameTag;
             public Transform LocalBubbleAnchor;
             public Vector3 OriginalBubbleAnchorLocalPosition;
             public readonly Dictionary<ulong, Transform> DialogueAnchors =
                 new Dictionary<ulong, Transform>();
+            public readonly List<RedEyeRemoteNameTagLease> RemoteNameTagLeases =
+                new List<RedEyeRemoteNameTagLease>();
             public readonly Dictionary<ulong, Vector3> SlotPositions =
                 new Dictionary<ulong, Vector3>();
             public readonly List<KeyValuePair<Renderer, bool>> HiddenRenderers =
@@ -65,20 +202,25 @@ namespace GraveyardKeeperCoop.Network
             public string RosterSignature;
             public Vector3 LastLayoutAnchor;
             public bool LayoutLogged;
+            public bool LayoutRefusalLogged;
+            public RedEyeLineupRoster Lineup;
+            public float NextLineupRefreshAt;
+            public PartyFormationSlot[] FormationSlots;
             public bool PostIntroSlotsCommitted;
         }
 
-        // Keep the original primary fields for legacy cutscene/dialogue paths,
-        // and store players three and four directly on this manager.
-        private readonly Dictionary<ulong, SecondaryRemotePeer> secondaryRemotePeers =
-            new Dictionary<ulong, SecondaryRemotePeer>();
+        // The table is the sole owner of remote avatar state. Selection is only
+        // a legacy view for APIs that still target one remote peer.
+        private PeerAvatarRecordStore<SecondaryRemotePeer> remotePeerRecords;
+        private PeerAvatarRecordCleanup<SecondaryRemotePeer> remotePeerRecordCleanup;
+        private SecondaryRemotePeerMapView secondaryRemotePeers;
+        private SecondaryRemotePeer remotePeerCompatibilityRecord;
         private readonly List<ulong> staleSecondaryPeerIds = new List<ulong>();
         private float nextSecondaryRosterRefreshAt;
         private const float SecondaryRosterRefreshSeconds = 1f;
         private const float SecondaryTeleportSnapDistance = 384f;
         private const float SecondaryIdleDelaySeconds = 0.15f;
         private const float RedEyeFormationTimeoutSeconds = 120f;
-        private const float RedEyeRearRowSpacingMultiplier = 1.15f;
         private const float RedEyeFormationPixelSpacing = 72f;
         private const float RedEyeFormationNameTagOffset = 28f;
         private static readonly Vector3 RedEyePostIntroHouseFacing =
@@ -87,12 +229,8 @@ namespace GraveyardKeeperCoop.Network
         private readonly Dictionary<int, ulong> dialogueNameTagBubbleOwners =
             new Dictionary<int, ulong>();
         
-        // GhostDriver for smooth remote player interpolation
-        private GhostDriver ghostDriver;
-        
-        // Name tag for remote player
-        private GameObject remotePlayerNameTag;
-        private string remotePlayerDisplayName;
+        // Session-wide connection/lobby state remains on the manager. Avatar,
+        // ghost, name-tag, movement and animation state live in each record.
         
         // Track whether online coop is active
         public bool IsOnlineCoopEnabled { get; private set; }
@@ -100,8 +238,73 @@ namespace GraveyardKeeperCoop.Network
         // Track if we're the host or client
         public bool IsHost { get; private set; }
         
-        // Remote player's Steam ID (for position sync)
-        private CSteamID remotePlayerSteamID;
+        // Legacy primary APIs project onto the selected exact record. The
+        // scope pins synchronous spawn/configuration work if re-entrant native
+        // initialization changes the selected peer.
+        private SecondaryRemotePeer CompatibilityRemotePeerRecord =>
+            remotePeerCompatibilityRecord ?? GetSelectedRemotePeerRecord();
+
+        private PlayerComponent remotePlayer
+        {
+            get => CompatibilityRemotePeerRecord?.Player;
+            set
+            {
+                SecondaryRemotePeer record = CompatibilityRemotePeerRecord;
+                if (record != null && IsRemotePeerRecordCurrent(record))
+                    record.Player = value;
+            }
+        }
+
+        private GhostDriver ghostDriver
+        {
+            get => CompatibilityRemotePeerRecord?.Ghost;
+            set
+            {
+                SecondaryRemotePeer record = CompatibilityRemotePeerRecord;
+                if (record != null && IsRemotePeerRecordCurrent(record))
+                    record.Ghost = value;
+            }
+        }
+
+        private GameObject remotePlayerNameTag
+        {
+            get => CompatibilityRemotePeerRecord?.NameTag;
+            set
+            {
+                SecondaryRemotePeer record = CompatibilityRemotePeerRecord;
+                if (record != null && IsRemotePeerRecordCurrent(record))
+                    record.NameTag = value;
+            }
+        }
+
+        private string remotePlayerDisplayName
+        {
+            get => CompatibilityRemotePeerRecord?.DisplayName;
+            set
+            {
+                SecondaryRemotePeer record = CompatibilityRemotePeerRecord;
+                if (record != null && IsRemotePeerRecordCurrent(record))
+                    record.DisplayName = value;
+            }
+        }
+
+        private CSteamID remotePlayerSteamID
+        {
+            get
+            {
+                SecondaryRemotePeer record = CompatibilityRemotePeerRecord;
+                return record != null && IsRemotePeerRecordCurrent(record)
+                    ? record.SteamID
+                    : CSteamID.Nil;
+            }
+            set
+            {
+                if (value == CSteamID.Nil)
+                    remotePeerRecords?.ClearSelection();
+                else
+                    remotePeerRecords?.SelectBySteamId(value.m_SteamID);
+            }
+        }
         
         /// <summary>
         /// Get the remote player's WorldGameObject (for dialogue sync distance checks)
@@ -209,10 +412,9 @@ namespace GraveyardKeeperCoop.Network
                 return null;
             if (steamID == SteamUser.GetSteamID())
                 return redEyeIntroFormation?.LocalNameTag;
-            if (steamID == remotePlayerSteamID)
-                return remotePlayerNameTag;
-            return secondaryRemotePeers.TryGetValue(
+            return TryGetRemotePeerRecord(
                 steamID.m_SteamID,
+                out _,
                 out SecondaryRemotePeer peer)
                 ? peer.NameTag
                 : null;
@@ -231,10 +433,9 @@ namespace GraveyardKeeperCoop.Network
         {
             if (steamID == CSteamID.Nil)
                 return null;
-            if (steamID == remotePlayerSteamID)
-                return remotePlayer;
-            return secondaryRemotePeers.TryGetValue(
+            return TryGetRemotePeerRecord(
                 steamID.m_SteamID,
+                out _,
                 out SecondaryRemotePeer peer)
                 ? peer.Player
                 : null;
@@ -275,27 +476,51 @@ namespace GraveyardKeeperCoop.Network
         public List<KeyValuePair<CSteamID, PlayerComponent>> GetRemotePlayersSnapshot()
         {
             var result = new List<KeyValuePair<CSteamID, PlayerComponent>>();
-            if (remotePlayerSteamID != CSteamID.Nil && remotePlayer != null)
+            if (remotePeerRecords == null)
+                return result;
+            IReadOnlyList<PeerSessionRecordEntry<SecondaryRemotePeer>> snapshot =
+                remotePeerRecords.SnapshotCurrentOrdered();
+            foreach (PeerSessionRecordEntry<SecondaryRemotePeer> entry in snapshot)
             {
-                result.Add(new KeyValuePair<CSteamID, PlayerComponent>(
-                    remotePlayerSteamID,
-                    remotePlayer));
-            }
-
-            foreach (SecondaryRemotePeer peer in secondaryRemotePeers.Values)
-            {
+                SecondaryRemotePeer peer = entry.Record;
                 if (peer?.Player != null)
                 {
                     result.Add(new KeyValuePair<CSteamID, PlayerComponent>(
-                        peer.SteamID,
+                        new CSteamID(entry.Key.SteamId),
                         peer.Player));
                 }
             }
             return result;
         }
 
-        public int RemotePlayerCount =>
-            (remotePlayer != null ? 1 : 0) + secondaryRemotePeers.Count;
+        private bool HasHeldRemotePresentationAvatar(
+            RedEyeIntroFormationStartAttempt attempt)
+        {
+            PeerAvatarRecordStore<SecondaryRemotePeer> records =
+                remotePeerRecords;
+            if (records == null)
+                return false;
+
+            // SnapshotOrdered reads the held table without rerunning actor or
+            // world admission. Cleanup must protect a remote avatar through a
+            // handoff and must not open another native callback window.
+            IReadOnlyList<PeerSessionRecordEntry<SecondaryRemotePeer>> held =
+                records.SnapshotOrdered();
+            for (int i = 0; i < held.Count; i++)
+            {
+                if (IsRedEyePresentationAvatar(
+                        held[i].Record?.Player, attempt))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public int RemotePlayerCount => remotePeerRecords == null
+            ? 0
+            : remotePeerRecords.SnapshotCurrentOrdered().Count;
 
         public CSteamID RemotePlayerSteamID => remotePlayerSteamID;
 
@@ -307,8 +532,10 @@ namespace GraveyardKeeperCoop.Network
         {
             if (steamID == CSteamID.Nil || steamID == SteamUser.GetSteamID())
                 return false;
-            if (steamID == remotePlayerSteamID ||
-                secondaryRemotePeers.ContainsKey(steamID.m_SteamID))
+            if (TryGetRemotePeerRecord(
+                    steamID.m_SteamID,
+                    out _,
+                    out _))
                 return true;
 
             var lobby = SteamLobbyManager.Instance;
@@ -328,19 +555,20 @@ namespace GraveyardKeeperCoop.Network
         {
             position = Vector3.zero;
 
-            if (remotePlayer == null)
+            SecondaryRemotePeer record = GetSelectedRemotePeerRecord();
+            if (record?.Player == null)
             {
                 return false;
             }
 
             Vector3 remoteWorldPosition;
-            if (hasReceivedRemotePlayerPosition)
+            if (record.HasPosition)
             {
-                remoteWorldPosition = targetRemotePosition;
+                remoteWorldPosition = record.TargetPosition;
             }
             else
             {
-                remoteWorldPosition = remotePlayer.transform.position;
+                remoteWorldPosition = record.Player.transform.position;
             }
 
             position = WorldToSavePosition(remoteWorldPosition);
@@ -351,9 +579,11 @@ namespace GraveyardKeeperCoop.Network
             CSteamID steamID,
             out Vector3 position)
         {
-            if (steamID == remotePlayerSteamID)
-                return TryGetRemotePlayerSavePosition(out position);
-            if (TryGetSecondaryRemoteSavePosition(steamID, out position))
+            if (TryGetRemotePeerRecord(
+                    steamID.m_SteamID,
+                    out _,
+                    out SecondaryRemotePeer record) &&
+                TryGetRemotePeerSavePosition(record, out position))
             {
                 return true;
             }
@@ -375,6 +605,21 @@ namespace GraveyardKeeperCoop.Network
             long suffix = (long)(steamID.m_SteamID % 900000000UL);
             return -1000000000L - suffix;
         }
+
+        private PlayerComponent SpawnSessionActor()
+        {
+            sessionActorSpawnDepth++;
+            try
+            {
+                return PlayerComponent.SpawnPlayer(
+                    is_local_player: false,
+                    inventory: null);
+            }
+            finally
+            {
+                sessionActorSpawnDepth--;
+            }
+        }
         
         // Position sync settings (20Hz for smoother remote movement)
         private float positionSyncInterval = 1f / 20f; // 20 Hz update rate
@@ -385,10 +630,33 @@ namespace GraveyardKeeperCoop.Network
         private Vector3 lastSentPosition;
         private float lastSentPositionSampleTime;
         private bool hasSentPositionSample;
-        private Vector3 targetRemotePosition;
-        private bool hasReceivedRemotePlayerPosition;
-        private bool remotePositionSeededFromSidecar;
-        private Vector2 lastReceivedVelocity; // Velocity from remote player's packet
+        private Vector3 targetRemotePosition
+        {
+            get => CompatibilityRemotePeerRecord?.TargetPosition ?? Vector3.zero;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.TargetPosition = value; }
+        }
+
+        private bool hasReceivedRemotePlayerPosition
+        {
+            get => CompatibilityRemotePeerRecord?.HasPosition == true;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.HasPosition = value; }
+        }
+
+        // The intro formation placed every player on the house carpet; the old
+        // dark-zone follow positioning must not pull the remote avatar next to
+        // the local player after that.
+        private bool introHouseLayoutCommitted;
+        private bool remotePositionSeededFromSidecar
+        {
+            get => CompatibilityRemotePeerRecord?.PositionSeededFromSidecar == true;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.PositionSeededFromSidecar = value; }
+        }
+
+        private Vector2 lastReceivedVelocity
+        {
+            get => CompatibilityRemotePeerRecord?.LastReceivedVelocity ?? Vector2.zero;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.LastReceivedVelocity = value; }
+        }
         private const float RemoteTeleportSnapDistance = 384f;
         private float positionMoveSpeed = 500f; // Units per second for smooth movement (fallback only)
         
@@ -406,8 +674,17 @@ namespace GraveyardKeeperCoop.Network
         private const float AUTO_ENABLE_COOLDOWN = 30f; // Seconds to wait before auto-re-enabling after timeout
         
         // Teleport lock - when we explicitly teleport the remote player, ignore incoming positions briefly
-        private bool teleportLockActive;
-        private float teleportLockEndTime;
+        private bool teleportLockActive
+        {
+            get => CompatibilityRemotePeerRecord?.TeleportLockActive == true;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.TeleportLockActive = value; }
+        }
+
+        private float teleportLockEndTime
+        {
+            get => CompatibilityRemotePeerRecord?.TeleportLockEndTime ?? 0f;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.TeleportLockEndTime = value; }
+        }
         
         // Diagnostic logging for camera stuttering
         private float lastDiagnosticLogTime;
@@ -418,6 +695,9 @@ namespace GraveyardKeeperCoop.Network
         // Track pending connection info
         private string pendingSaveSlotName;
         private CSteamID pendingHostID;
+        // The admitted host identity outlives its avatar projection long enough
+        // to route a transport disconnect delivered after actor revocation.
+        private PeerSessionKey sessionHostKey;
 
         // The chat overlay is session UI, not remote-player UI. A host can be in
         // a valid multiplayer session before anyone joins, so don't tie this to
@@ -434,26 +714,176 @@ namespace GraveyardKeeperCoop.Network
             }
             
             _instance = this;
+            remotePeerRecordCleanup = new PeerAvatarRecordCleanup<SecondaryRemotePeer>(
+                HasSuccessorRemotePeerRecord,
+                (key, record) => record.Ghost?.Disable(),
+                (key, record) => CosmeticsSync.Instance?.RemoveRemotePlayerDriver(
+                    record.SteamID,
+                    record.CosmeticsDriver),
+                (key, record) => DestroyRemotePeerNameTagObject(record?.NameTag),
+                (key, record) =>
+                {
+                    if (!string.IsNullOrEmpty(record.DisplayName))
+                        ChatGUI.Instance?.RemoveRemotePlayer(record.SteamID);
+                },
+                (key, record) => MapGUIPatches.RemoveRemotePlayerIndicator(
+                    key.SteamId.ToString()),
+                (key, record) =>
+                {
+                    PlayerComponent player = record.Player;
+                    if (player == null)
+                        return;
+                    try { ForgetRemoteOverheadProjection(player); }
+                    finally { Destroy(player.gameObject); }
+                },
+                (key, record) =>
+                {
+                    record.Player = null;
+                    record.Ghost = null;
+                    record.CosmeticsDriver = null;
+                    record.NameTag = null;
+                    record.DisplayName = null;
+                    record.HasPosition = false;
+                    record.PositionSeededFromSidecar = false;
+                    record.SpawnComplete = false;
+                },
+                (operation, error) => CoopMod.Logger.LogWarning(
+                    $"[MultiPeer] Failed to release {operation}: {error.Message}"));
+            remotePeerRecords = new PeerAvatarRecordStore<SecondaryRemotePeer>(
+                3,
+                record => record?.Key ?? default(PeerSessionKey),
+                record => record?.ActorContext,
+                IsRemotePeerRecordBoundaryCurrent,
+                ReleaseRemotePeerRecord);
+            secondaryRemotePeers = new SecondaryRemotePeerMapView(this);
             DontDestroyOnLoad(gameObject);
             CoopMod.Logger.LogInfo("[OnlineCoopManager] Initialized");
+        }
+
+        private SecondaryRemotePeer GetSelectedRemotePeerRecord()
+        {
+            if (remotePeerRecords == null ||
+                !remotePeerRecords.SelectedKey.IsValid ||
+                !remotePeerRecords.TryGetHeld(
+                    remotePeerRecords.SelectedKey,
+                    out SecondaryRemotePeer record) ||
+                !IsRemotePeerRecordHeldAndActorCurrent(record))
+            {
+                return null;
+            }
+
+            return record;
+        }
+
+        private bool IsRemotePeerRecordHeldAndActorCurrent(
+            SecondaryRemotePeer record)
+        {
+            return record != null && remotePeerRecords != null &&
+                   remotePeerRecords.IsCurrent(record.Key, record);
+        }
+
+        private bool IsRemotePeerRecordCurrent(SecondaryRemotePeer record)
+        {
+            return record != null && remotePeerRecords != null &&
+                   remotePeerRecords.IsCurrent(record.Key, record);
+        }
+
+        private IReadOnlyList<SecondaryRemotePeer>
+            GetSecondaryRemotePeerSnapshot()
+        {
+            var result = new List<SecondaryRemotePeer>();
+            if (remotePeerRecords == null)
+                return result;
+
+            PeerSessionKey selected = remotePeerRecords.SelectedKey;
+            IReadOnlyList<PeerSessionRecordEntry<SecondaryRemotePeer>> snapshot =
+                remotePeerRecords.SnapshotCurrentOrdered();
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                PeerSessionRecordEntry<SecondaryRemotePeer> entry = snapshot[i];
+                if (entry.Key != selected)
+                    result.Add(entry.Record);
+            }
+            return result;
+        }
+
+        private System.IDisposable UseRemotePeerCompatibilityRecord(
+            SecondaryRemotePeer record)
+        {
+            return new RemotePeerCompatibilityScope(this, record);
+        }
+
+        private bool HasSuccessorRemotePeerRecord(
+            PeerSessionKey key,
+            SecondaryRemotePeer record)
+        {
+            if (remotePeerRecords == null)
+                return false;
+
+            IReadOnlyList<PeerSessionRecordEntry<SecondaryRemotePeer>> held =
+                remotePeerRecords.SnapshotOrdered();
+            for (int i = 0; i < held.Count; i++)
+            {
+                if (held[i].Key.SteamId == key.SteamId &&
+                    !ReferenceEquals(held[i].Record, record))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static void DestroyRemotePeerNameTagObject(GameObject nameTag)
+        {
+            if (nameTag == null)
+                return;
+
+            try
+            {
+                NameTagManager.DestroyNameTag(nameTag);
+            }
+            catch
+            {
+                // Even if identity-list cleanup fails, the separately rooted
+                // name-tag object must not be orphaned after its record leaves.
+                Destroy(nameTag);
+                throw;
+            }
+        }
+
+        private void ReleaseRemotePeerRecord(
+            PeerSessionKey key,
+            SecondaryRemotePeer record,
+            PeerRecordReleaseReason reason)
+        {
+            if (record == null || record.Key != key)
+                return;
+            remotePeerRecordCleanup?.Cleanup(key, record);
+            CoopMod.Logger.LogInfo(
+                $"[MultiPeer] Released remote avatar {key.SteamId} " +
+                $"({reason})");
         }
         
         private void OnEnable()
         {
+            movementReceiverLifetime = new object();
+            ResetMovementPublication();
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -=
+                OnSceneLoadedForPeerRecords;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded +=
+                OnSceneLoadedForPeerRecords;
             // Subscribe to P2P events
             if (SteamP2PManager.Instance != null)
             {
-                SteamP2PManager.Instance.OnRemotePlayerPosition -= OnRemotePlayerPositionReceived;
-                SteamP2PManager.Instance.OnRemotePlayerPosition += OnRemotePlayerPositionReceived;
+                SteamP2PManager.Instance.OnRemotePlayerMovement -= OnRemotePlayerMovementReceived;
+                SteamP2PManager.Instance.OnRemotePlayerMovement += OnRemotePlayerMovementReceived;
                 
-                SteamP2PManager.Instance.OnRemotePlayerState -= OnRemotePlayerStateReceived;
-                SteamP2PManager.Instance.OnRemotePlayerState += OnRemotePlayerStateReceived;
                 
-                SteamP2PManager.Instance.OnRemotePlayerAnimation -= OnRemotePlayerAnimationReceived;
-                SteamP2PManager.Instance.OnRemotePlayerAnimation += OnRemotePlayerAnimationReceived;
-                
-                SteamP2PManager.Instance.OnClientGameLoaded -= OnClientGameLoadedReceived;
-                SteamP2PManager.Instance.OnClientGameLoaded += OnClientGameLoadedReceived;
+                SteamP2PManager.Instance.OnStateReceiverReadyReceived -= OnStateReceiverReadyReceived;
+                SteamP2PManager.Instance.OnStateReceiverReadyReceived += OnStateReceiverReadyReceived;
+                SteamP2PManager.Instance.OnStateBaselineReceived -= OnStateBaselineReceived;
+                SteamP2PManager.Instance.OnStateBaselineReceived += OnStateBaselineReceived;
                 
                 SteamP2PManager.Instance.OnGameStartReceived -= OnGameStartReceivedFromHost;
                 SteamP2PManager.Instance.OnGameStartReceived += OnGameStartReceivedFromHost;
@@ -465,43 +895,55 @@ namespace GraveyardKeeperCoop.Network
         
         private void OnDisable()
         {
+            movementReceiverLifetime = new object();
+            ResetMovementPublication();
+            ResetStateReceiverReadiness();
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -=
+                OnSceneLoadedForPeerRecords;
             // Unsubscribe from P2P events
             if (SteamP2PManager.Instance != null)
             {
-                SteamP2PManager.Instance.OnRemotePlayerPosition -= OnRemotePlayerPositionReceived;
-                SteamP2PManager.Instance.OnRemotePlayerState -= OnRemotePlayerStateReceived;
-                SteamP2PManager.Instance.OnRemotePlayerAnimation -= OnRemotePlayerAnimationReceived;
-                SteamP2PManager.Instance.OnClientGameLoaded -= OnClientGameLoadedReceived;
+                SteamP2PManager.Instance.OnRemotePlayerMovement -= OnRemotePlayerMovementReceived;
+                SteamP2PManager.Instance.OnStateReceiverReadyReceived -= OnStateReceiverReadyReceived;
                 SteamP2PManager.Instance.OnGameStartReceived -= OnGameStartReceivedFromHost;
+                SteamP2PManager.Instance.OnStateBaselineReceived -= OnStateBaselineReceived;
                 SteamP2PManager.Instance.OnLobbyKickReceived -= OnLobbyKickReceived;
             }
         }
         
         /// <summary>
-        /// Called when a peer disconnects - show dialog and return to title
+        /// Called when a peer is gone: silently (a transport liveness timeout, or a
+        /// Steam P2P session failure) or visibly (a lobby leave). Shows the
+        /// disconnect dialog and returns to title when this peer lost the host;
+        /// otherwise the one failed peer is cleaned up and the rest of the session
+        /// continues. Safe to call more than once for the same peer.
         /// </summary>
-        private void OnPeerDisconnected(CSteamID peer, string reason)
+        public void OnPeerDisconnected(CSteamID peer, string reason)
         {
             if (!IsOnlineCoopEnabled)
                 return;
                 
             CoopMod.Logger.LogWarning($"[OnlineCoopManager] Peer {peer} disconnected: {reason}");
             
-            // Only show disconnect dialog if we're a client and the host disconnected
-            // Or if we're a host and a client disconnected (just log it, don't exit)
-            if (!IsHost && peer == remotePlayerSteamID)
+            // Only a client losing the host ends this player's session.
+            if (!IsHost &&
+                PeerAvatarRecordStore<SecondaryRemotePeer>
+                    .MatchesAuthenticatedHostDisconnect(
+                        peer.m_SteamID,
+                        sessionHostKey,
+                        SteamIdCharacterResolver.SessionGeneration))
             {
-                // Client lost connection to host - show dialog and return to title
                 ShowDisconnectDialogAndReturnToTitle("Lost connection to host.");
+                return;
             }
-            else if (IsHost)
-            {
-                // Host: remove only the failed peer; other clients remain in session.
-                CoopMod.Logger.LogInfo($"[OnlineCoopManager] Client {peer} disconnected, cleaning up...");
-                HandlePeerLeftLobby(
-                    peer,
-                    SteamFriends.GetFriendPersonaName(peer));
-            }
+
+            // Host: remove only the failed peer; other clients remain in session.
+            // Client: release the failed secondary peer's records and keep playing —
+            // the host decides what the shared session does about it.
+            CoopMod.Logger.LogInfo($"[OnlineCoopManager] Peer {peer} disconnected, cleaning up...");
+            HandlePeerLeftLobby(
+                peer,
+                SteamFriends.GetFriendPersonaName(peer));
         }
         
         /// <summary>
@@ -540,16 +982,50 @@ namespace GraveyardKeeperCoop.Network
             ShowDisconnectDialogAndReturnToTitle(message);
         }
 
+        /// <summary>
+        /// Fails this player's own load cleanly, the way a host kick does: the
+        /// message in chat, the lobby left, the message in a dialog and the
+        /// title screen after it. The player can rejoin. Used when the joining
+        /// player's hold for its starting data spends its own bound.
+        /// </summary>
+        private void FailJoinerLoad(string message)
+        {
+            CoopMod.Logger.LogWarning($"[OnlineCoopManager] Joiner load failed: {message}");
+            GraveyardKeeperCoop.Utils.ChatManager.AddMessage($"[System] {message}");
+            SteamLobbyManager.Instance?.LeaveLobby("joiner_load_failed");
+            ShowDisconnectDialogAndReturnToTitle(message);
+        }
+
+        /// <summary>
+        /// Host: the local half of removing a joiner whose load failed, after
+        /// its LobbyKick was sent. These are the two steps the host's manual
+        /// kick performs after its own send: a line in chat and the cleanup of
+        /// the remote keeper.
+        /// </summary>
+        private void RemoveKickedJoiner(CSteamID target)
+        {
+            string name = SteamFriends.GetFriendPersonaName(target);
+            GraveyardKeeperCoop.Utils.ChatManager.AddMessage(
+                $"[System] Removing {name} from the lobby: the shared world data did not load.");
+            if (IsHost && IsRemotePlayer(target))
+                HandleRemotePlayerKicked(target, name);
+        }
+
         public void HandleRemotePlayerKicked(CSteamID targetID, string playerName)
         {
             if (!IsHost || targetID == CSteamID.Nil || !IsRemotePlayer(targetID))
                 return;
 
             CoopMod.Logger.LogInfo($"[OnlineCoopManager] Cleaning up kicked remote player {playerName} ({targetID})");
-            HandlePeerLeftLobby(targetID, playerName);
+            HandlePeerLeftLobbyInternal(targetID, playerName, forceRelease: true);
         }
 
         public void HandlePeerEnteredLobby(CSteamID peer)
+        {
+            HandlePeerEnteredLobbyInternal(peer);
+        }
+
+        private void HandlePeerEnteredLobbyInternal(CSteamID peer)
         {
             if (!IsOnlineCoopEnabled || peer == CSteamID.Nil ||
                 peer == SteamUser.GetSteamID())
@@ -557,7 +1033,16 @@ namespace GraveyardKeeperCoop.Network
                 return;
             }
 
-            if (IsHost && remotePlayerSteamID == CSteamID.Nil)
+            SteamP2PManager transport = SteamP2PManager.Instance;
+            bool participatesInWorld =
+                transport?.CanPeerParticipateInActiveWorld(peer) == true;
+            if (MainGame.game_started && !participatesInWorld)
+                return;
+
+            if (!TryResolveAdmittedCharacter(peer, "lobby entry"))
+                return;
+
+            if (IsHost && remotePeerRecords.SelectedKey.SteamId == 0UL)
                 SetPrimaryRemotePeer(peer);
             else
                 EnsureSecondaryRemotePeer(peer);
@@ -565,13 +1050,69 @@ namespace GraveyardKeeperCoop.Network
 
         public void HandlePeerLeftLobby(CSteamID peer, string playerName)
         {
+            HandlePeerLeftLobbyInternal(peer, playerName, forceRelease: false);
+        }
+
+        private void HandlePeerLeftLobbyInternal(
+            CSteamID peer,
+            string playerName,
+            bool forceRelease)
+        {
             if (!IsOnlineCoopEnabled || peer == CSteamID.Nil)
                 return;
 
+            if (remotePeerRecords == null)
+                return;
+            IReadOnlyList<PeerSessionRecordEntry<SecondaryRemotePeer>> held =
+                remotePeerRecords.SnapshotOrdered();
+            PeerSessionRecordEntry<SecondaryRemotePeer> departed = default(
+                PeerSessionRecordEntry<SecondaryRemotePeer>);
+            bool found = false;
+            for (int i = 0; i < held.Count; i++)
+            {
+                if (held[i].Key.SteamId != peer.m_SteamID)
+                    continue;
+                departed = held[i];
+                found = true;
+                break;
+            }
+            if (!found)
+                return;
+
+            // Public leave notifications identify only the account, not the
+            // admission that emitted them. If that account already has a live
+            // successor record, the notification belongs to an older leave.
+            // Explicit host kicks and transport/lobby release paths bypass this
+            // guard because they have already established the departure.
+            if (!forceRelease &&
+                remotePeerRecords.IsCurrent(departed.Key, departed.Record))
+            {
+                CoopMod.Logger.LogInfo(
+                    $"[MultiPeer] Ignored stale leave callback for current peer " +
+                    $"{peer.m_SteamID}");
+                return;
+            }
+
+            // Departure custody freezes what the host holds for the ending admission
+            // before the trade manager cancels the member's open trade. The transport's
+            // release makes the same call; whichever runs first freezes, the other finds
+            // nothing, and only this admission is frozen, never a newer one.
+            try { DepartureCustodyRuntime.Freeze(departed.Key); }
+            catch (Exception ex)
+            {
+                CoopMod.Logger.LogWarning(
+                    "[MultiPeer] Departure custody failed for " + peer.m_SteamID + ": " +
+                    ex.GetType().Name);
+            }
+
             PlayerTradeManager.Instance?.NotifyPeerLeft(peer);
 
-            RemoveSecondaryRemotePeer(peer);
-            if (peer != remotePlayerSteamID)
+            bool wasSelected = remotePeerRecords.SelectedKey == departed.Key;
+            remotePeerRecords.Release(
+                departed.Key,
+                departed.Record,
+                PeerRecordReleaseReason.PeerLeft);
+            if (!wasSelected)
                 return;
 
             if (!IsHost)
@@ -579,11 +1120,12 @@ namespace GraveyardKeeperCoop.Network
 
             CoopMod.Logger.LogInfo(
                 $"[MultiPeer] Primary client {playerName} left; selecting a new legacy primary");
-            DestroyPrimaryRemoteAvatar(clearSteamID: true);
 
             CSteamID replacement = FindFirstRemoteLobbyMember();
             if (replacement != CSteamID.Nil)
                 SetPrimaryRemotePeer(replacement);
+            else
+                remotePeerRecords?.SelectFirstCurrent();
         }
         
         /// <summary>
@@ -687,150 +1229,76 @@ namespace GraveyardKeeperCoop.Network
         }
         
         /// <summary>
-        /// Enable online co-op as the HOST (we control Player 1, remote player is Player 2)
-        /// </summary>
-        public void EnableAsHost(CSteamID clientSteamID)
-        {
-            if (IsOnlineCoopEnabled)
-            {
-                CoopMod.Logger.LogWarning("[OnlineCoopManager] Online co-op already enabled!");
-                return;
-            }
-            
-            CoopMod.Logger.LogInfo("[OnlineCoopManager] Enabling online co-op as HOST...");
-            IsHost = true;
-            remotePlayerSteamID = clientSteamID;
-            remotePlayerMissingFromLobby = false;
-            lastLobbyCheckTime = Time.realtimeSinceStartup;
-            ResetPositionSyncState();
-            
-            if (MainGame.me != null && MainGame.me.player != null)
-            {
-                localPlayer = MainGame.me.player.GetComponent<PlayerComponent>();
-                CoopMod.Logger.LogInfo($"[OnlineCoopManager] Found local player: {localPlayer.gameObject.name}");
-            }
-            else
-            {
-                CoopMod.Logger.LogError("[OnlineCoopManager] Cannot enable online co-op - local player not found!");
-                return;
-            }
-            
-            SpawnRemotePlayer();
-            IsOnlineCoopEnabled = true;
-            EnableSecondaryRemotePeers();
-            
-            // Enable time synchronization (host broadcasts time)
-            GameTimeSync.Instance?.EnableSync();
-
-            // Enable weather synchronization (host broadcasts selected weather timeline)
-            WeatherSync.Instance?.EnableSync();
-
-            // Enable full player stat/buff/action parity synchronization
-            PlayerParitySync.Instance?.EnableSync();
-
-            // Enable player sprite/child-transform visual delta synchronization
-            PlayerVisualSync.Instance?.EnableSync();
-
-            // Enable host-driven NPC visual synchronization
-            NpcVisualSync.Instance?.EnableSync();
-
-            // Enable live inventory/item/drop synchronization
-            InventorySync.Instance?.EnableSync();
-            
-            // Enable WGO destruction synchronization
-            WGODestructionSync.Instance?.EnableSync();
-
-            // Enable optional full WGO lifecycle/state synchronization
-            WGOStateSync.Instance?.EnableSync();
-
-            // Enable lightweight live transform smoothing for physics-backed WGOs
-            LiveWGOTransformSync.Instance?.EnableSync();
-
-            // Enable host-authoritative interaction relay for high-risk WGOs
-            HostAuthorityInteractionSync.Instance?.EnableSync();
-
-            // Enable craft synchronization
-            CraftSync.Instance?.EnableSync();
-
-            // Enable remote player-owned work/craft progress indicators
-            WorkIndicatorSync.Instance?.EnableSync();
-
-            // Enable technology/perk/progression synchronization
-            TechSync.Instance?.EnableSync();
-
-            // Enable quest/NPC knowledge synchronization
-            QuestSync.Instance?.EnableSync();
-
-            // Enable zone/navigation synchronization
-            ZoneNavSync.Instance?.EnableSync();
-
-            // Enable combat/damage synchronization
-            CombatSync.Instance?.EnableSync();
-
-            // Enable player parameter synchronization
-            PlayerParamSync.Instance?.EnableSync();
-
-            // Enable spawn synchronization
-            SpawnSync.Instance?.EnableSync();
-            // Enable dungeon synchronization
-            DungeonSync.Instance?.EnableSync();
-            // Enable worker synchronization
-            WorkerSync.Instance?.EnableSync();
-            // Enable fishing synchronization
-            FishingSync.Instance?.EnableSync();
-            FishingPresentationSync.Instance?.EnableSync();
-            // Enable DLC synchronization
-            DLCSync.Instance?.EnableSync();
-
-            // Enable cutscene/FlowScript synchronization
-            CutsceneSyncPatches.Enable();
-
-            // Enable NPC interaction synchronization (donkey intro, Gerry talk, etc.)
-            NpcInteractionSyncPatches.Enable();
-            
-            // Listen for cutscene walk-to requests from the remote player
-            if (SteamP2PManager.Instance != null)
-            {
-                SteamP2PManager.Instance.OnCutsceneWalkToReceived -= OnCutsceneWalkToReceived;
-                SteamP2PManager.Instance.OnCutsceneWalkToReceived += OnCutsceneWalkToReceived;
-            }
-            
-            // Ensure camera follows only local player
-            EnsureCameraFollowsLocalPlayer();
-            
-            CoopMod.Logger.LogInfo("[OnlineCoopManager] Online co-op enabled as HOST");
-        }
-        
-        /// <summary>
         /// Enable online co-op as a CLIENT (we wait for host's position, spawn remote player for host)
         /// </summary>
-        public void EnableAsClient(CSteamID hostSteamID)
+        public bool EnableAsClient(CSteamID hostSteamID)
         {
+            if (nativeStartupHostActivationClaim != null)
+                return false;
+            if (!CampaignSaveFieldBoundary.EnsureCoverage(MainGame.me?.save))
+            {
+                CoopMod.Logger.LogError("[OnlineCoopManager] Client enable refused: campaign save fields are unavailable or unclassified");
+                return false;
+            }
             if (IsOnlineCoopEnabled)
             {
                 CoopMod.Logger.LogWarning("[OnlineCoopManager] Online co-op already enabled!");
-                return;
+                return true;
             }
-            
+
+            if (!TryInitializeCharacterHandles(hostSteamID, "client enable"))
+                return false;
+            if (!SteamIdCharacterResolver.TryResolveCurrentLocalWorldObject(
+                    out SteamIdCharacterHandle _,
+                    out WorldGameObject localWorldObject,
+                    out CharacterHandleFailure localFailure))
+            {
+                CoopMod.Logger.LogError(
+                    "[OnlineCoopManager] Cannot enable online co-op - local " +
+                    $"character is unavailable ({localFailure})");
+                return false;
+            }
+            PlayerComponent resolvedLocalPlayer =
+                localWorldObject.GetComponent<PlayerComponent>();
+            if (resolvedLocalPlayer == null)
+            {
+                CoopMod.Logger.LogError(
+                    "[OnlineCoopManager] Cannot enable online co-op - local " +
+                    "player component is unavailable");
+                return false;
+            }
+
             CoopMod.Logger.LogInfo("[OnlineCoopManager] Enabling online co-op as CLIENT...");
             IsHost = false;
-            remotePlayerSteamID = hostSteamID;
+            localPlayer = resolvedLocalPlayer;
+            if (!TryEnsureRemotePeerRecord(
+                    hostSteamID,
+                    "client enable",
+                    out SecondaryRemotePeer host))
+            {
+                localPlayer = null;
+                return false;
+            }
+            sessionHostKey = host.Key;
+            remotePeerRecords.Select(host.Key);
             remotePlayerMissingFromLobby = false;
             lastLobbyCheckTime = Time.realtimeSinceStartup;
             ResetPositionSyncState();
-            
-            if (MainGame.me != null && MainGame.me.player != null)
-            {
-                localPlayer = MainGame.me.player.GetComponent<PlayerComponent>();
-                CoopMod.Logger.LogInfo($"[OnlineCoopManager] Found local player: {localPlayer.gameObject.name}");
-            }
-            else
-            {
-                CoopMod.Logger.LogError("[OnlineCoopManager] Cannot enable online co-op - local player not found!");
-                return;
-            }
-            
+            CoopMod.Logger.LogInfo($"[OnlineCoopManager] Found local player: {localPlayer.gameObject.name}");
+
+            SessionActorOverheadProjections.Clear();
             SpawnRemotePlayer();
+            if (host.Player == null || !host.SpawnComplete)
+            {
+                localPlayer = null;
+                remotePeerRecords.Release(
+                    host.Key,
+                    host,
+                    PeerRecordReleaseReason.Cancelled);
+                remotePeerRecords.ClearSelection();
+                sessionHostKey = default(PeerSessionKey);
+                return false;
+            }
             IsOnlineCoopEnabled = true;
             EnableSecondaryRemotePeers();
             
@@ -883,7 +1351,6 @@ namespace GraveyardKeeperCoop.Network
             CombatSync.Instance?.EnableSync();
 
             // Enable player parameter synchronization
-            PlayerParamSync.Instance?.EnableSync();
 
             // Enable spawn synchronization
             SpawnSync.Instance?.EnableSync();
@@ -897,8 +1364,14 @@ namespace GraveyardKeeperCoop.Network
             // Enable DLC synchronization
             DLCSync.Instance?.EnableSync();
 
+            // Enable host-authoritative player identification colours
+            PlayerIdentificationColorSync.Instance?.EnableSync();
+
             // Enable cutscene/FlowScript synchronization
             CutsceneSyncPatches.Enable();
+
+            // Enable the platform achievement relay (decision 114)
+            GraveyardKeeperCoop.Patches.AchievementRelayPatches.Enable();
 
             // Enable NPC interaction synchronization (donkey intro, Gerry talk, etc.)
             NpcInteractionSyncPatches.Enable();
@@ -913,10 +1386,11 @@ namespace GraveyardKeeperCoop.Network
             // Ensure camera follows only local player
             EnsureCameraFollowsLocalPlayer();
 
-            // Notify host after client-side sync receivers are ready for initial baselines.
-            SteamP2PManager.Instance?.NotifyHostGameLoaded();
+            // Receiver readiness is announced only after native initialization,
+            // from a later update; player spawning is too early for baselines.
             
             CoopMod.Logger.LogInfo("[OnlineCoopManager] Online co-op enabled as CLIENT");
+            return true;
         }
         
         /// <summary>
@@ -924,6 +1398,10 @@ namespace GraveyardKeeperCoop.Network
         /// </summary>
         public void DisableOnlineCoop()
         {
+            // A solo host publishes only the host projection; its teardown must
+            // not depend on an online session that was never enabled.
+            ClearSoloHostProjectionOnTeardown();
+            ResetStateReceiverReadiness();
             if (!IsOnlineCoopEnabled)
                 return;
             
@@ -981,7 +1459,6 @@ namespace GraveyardKeeperCoop.Network
             CombatSync.Instance?.DisableSync();
 
             // Disable player parameter synchronization
-            PlayerParamSync.Instance?.DisableSync();
 
             // Disable spawn synchronization
             SpawnSync.Instance?.DisableSync();
@@ -995,13 +1472,20 @@ namespace GraveyardKeeperCoop.Network
             // Disable DLC synchronization
             DLCSync.Instance?.DisableSync();
 
+            // Disable player identification colours before peers lose admission
+            PlayerIdentificationColorSync.Instance?.DisableSync();
+
             // Disable cutscene/FlowScript synchronization
             CutsceneSyncPatches.Disable();
+
+            // Disable the platform achievement relay (decision 114)
+            GraveyardKeeperCoop.Patches.AchievementRelayPatches.Disable();
 
             // Disable NPC interaction synchronization
             NpcInteractionSyncPatches.Disable();
 
-            // Cancel pending/active trades and return any locally escrowed items.
+            // Resolve a known host trade decision before teardown when possible.
+            // Unknown settlement retains escrow; teardown is not refund authority.
             PlayerTradeManager.Instance?.Shutdown();
 
             // Remove all non-primary experimental avatars before the shared
@@ -1014,9 +1498,8 @@ namespace GraveyardKeeperCoop.Network
                 SteamP2PManager.Instance.OnCutsceneWalkToReceived -= OnCutsceneWalkToReceived;
             }
             EndObservedCutsceneFollow("online co-op disabled");
-            RestoreCutsceneWalkSpeed(MainGame.me?.player);
-            walkInProgress = false;
-            
+            refusedCutsceneWalkSenders.Clear();
+
             // Disable cosmetics synchronization
             CosmeticsSync.Instance?.OnCoopEnded();
 
@@ -1028,127 +1511,160 @@ namespace GraveyardKeeperCoop.Network
             UI.ChatBubbleManager.Cleanup();
 
             DestroyPrimaryRemoteAvatar(clearSteamID: true);
+            SessionActorOverheadProjections.Clear();
 
             localPlayer = null;
             remotePlayerDisplayName = null;
             hasReceivedRemotePlayerPosition = false;
             remotePositionSeededFromSidecar = false;
+            introHouseLayoutCommitted = false;
+            loadedWorldRedEyeIntroCycle = null;
             ResetPositionSyncState();
             IsOnlineCoopEnabled = false;
+            // The role ends with the session. A host role left over from the last session made the next host
+            // start in this game run refuse its typed checkpoint load (it requires a host that is not yet online).
+            IsHost = false;
+            sessionHostKey = default(PeerSessionKey);
 
             CoopMod.Logger.LogInfo("[OnlineCoopManager] Online co-op disabled");
         }
 
+        private static bool TryInitializeCharacterHandles(
+            CSteamID remoteActor,
+            string boundary)
+        {
+            if (!SteamIdCharacterResolver.TryResolveLocal(
+                    out SteamIdCharacterHandle _,
+                    out CharacterHandleFailure localFailure))
+            {
+                CoopMod.Logger.LogError(
+                    $"[CharacterHandle] Refused {boundary}: local actor " +
+                    $"resolution failed ({localFailure})");
+                return false;
+            }
+
+            if (!SteamIdCharacterResolver.TryResolve(
+                    remoteActor,
+                    out SteamIdCharacterHandle _,
+                    out CharacterHandleFailure remoteFailure))
+            {
+                CoopMod.Logger.LogError(
+                    $"[CharacterHandle] Refused {boundary}: remote actor " +
+                    $"was not admitted by the lobby boundary ({remoteFailure})");
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool TryResolveAdmittedCharacter(
+            CSteamID actor,
+            string boundary)
+        {
+            if (SteamIdCharacterResolver.TryResolve(
+                    actor,
+                    out SteamIdCharacterHandle _,
+                    out CharacterHandleFailure failure))
+            {
+                return true;
+            }
+
+            CoopMod.Logger.LogWarning(
+                $"[CharacterHandle] Refused {boundary} for " +
+                $"{actor.m_SteamID}: {failure}");
+            return false;
+        }
+
         private void DestroyPrimaryRemoteAvatar(bool clearSteamID)
         {
-            if (ghostDriver != null)
-            {
-                ghostDriver.Disable();
-                ghostDriver = null;
-            }
-
-            CosmeticsSync.Instance?.RemoveRemotePlayerDriver(remotePlayerSteamID);
-            if (remotePlayerNameTag != null)
-            {
-                NameTagManager.DestroyNameTag(remotePlayerNameTag);
-                remotePlayerNameTag = null;
-            }
-
-            if (!string.IsNullOrEmpty(remotePlayerDisplayName))
-                ChatGUI.Instance?.RemoveRemotePlayer(remotePlayerDisplayName);
-            if (remotePlayerSteamID != CSteamID.Nil)
-            {
-                MapGUIPatches.RemoveRemotePlayerIndicator(
-                    remotePlayerSteamID.m_SteamID.ToString());
-            }
-
-            if (remotePlayer != null)
-            {
-                Destroy(remotePlayer.gameObject);
-                remotePlayer = null;
-            }
-
-            remotePlayerDisplayName = null;
-            hasReceivedRemotePlayerPosition = false;
-            remotePositionSeededFromSidecar = false;
+            PeerSessionKey selected = remotePeerRecords?.SelectedKey ??
+                default(PeerSessionKey);
+            if (selected.IsValid &&
+                remotePeerRecords.TryGetHeld(
+                    selected,
+                    out SecondaryRemotePeer selectedRecord))
+                remotePeerRecords.Release(
+                    selected,
+                    selectedRecord,
+                    PeerRecordReleaseReason.LobbyExit);
             if (clearSteamID)
-                remotePlayerSteamID = CSteamID.Nil;
+                remotePeerRecords?.ClearSelection();
             ResetPositionSyncState();
         }
 
         private void SetPrimaryRemotePeer(CSteamID peer)
         {
-            if (peer == CSteamID.Nil || peer == SteamUser.GetSteamID())
+            if (!TryEnsureRemotePeerRecord(
+                    peer,
+                    "primary selection",
+                    out SecondaryRemotePeer record))
                 return;
 
-            RemoveSecondaryRemotePeer(peer);
-            remotePlayerSteamID = peer;
+            if (!remotePeerRecords.Select(record.Key))
+                return;
+
             remotePlayerMissingFromLobby = false;
-            ResetPositionSyncState();
-            SpawnRemotePlayer();
+            if (record.Player == null)
+                SpawnRemotePlayer();
             CoopMod.Logger.LogInfo(
                 $"[MultiPeer] Legacy primary remote is now {peer.m_SteamID}");
         }
 
-        private static CSteamID FindFirstRemoteLobbyMember()
+        private bool RemoveRemotePeerRecord(
+            PeerSessionKey key,
+            PeerRecordReleaseReason reason)
         {
-            SteamLobbyManager lobby = SteamLobbyManager.Instance;
-            if (lobby == null || !lobby.IsInLobby ||
-                lobby.CurrentLobbyID == CSteamID.Nil)
-            {
-                return CSteamID.Nil;
-            }
-
-            CSteamID local = SteamUser.GetSteamID();
-            int count = SteamMatchmaking.GetNumLobbyMembers(lobby.CurrentLobbyID);
-            for (int i = 0; i < count; i++)
-            {
-                CSteamID member =
-                    SteamMatchmaking.GetLobbyMemberByIndex(lobby.CurrentLobbyID, i);
-                if (member != CSteamID.Nil && member != local)
-                    return member;
-            }
-            return CSteamID.Nil;
+            return key.IsValid && remotePeerRecords != null &&
+                   remotePeerRecords.Release(key, reason);
         }
 
-        /// <summary>
-        /// Tear down the current coop session in preparation for a mid-session save reload.
-        /// The Steam lobby / P2P session stays up, but all references to the about-to-be-
-        /// destroyed remote player are cleared and the per-session activation flags are
-        /// reset so that when the player respawns after the load, the normal spawn-hook
-        /// + CheckAutoEnable path will rebuild coop cleanly.
-        ///
-        /// Intended callers:
-        ///   - Host: <see cref="Patches.SaveLoadPatches.OnLoadSlot_Prefix"/> when the host
-        ///     picks a save from the in-game Load menu.
-        ///   - Client: <see cref="UI.LobbyGUI.OnGameStartReceived"/> when the host is
-        ///     hot-reloading and the client is already in a game.
-        /// </summary>
-        public void PrepareHotReload()
+        private bool IsRemotePeerRecordCurrentOrRelease(
+            SecondaryRemotePeer record)
         {
-            CoopMod.Logger.LogInfo("[OnlineCoopManager] PrepareHotReload - tearing down coop state for in-game reload");
+            if (IsRemotePeerRecordCurrent(record))
+                return true;
 
-            // Arm this before disabling the sync systems. On clients the old world
-            // remains playable while the replacement save downloads; without the gate,
-            // Update.CheckAutoEnable reuses that old player on the next frame and the
-            // client-side load protection then rejects the host-directed load.
-            Patches.LocalCoopActivationPatch.BeginHotReload();
-
-            // Disable is a no-op if already disabled, but safe to call.
-            DisableOnlineCoop();
-
-            // Clear any leftover sync state (we will re-arm it via StartWaitingForPlayers).
-            if (Multiplayer.GameLoadSync.Instance != null)
+            if (record != null &&
+                remotePeerRecords?.IsHeld(record.Key, record) == true)
             {
-                Multiplayer.GameLoadSync.Instance.ResetSyncState();
+                remotePeerRecords.Release(
+                    record.Key,
+                    record,
+                    PeerRecordReleaseReason.AdmissionChanged);
             }
+
+            return false;
         }
-        
+
         /// <summary>
         /// Called by client when they receive GAME_START from host
         /// </summary>
-        private void OnGameStartReceivedFromHost(CSteamID hostID, string saveSlotName)
+        private void OnGameStartReceivedFromHost(CSteamID hostID, Multiplayer.WorldEntryLoadAttempt attempt)
         {
+            if (SteamP2PManager.Instance?.IsCurrentWorldEntryAttempt(attempt) != true)
+                return;
+            string saveSlotName = attempt.IsNewGame ? "NEW_GAME" : attempt.SaveSlotName;
+            SteamLobbyManager lobby = SteamLobbyManager.Instance;
+            CSteamID lobbyOwner = lobby?.GetLobbyOwner() ?? CSteamID.Nil;
+            if (lobby?.IsInLobby != true ||
+                lobbyOwner == CSteamID.Nil ||
+                hostID != lobbyOwner)
+            {
+                CoopMod.Logger.LogWarning(
+                    $"[OnlineCoopManager] Ignored GAME_START from non-host " +
+                    $"{hostID}; owner is {lobbyOwner}");
+                return;
+            }
+
+            if (MainGame.game_started)
+            {
+                CoopMod.Logger.LogWarning(
+                    "[OnlineCoopManager] Ignored GAME_START after world entry; " +
+                    "in-session loads are disabled until synchronized reload " +
+                    "coordination is implemented");
+                return;
+            }
+
             CoopMod.Logger.LogInfo($"[OnlineCoopManager] Received GAME_START from host: {saveSlotName}");
             
             // Store the info for when the host's game loads
@@ -1165,68 +1681,81 @@ namespace GraveyardKeeperCoop.Network
         }
         
         /// <summary>
-        /// Called on HOST when a client notifies they've loaded
-        /// </summary>
-        private void OnClientGameLoadedReceived(CSteamID clientID)
-        {
-            CoopMod.Logger.LogInfo($"[OnlineCoopManager] Client {clientID} has loaded their game!");
-            
-            // If we're host and our game is loaded, enable online coop with this client
-            if (IsHost || SteamLobbyManager.Instance?.IsHost == true)
-            {
-                if (MainGame.game_started && MainGame.me?.player != null)
-                {
-                    if (IsOnlineCoopEnabled && IsHost)
-                    {
-                        if (remotePlayerSteamID == CSteamID.Nil)
-                            SetPrimaryRemotePeer(clientID);
-                        else
-                            EnsureSecondaryRemotePeer(clientID);
-
-                        if (ModConfig.EnableLiveWGOStateSync?.Value == true)
-                        {
-                            WGOStateSync.Instance?.SendLocalSnapshot(force: true);
-                        }
-
-                        InventorySync.Instance?.SendLocalSnapshot(force: true);
-                        WeatherSync.Instance?.SendWeatherSync();
-                        PlayerParitySync.Instance?.SendLocalSnapshot(force: true);
-                        CraftSync.Instance?.SendLocalSnapshot(force: true);
-                        TechSync.Instance?.SendLocalSnapshot(force: true);
-                        QuestSync.Instance?.SendLocalSnapshot(force: true);
-                        ZoneNavSync.Instance?.SendLocalSnapshot(force: true);
-                        PlayerParamSync.Instance?.SendLocalSnapshot(force: true);
-                        return;
-                    }
-
-                    EnableAsHost(clientID);
-                }
-                else
-                {
-                    CoopMod.Logger.LogInfo("[OnlineCoopManager] Waiting for host game to finish loading...");
-                }
-            }
-        }
-        
-        /// <summary>
         /// Spawn a network-controlled remote player
         /// </summary>
         private void SpawnRemotePlayer()
         {
+            SecondaryRemotePeer record = GetSelectedRemotePeerRecord();
+            if (record == null || !IsRemotePeerRecordCurrent(record))
+            {
+                CoopMod.Logger.LogWarning(
+                    "[OnlineCoopManager] Refused remote spawn without a current peer record");
+                return;
+            }
+
+            remotePeerRecords.RunOwnedCallback(
+                record.Key,
+                record,
+                PeerRecordReleaseReason.Cancelled,
+                captured =>
+                {
+                    SpawnRemotePlayerOwned(captured);
+                    return captured.SpawnComplete;
+                });
+        }
+
+        private void SpawnRemotePlayerOwned(SecondaryRemotePeer record)
+        {
+            if (record == null || !IsRemotePeerRecordCurrent(record))
+                return;
+
+            // Properties kept for the legacy primary setup path resolve to this
+            // exact record for the duration of synchronous native initialization.
+            using (UseRemotePeerCompatibilityRecord(record))
+            {
             try
             {
+                if (record.Player != null)
+                    return;
+
+                record.SpawnComplete = false;
+
                 CoopMod.Logger.LogInfo("[OnlineCoopManager] Spawning remote player...");
                 hasReceivedRemotePlayerPosition = false;
                 remotePositionSeededFromSidecar = false;
+                introHouseLayoutCommitted = false;
                 
-                // Spawn Player 2 using the same method as LocalCoopManager
-                remotePlayer = PlayerComponent.SpawnPlayer(is_local_player: false, inventory: null);
-                
-                if (remotePlayer == null)
+                // The native constructor can synchronously re-enter peer
+                // teardown before returning. Keep its result local until the
+                // exact admission is revalidated so a retired record cannot
+                // orphan a newly spawned actor.
+                if (!remotePeerRecords.RunOwnedProducer(
+                        record.Key,
+                        record,
+                        PeerRecordReleaseReason.Cancelled,
+                        SpawnSessionActor,
+                        spawned =>
+                        {
+                            if (spawned != null)
+                                Destroy(spawned.gameObject);
+                        },
+                        out PlayerComponent spawnedPlayer))
                 {
-                    CoopMod.Logger.LogError("[OnlineCoopManager] Failed to spawn remote player!");
                     return;
                 }
+                record.Player = spawnedPlayer;
+
+                if (record.Player == null)
+                {
+                    CoopMod.Logger.LogError("[OnlineCoopManager] Failed to spawn remote player!");
+                    remotePeerRecords.Release(
+                        record.Key,
+                        record,
+                        PeerRecordReleaseReason.CapacityRefused);
+                    return;
+                }
+                if (!IsRemotePeerRecordCurrentOrRelease(record))
+                    return;
                 
                 CoopMod.Logger.LogInfo($"[OnlineCoopManager] Remote player spawned: {remotePlayer.gameObject.name}");
 
@@ -1269,8 +1798,14 @@ namespace GraveyardKeeperCoop.Network
 
                     targetRemotePosition = remotePlayer.transform.position;
                     positionedFromSave = true;
-                    remotePositionSeededFromSidecar = true;
-                    CoopMod.Logger.LogInfo($"[OnlineCoopManager] Remote player positioned from multiplayer save sidecar: {savedRemotePosition}");
+                    // A new game's own bootstrap save writes this sidecar too, so its
+                    // presence does not prove an existing save. Only a loaded save
+                    // may end the intro phase early (ShouldUseIntroFollowPositioning).
+                    bool newGameWorld =
+                        GameLoadSync.Instance?.CurrentWorldEntryAttempt?.IsNewGame == true;
+                    remotePositionSeededFromSidecar = !newGameWorld;
+                    CoopMod.Logger.LogInfo($"[OnlineCoopManager] Remote player positioned from multiplayer save sidecar: {savedRemotePosition}" +
+                        (newGameWorld ? " (new game; intro positioning kept)" : string.Empty));
                 }
 
                 // Position near local player, but far enough that player colliders do not overlap.
@@ -1302,6 +1837,8 @@ namespace GraveyardKeeperCoop.Network
                 
                 // Initialize DropCollector for item pickup
                 InitializeDropCollector();
+                if (!IsRemotePeerRecordCurrentOrRelease(record))
+                    return;
                 
                 // IMPORTANT: Remove remote player from camera targets
                 // The camera should only follow the local player, not the network-controlled remote player
@@ -1314,6 +1851,8 @@ namespace GraveyardKeeperCoop.Network
                 {
                     CoopMod.Logger.LogWarning($"[OnlineCoopManager] Could not remove from camera targets: {ex.Message}");
                 }
+                if (!IsRemotePeerRecordCurrentOrRelease(record))
+                    return;
                 
                 // Set ChunkedGameObject to always_active to prevent chunk recalculation stuttering
                 try
@@ -1335,25 +1874,90 @@ namespace GraveyardKeeperCoop.Network
                 DisableAIPathfinding();
                 
                 // Add GhostDriver for smooth position interpolation
-                ghostDriver = remotePlayer.gameObject.AddComponent<GhostDriver>();
-                ghostDriver.Enable();
+                if (!remotePeerRecords.RunOwnedProducer(
+                        record.Key,
+                        record,
+                        PeerRecordReleaseReason.Cancelled,
+                        () => remotePlayer.gameObject.AddComponent<GhostDriver>(),
+                        orphan =>
+                        {
+                            if (orphan == null)
+                                return;
+                            try { orphan.Disable(); }
+                            finally { Destroy(orphan); }
+                        },
+                        out GhostDriver spawnedGhost))
+                {
+                    return;
+                }
+                record.Ghost = spawnedGhost;
+                if (spawnedGhost == null)
+                {
+                    remotePeerRecords.Release(
+                        record.Key,
+                        record,
+                        PeerRecordReleaseReason.Cancelled);
+                    return;
+                }
+                spawnedGhost.Enable();
+                if (!IsRemotePeerRecordCurrentOrRelease(record))
+                    return;
                 CoopMod.Logger.LogInfo("[OnlineCoopManager] GhostDriver attached and enabled for smooth interpolation");
                 
                 // Add PlayerCosmeticsDriver for visual differentiation
-                var cosmeticsDriver = remotePlayer.gameObject.AddComponent<PlayerCosmeticsDriver>();
+                if (!remotePeerRecords.RunOwnedProducer(
+                        record.Key,
+                        record,
+                        PeerRecordReleaseReason.Cancelled,
+                        () => remotePlayer.gameObject.AddComponent<PlayerCosmeticsDriver>(),
+                        orphan => { if (orphan != null) Destroy(orphan); },
+                        out PlayerCosmeticsDriver cosmeticsDriver))
+                {
+                    return;
+                }
+                record.CosmeticsDriver = cosmeticsDriver;
+                if (cosmeticsDriver == null)
+                {
+                    remotePeerRecords.Release(
+                        record.Key,
+                        record,
+                        PeerRecordReleaseReason.Cancelled);
+                    return;
+                }
                 cosmeticsDriver.Initialize();
+                if (!IsRemotePeerRecordCurrentOrRelease(record))
+                    return;
                 // Apply default P2 cosmetics until we receive actual cosmetics
                 cosmeticsDriver.SetCosmetics(PlayerCosmetics.Player2Default);
+                if (!IsRemotePeerRecordCurrentOrRelease(record))
+                    return;
                 // Register with CosmeticsSync
                 CosmeticsSync.Instance?.SetRemotePlayerDriver(
                     remotePlayerSteamID,
                     cosmeticsDriver);
+                if (!IsRemotePeerRecordCurrentOrRelease(record))
+                    return;
                 CoopMod.Logger.LogInfo("[OnlineCoopManager] PlayerCosmeticsDriver attached for remote player");
                 
                 // Create name tag for remote player
                 string remoteName = NameTagManager.GetSteamDisplayName(remotePlayerSteamID);
-                remotePlayerNameTag = NameTagManager.CreateNameTag(remotePlayer.gameObject, remoteName);
-                remotePlayerDisplayName = remoteName;
+                if (!remotePeerRecords.RunOwnedProducer(
+                        record.Key,
+                        record,
+                        PeerRecordReleaseReason.Cancelled,
+                        () => NameTagManager.CreateNameTag(
+                            remotePlayer.gameObject,
+                            remoteName,
+                            record.SteamID),
+                        DestroyRemotePeerNameTagObject,
+                        out GameObject nameTag))
+                {
+                    return;
+                }
+                record.NameTag = nameTag;
+                record.DisplayName = remoteName;
+                if (!IsRemotePeerRecordCurrentOrRelease(record))
+                    return;
                 CoopMod.Logger.LogInfo($"[OnlineCoopManager] Name tag created for remote player: {remoteName}");
                 
                 // Add remote player to the in-game chat player list
@@ -1362,6 +1966,8 @@ namespace GraveyardKeeperCoop.Network
                     ChatGUI.Instance.AddRemotePlayer(remoteName, remotePlayerSteamID);
                     CoopMod.Logger.LogInfo($"[OnlineCoopManager] Added remote player to chat player list: {remoteName}");
                 }
+                if (!IsRemotePeerRecordCurrentOrRelease(record))
+                    return;
                 
                 // Copy sorting layer from local player to ensure remote player renders correctly
                 // This is important for special scenes like the "in the dark" intro
@@ -1373,11 +1979,18 @@ namespace GraveyardKeeperCoop.Network
                 // Notify cosmetics sync that coop has started
                 CosmeticsSync.Instance?.OnCoopStarted();
                 
+                record.SpawnComplete = true;
                 CoopMod.Logger.LogInfo("[OnlineCoopManager] Remote player setup complete!");
             }
             catch (System.Exception ex)
             {
                 CoopMod.Logger.LogError($"[OnlineCoopManager] Error spawning remote player: {ex.Message}\n{ex.StackTrace}");
+                if (remotePeerRecords.IsHeld(record.Key, record))
+                    remotePeerRecords.Release(
+                        record.Key,
+                        record,
+                        PeerRecordReleaseReason.Cancelled);
+            }
             }
         }
         
@@ -1489,6 +2102,8 @@ namespace GraveyardKeeperCoop.Network
                 // LeaveTrailComponent.CustomUpdate also chooses and plays footstep sounds.
                 // Those sounds are global rather than spatial, so a remote peer walking on
                 // an indoor surface can otherwise replace the local player's outdoor steps.
+                // RemoteFootsteps runs the update itself, with the sound held back, so
+                // the remote player's footprints still show.
                 if (remotePlayer.Trail != null)
                 {
                     remotePlayer.Trail.UpdateTrails = false;
@@ -1720,225 +2335,11 @@ namespace GraveyardKeeperCoop.Network
             CoopMod.Logger.LogInfo($"[OnlineCoopManager] Remote player teleported successfully to {position}");
         }
 
-        private void SnapRemotePlayerToNetworkPosition(Vector3 position, string reason)
-        {
-            if (remotePlayer == null)
-                return;
-
-            remotePlayer.transform.position = position;
-            if (remotePlayer.wgo != null)
-            {
-                remotePlayer.wgo.transform.position = position;
-            }
-
-            targetRemotePosition = position;
-            hasReceivedRemotePlayerPosition = true;
-            lastReceivedVelocity = Vector2.zero;
-            remoteIsMoving = false;
-            remoteIdleTimer = IDLE_DELAY;
-
-            if (ghostDriver != null)
-            {
-                ghostDriver.ForcePosition(position);
-            }
-
-            try
-            {
-                var chunked = remotePlayer.GetComponent<ChunkedGameObject>();
-                if (chunked != null)
-                {
-                    chunked.RecalculateChunk();
-                }
-            }
-            catch { }
-
-            DisableAIPathfinding();
-            ForceRemotePlayerVisible();
-
-            CoopMod.Logger.LogInfo($"[OnlineCoopManager] Snapped remote player to network position {position} ({reason})");
-        }
 
         private bool ShouldUseIntroFollowPositioning()
         {
-            return GameLoadSync.Instance?.IsInIntroPhase == true && !remotePositionSeededFromSidecar;
-        }
-
-        /// <summary>
-        /// Starts the catalogued Red Eye presentation formation. The real local
-        /// player remains at the vanilla script anchor; a noninteractive duplicate
-        /// supplies its visible party slot so script state and camera ownership are
-        /// not changed.
-        /// </summary>
-        public void BeginRedEyeIntroFormation(string scriptName)
-        {
-            if (redEyeIntroFormation != null || !IsOnlineCoopEnabled ||
-                GameLoadSync.Instance?.IsInIntroPhase != true)
-            {
-                return;
-            }
-
-            PlayerComponent source = MainGame.me?.player?.GetComponent<PlayerComponent>() ??
-                localPlayer;
-            if (source == null)
-            {
-                CoopMod.Logger.LogWarning(
-                    "[IntroFormation] Cannot start Red Eye formation: local player is missing");
-                return;
-            }
-
-            try
-            {
-                PlayerComponent presentation = PlayerComponent.SpawnPlayer(
-                    is_local_player: false,
-                    inventory: null);
-                if (presentation == null)
-                    return;
-
-                CSteamID localSteamID = SteamUser.GetSteamID();
-                presentation.gameObject.name =
-                    $"IntroPresentationPlayer_{localSteamID.m_SteamID}";
-                presentation.transform.position = source.transform.position;
-
-                if (presentation.wgo != null)
-                {
-                    presentation.wgo.unique_id =
-                        -2000000000L - (long)(localSteamID.m_SteamID % 900000000UL);
-                    presentation.wgo.data.SetParam("speed", LazyConsts.PLAYER_SPEED);
-                    presentation.wgo.data.SetInventorySize(0);
-                }
-
-                BaseCharacterComponent character =
-                    presentation.wgo?.components?.character;
-                if (character != null)
-                {
-                    character.can_be_locally_controlled = false;
-                    character.control_enabled = false;
-                    // The vanilla Red Eye flow places the stranger to the right
-                    // of the player and explicitly makes the player face right.
-                    character.LookAt(Direction.Right);
-                    character.OnStopped();
-                }
-
-                DisableRemoteSimulation(presentation);
-                CameraTools.RemoveFromCameraTargets(presentation.transform, 0f);
-                SetLayerRecursive(presentation.gameObject, source.gameObject.layer);
-
-                ChunkedGameObject chunked =
-                    presentation.GetComponent<ChunkedGameObject>();
-                if (chunked != null)
-                    chunked.always_active = true;
-
-                var cosmeticsDriver =
-                    presentation.gameObject.AddComponent<PlayerCosmeticsDriver>();
-                cosmeticsDriver.Initialize();
-                cosmeticsDriver.SetCosmetics(
-                    CosmeticsSync.Instance?.LocalCosmetics ?? PlayerCosmetics.Default);
-
-                var state = new RedEyeIntroFormationState
-                {
-                    LocalSourcePlayer = source,
-                    LocalPresentationPlayer = presentation,
-                    LocalBubbleAnchor = source.wgo?.bubble_pos_tf,
-                    OriginalBubbleAnchorLocalPosition =
-                        source.wgo?.bubble_pos_tf != null
-                            ? source.wgo.bubble_pos_tf.localPosition
-                            : Vector3.zero,
-                    StartedAt = Time.realtimeSinceStartup,
-                    ScriptName = scriptName
-                };
-                redEyeIntroFormation = state;
-
-                Renderer[] renderers =
-                    source.GetComponentsInChildren<Renderer>(true);
-                for (int i = 0; i < renderers.Length; i++)
-                {
-                    Renderer renderer = renderers[i];
-                    if (renderer == null)
-                        continue;
-                    state.HiddenRenderers.Add(
-                        new KeyValuePair<Renderer, bool>(renderer, renderer.enabled));
-                    renderer.enabled = false;
-                }
-
-                state.LocalNameTag = NameTagManager.CreateNameTag(
-                    presentation.gameObject,
-                    NameTagManager.GetSteamDisplayName(localSteamID));
-                CopySortingLayer(source, presentation);
-
-                CoopMod.Logger.LogInfo(
-                    $"[IntroFormation] Started '{scriptName}' with deterministic party slots");
-            }
-            catch (System.Exception ex)
-            {
-                CoopMod.Logger.LogError(
-                    $"[IntroFormation] Failed to start Red Eye formation: {ex}");
-                EndRedEyeIntroFormation("startup failed");
-            }
-        }
-
-        public void EndRedEyeIntroFormation(string reason)
-        {
-            RedEyeIntroFormationState state = redEyeIntroFormation;
-            if (state == null)
-                return;
-            redEyeIntroFormation = null;
-
-            bool committedPostIntroSlots = state.PostIntroSlotsCommitted;
-            if (!committedPostIntroSlots &&
-                string.Equals(
-                    reason,
-                    "intro phase ended",
-                    System.StringComparison.Ordinal))
-            {
-                committedPostIntroSlots = CommitRedEyePostIntroSlots(state);
-            }
-
-            if (committedPostIntroSlots)
-                MaintainRedEyePostIntroHouseFormation(state);
-
-            if (state.LocalBubbleAnchor != null)
-            {
-                state.LocalBubbleAnchor.localPosition =
-                    state.OriginalBubbleAnchorLocalPosition;
-            }
-
-            RestoreRedEyeNameTagTargets(state);
-
-            for (int i = 0; i < state.HiddenRenderers.Count; i++)
-            {
-                Renderer renderer = state.HiddenRenderers[i].Key;
-                if (renderer != null)
-                    renderer.enabled = state.HiddenRenderers[i].Value;
-            }
-
-            if (committedPostIntroSlots)
-                ApplyRedEyePostIntroHouseFacing(state.LocalSourcePlayer);
-
-            foreach (Transform anchor in state.DialogueAnchors.Values)
-            {
-                if (anchor != null)
-                    Destroy(anchor.gameObject);
-            }
-            state.DialogueAnchors.Clear();
-
-            if (state.LocalNameTag != null)
-                NameTagManager.DestroyNameTag(state.LocalNameTag);
-            if (state.LocalPresentationPlayer != null)
-                Destroy(state.LocalPresentationPlayer.gameObject);
-
-            if (!committedPostIntroSlots)
-            {
-                if (ghostDriver != null && hasReceivedRemotePlayerPosition)
-                    ghostDriver.ForcePosition(targetRemotePosition);
-                foreach (SecondaryRemotePeer peer in secondaryRemotePeers.Values)
-                {
-                    if (peer?.Ghost != null && peer.HasPosition)
-                        peer.Ghost.ForcePosition(peer.TargetPosition);
-                }
-            }
-
-            CoopMod.Logger.LogInfo(
-                $"[IntroFormation] Ended '{state.ScriptName}' ({reason})");
+            return GameLoadSync.Instance?.IsInIntroPhase == true && !remotePositionSeededFromSidecar &&
+                !introHouseLayoutCommitted;
         }
 
         /// <summary>
@@ -1963,179 +2364,6 @@ namespace GraveyardKeeperCoop.Network
             MaintainRedEyePostIntroHouseFormation(state);
             CoopMod.Logger.LogInfo(
                 "[IntroFormation] Entered house; switched immediately to post-intro carpet layout while dialogue remains active");
-        }
-
-        private bool UpdateRedEyeIntroFormation()
-        {
-            RedEyeIntroFormationState state = redEyeIntroFormation;
-            if (state == null)
-                return false;
-
-            if (GameLoadSync.Instance?.IsInIntroPhase != true ||
-                state.LocalSourcePlayer == null ||
-                MainGame.me?.player != state.LocalSourcePlayer.wgo ||
-                Time.realtimeSinceStartup - state.StartedAt >
-                    RedEyeFormationTimeoutSeconds)
-            {
-                EndRedEyeIntroFormation(
-                    GameLoadSync.Instance?.IsInIntroPhase == true
-                        ? "source changed or timeout"
-                        : "intro phase no longer active");
-                return false;
-            }
-
-            PlayerComponent presentation = state.LocalPresentationPlayer;
-            if (presentation == null)
-            {
-                EndRedEyeIntroFormation("presentation avatar missing");
-                return false;
-            }
-
-            if (state.PostIntroSlotsCommitted)
-            {
-                MaintainRedEyePostIntroHouseFormation(state);
-                return true;
-            }
-
-            for (int i = 0; i < state.HiddenRenderers.Count; i++)
-            {
-                Renderer renderer = state.HiddenRenderers[i].Key;
-                if (renderer != null)
-                    renderer.enabled = false;
-            }
-
-            if (state.LocalNameTag == null && GUIElements.me?.hud != null)
-            {
-                state.LocalNameTag = NameTagManager.CreateNameTag(
-                    presentation.gameObject,
-                    NameTagManager.GetSteamDisplayName(SteamUser.GetSteamID()));
-                ApplyDialogueNameTagVisibility(SteamUser.GetSteamID());
-            }
-
-            List<CSteamID> roster = GetDeterministicLobbyRoster();
-            if (roster.Count == 0)
-                return true;
-
-            string signature = BuildRosterSignature(roster);
-            if (state.RosterSignature != signature)
-            {
-                state.RosterSignature = signature;
-                CoopMod.Logger.LogInfo(
-                    $"[IntroFormation] Roster slots: {signature}");
-            }
-
-            WorldGameObject redEyeActor = ResolveRedEyeActor(state);
-            Vector3 anchor = state.LocalSourcePlayer.transform.position;
-            Vector3 towardRedEye = Vector3.right;
-            if (redEyeActor != null)
-            {
-                Vector3 delta = redEyeActor.transform.position - anchor;
-                delta.z = 0f;
-                if (delta.sqrMagnitude > 0.01f)
-                    towardRedEye = delta.normalized;
-            }
-
-            // Party members stand beside one another across the encounter axis.
-            // Additional rows extend away from Red Eye, leaving the front pair
-            // centered on the original single-player anchor.
-            Vector3 lateral = new Vector3(-towardRedEye.y, towardRedEye.x, 0f);
-            float columnSpacing = CalculateRedEyeFormationSpacing();
-            float rowSpacing = columnSpacing * RedEyeRearRowSpacingMultiplier;
-            CSteamID localSteamID = SteamUser.GetSteamID();
-            state.LastLayoutAnchor = anchor;
-            int formationPlayerCount = Mathf.Clamp(
-                roster.Count,
-                1,
-                4);
-
-            if (!state.LayoutLogged && redEyeActor != null)
-            {
-                state.LayoutLogged = true;
-                CoopMod.Logger.LogInfo(
-                    $"[IntroFormation] Layout anchor={anchor}, RedEye={redEyeActor.transform.position}, " +
-                    $"toward={towardRedEye}, spacing={columnSpacing:F1}");
-            }
-
-            for (int i = 0; i < roster.Count && i < 4; i++)
-            {
-                Vector3 slotPosition = anchor +
-                    GetRedEyeFormationOffset(
-                        i,
-                        formationPlayerCount,
-                        towardRedEye,
-                        lateral,
-                        columnSpacing,
-                        rowSpacing);
-                CSteamID steamID = roster[i];
-                state.SlotPositions[steamID.m_SteamID] = slotPosition;
-            }
-
-            if (!state.SlotPositions.TryGetValue(
-                    localSteamID.m_SteamID,
-                    out Vector3 localSlot))
-            {
-                return true;
-            }
-
-            PlaceRedEyePresentationPlayer(
-                presentation,
-                localSlot,
-                null,
-                redEyeActor,
-                towardRedEye);
-
-            Transform presentationHead = presentation.wgo?.bubble_pos_tf;
-            Vector3 canonicalBubbleOffset = presentationHead != null
-                ? presentationHead.position - presentation.transform.position
-                : new Vector3(0f, 72f, 0f);
-
-            for (int i = 0; i < roster.Count && i < 4; i++)
-            {
-                CSteamID steamID = roster[i];
-                Vector3 slotPosition = state.SlotPositions[steamID.m_SteamID];
-                PlayerComponent representedPlayer;
-                if (steamID == localSteamID)
-                {
-                    representedPlayer = presentation;
-                }
-                else
-                {
-                    representedPlayer = GetRemotePlayerComponent(steamID);
-                    if (representedPlayer == null)
-                        continue;
-
-                    GhostDriver ghost = steamID == remotePlayerSteamID
-                        ? ghostDriver
-                        : secondaryRemotePeers.TryGetValue(
-                            steamID.m_SteamID,
-                            out SecondaryRemotePeer peer)
-                            ? peer.Ghost
-                            : null;
-                    PlaceRedEyePresentationPlayer(
-                        representedPlayer,
-                        slotPosition,
-                        ghost,
-                        redEyeActor,
-                        towardRedEye);
-                }
-
-                Transform dialogueAnchor = UpdateRedEyeDialogueAnchor(
-                    state,
-                    steamID,
-                    slotPosition + canonicalBubbleOffset);
-                RetargetPlayerNameTag(steamID, dialogueAnchor);
-                ApplyDialogueNameTagVisibility(steamID);
-            }
-
-            if (state.LocalBubbleAnchor != null)
-            {
-                state.LocalBubbleAnchor.position =
-                    localSlot + canonicalBubbleOffset;
-            }
-
-            ApplyRedEyeFormationNameTagLayout(state, roster);
-
-            return true;
         }
 
         private bool CommitRedEyePostIntroSlots(
@@ -2213,6 +2441,7 @@ namespace GraveyardKeeperCoop.Network
             CoopMod.Logger.LogInfo(
                 $"[IntroFormation] Committed post-intro party slots; local={localSlot}, players={state.SlotPositions.Count}, facing=Right");
             state.PostIntroSlotsCommitted = true;
+            introHouseLayoutCommitted = true;
             return true;
         }
 
@@ -2254,7 +2483,7 @@ namespace GraveyardKeeperCoop.Network
                 null,
                 RedEyePostIntroHouseFacing);
 
-            List<CSteamID> roster = GetDeterministicLobbyRoster();
+            RedEyeLineupRoster roster = GetRedEyeLineup(state);
             Transform presentationHead = presentation?.wgo?.bubble_pos_tf;
             Vector3 canonicalBubbleOffset = presentationHead != null
                 ? presentationHead.position - presentation.transform.position
@@ -2270,11 +2499,14 @@ namespace GraveyardKeeperCoop.Network
                     continue;
                 }
 
+                PlayerComponent representedPlayer =
+                    state.LocalPresentationPlayer;
                 if (steamID != localSteamID)
                 {
                     PlayerComponent remote = GetRemotePlayerComponent(steamID);
                     if (remote == null)
                         continue;
+                    representedPlayer = remote;
 
                     GhostDriver ghost = steamID == remotePlayerSteamID
                         ? ghostDriver
@@ -2295,7 +2527,8 @@ namespace GraveyardKeeperCoop.Network
                     state,
                     steamID,
                     slotPosition + canonicalBubbleOffset);
-                RetargetPlayerNameTag(steamID, dialogueAnchor);
+                RetargetPlayerNameTag(
+                    state, steamID, representedPlayer, dialogueAnchor);
                 ApplyDialogueNameTagVisibility(steamID);
             }
 
@@ -2315,40 +2548,49 @@ namespace GraveyardKeeperCoop.Network
             if (state == null)
                 return;
 
+            // The vanilla respawn is centered on the carpet. The calculator keeps
+            // the original upper/lower pair and extends later slots toward the
+            // chest at the open end of the carpet. It lays out only three and
+            // four players (fewer keep the native respawn), and only the players
+            // that have loaded into this world: a lobby member that has not
+            // loaded has no slot and does not push anybody else. The roster is
+            // read fresh here, and the line-up kept for the house hold is
+            // refreshed on its next read.
+            state.NextLineupRefreshAt = 0f;
             List<CSteamID> roster = GetDeterministicLobbyRoster();
-            int playerCount = roster.Count;
-            if (playerCount < 3 || playerCount > 4)
-                return;
+            var orderedIds = new List<ulong>(roster.Count);
+            for (int i = 0; i < roster.Count; i++)
+                orderedIds.Add(roster[i].m_SteamID);
 
-            float spacing = CalculateRedEyeFormationSpacing();
-            for (int slot = 0;
-                 slot < roster.Count && slot < playerCount;
-                 slot++)
+            var slots = new PartyFormationSlot[PartyFormationLayout.MaxPartySize];
+            if (!PartyFormationLayout.TryBuild(
+                    PartyFormationKind.HouseCarpet,
+                    orderedIds,
+                    0f,
+                    0f,
+                    CalculateRedEyeFormationSpacing(),
+                    slots,
+                    out int playerCount,
+                    out PartyFormationFault fault))
             {
-                state.SlotPositions[roster[slot].m_SteamID] =
-                    anchor + GetPostIntroHouseCarpetOffset(slot, spacing);
+                // One or two players keep the native respawn; any other refusal
+                // leaves the slots already placed where they are.
+                if (fault != PartyFormationFault.UnsupportedPartySize)
+                {
+                    CoopMod.Logger.LogWarning(
+                        $"[IntroFormation] Post-intro carpet layout refused: {fault}");
+                }
+                return;
+            }
+
+            for (int slot = 0; slot < playerCount; slot++)
+            {
+                state.SlotPositions[slots[slot].SteamId] = anchor +
+                    new Vector3(slots[slot].OffsetX, slots[slot].OffsetY, 0f);
             }
 
             CoopMod.Logger.LogInfo(
                 $"[IntroFormation] Applied {playerCount}-player post-intro carpet layout");
-        }
-
-        private static Vector3 GetPostIntroHouseCarpetOffset(
-            int slot,
-            float spacing)
-        {
-            // The vanilla respawn is centered on the carpet. Keep the original
-            // upper/lower pair and extend later slots toward the chest at the
-            // open end of the carpet.
-            switch (slot)
-            {
-                case 0:
-                    return Vector3.down * (spacing * 0.5f);
-                case 1:
-                    return Vector3.up * (spacing * 0.5f);
-                default:
-                    return Vector3.down * (spacing * (slot - 0.5f));
-            }
         }
 
         private static void ApplyRedEyePostIntroHouseFacing(
@@ -2365,33 +2607,6 @@ namespace GraveyardKeeperCoop.Network
             character.LookAt(facing);
         }
 
-        private static Transform UpdateRedEyeDialogueAnchor(
-            RedEyeIntroFormationState state,
-            CSteamID steamID,
-            Vector3 position)
-        {
-            if (state == null || steamID == CSteamID.Nil)
-                return null;
-
-            Transform anchor;
-            if (!state.DialogueAnchors.TryGetValue(
-                    steamID.m_SteamID,
-                    out anchor) ||
-                anchor == null)
-            {
-                var anchorObject = new GameObject(
-                    $"IntroDialogueAnchor_{steamID.m_SteamID}");
-                anchor = anchorObject.transform;
-                state.DialogueAnchors[steamID.m_SteamID] = anchor;
-                CoopMod.Logger.LogInfo(
-                    $"[IntroFormation] Created stable dialogue anchor for " +
-                    NameTagManager.GetSteamDisplayName(steamID));
-            }
-
-            anchor.position = position;
-            return anchor;
-        }
-
         private void RetargetPlayerNameTag(
             CSteamID steamID,
             Transform target)
@@ -2401,142 +2616,6 @@ namespace GraveyardKeeperCoop.Network
                 nameTag != null ? nameTag.GetComponent<PlayerNameTag>() : null;
             if (component != null)
                 component.Target = target;
-        }
-
-        private void RestoreRedEyeNameTagTargets(
-            RedEyeIntroFormationState state)
-        {
-            if (state == null)
-                return;
-
-            CSteamID localSteamID = SteamUser.GetSteamID();
-            foreach (ulong steamIDValue in state.SlotPositions.Keys)
-            {
-                GameObject nameTag = GetPlayerNameTag(
-                    new CSteamID(steamIDValue));
-                nameTag?.GetComponent<PlayerNameTag>()
-                    ?.SetFormationLayout(false, Vector2.zero);
-            }
-
-            foreach (ulong steamIDValue in state.DialogueAnchors.Keys)
-            {
-                CSteamID steamID = new CSteamID(steamIDValue);
-                if (steamID == localSteamID)
-                    continue;
-
-                PlayerComponent player = GetRemotePlayerComponent(steamID);
-                RetargetPlayerNameTag(steamID, player?.wgo?.bubble_pos_tf);
-            }
-        }
-
-        private void ApplyRedEyeFormationNameTagLayout(
-            RedEyeIntroFormationState state,
-            List<CSteamID> roster)
-        {
-            if (state == null || roster == null)
-                return;
-
-            Vector3 worldCenter = Vector3.zero;
-            int playerCount = 0;
-            for (int i = 0; i < roster.Count && i < 4; i++)
-            {
-                if (!state.SlotPositions.TryGetValue(
-                        roster[i].m_SteamID,
-                        out Vector3 slotPosition))
-                {
-                    continue;
-                }
-
-                worldCenter += slotPosition;
-                playerCount++;
-            }
-
-            if (playerCount == 0)
-                return;
-
-            worldCenter /= playerCount;
-            Camera worldCamera = MainGame.me?.world_cam ?? Camera.main;
-            Vector2 screenCenter = worldCamera != null
-                ? (Vector2)worldCamera.WorldToScreenPoint(worldCenter)
-                : Vector2.zero;
-
-            for (int i = 0; i < roster.Count && i < 4; i++)
-            {
-                CSteamID steamID = roster[i];
-                if (!state.SlotPositions.TryGetValue(
-                        steamID.m_SteamID,
-                        out Vector3 slotPosition))
-                {
-                    continue;
-                }
-
-                ApplyRedEyeNameTagOffset(
-                    GetPlayerNameTag(steamID),
-                    worldCamera,
-                    screenCenter,
-                    slotPosition,
-                    playerCount);
-            }
-        }
-
-        private static void ApplyRedEyeNameTagOffset(
-            GameObject nameTagObject,
-            Camera worldCamera,
-            Vector2 screenCenter,
-            Vector3 slotPosition,
-            int playerCount)
-        {
-            PlayerNameTag nameTag = nameTagObject != null
-                ? nameTagObject.GetComponent<PlayerNameTag>()
-                : null;
-            if (nameTag == null)
-                return;
-
-            Vector2 direction = Vector2.zero;
-            if (playerCount > 1 && worldCamera != null)
-            {
-                Vector2 slotScreen =
-                    worldCamera.WorldToScreenPoint(slotPosition);
-                direction = slotScreen - screenCenter;
-            }
-            // The rows already have enough world-space separation. Only move
-            // labels outward horizontally so long adjacent names do not
-            // overlap without lifting the rear row far above its players.
-            Vector2 offset = playerCount > 1 &&
-                Mathf.Abs(direction.x) > 0.01f
-                    ? new Vector2(
-                        Mathf.Sign(direction.x) *
-                            RedEyeFormationNameTagOffset,
-                        0f)
-                    : Vector2.zero;
-            nameTag.SetFormationLayout(true, offset);
-        }
-
-        private static Vector3 GetRedEyeFormationOffset(
-            int slot,
-            int rosterCount,
-            Vector3 towardRedEye,
-            Vector3 lateral,
-            float columnSpacing,
-            float rowSpacing)
-        {
-            int count = Mathf.Clamp(rosterCount, 1, 4);
-            if (count == 1)
-                return Vector3.zero;
-            if (count == 2)
-                return lateral * ((slot == 0 ? -0.5f : 0.5f) * columnSpacing);
-            if (count == 3)
-            {
-                if (slot < 2)
-                    return lateral * ((slot == 0 ? -0.5f : 0.5f) * columnSpacing);
-                return -towardRedEye * rowSpacing;
-            }
-
-            Vector3 pairOffset = lateral *
-                ((slot % 2 == 0 ? -0.5f : 0.5f) * columnSpacing);
-            return slot < 2
-                ? pairOffset
-                : pairOffset - towardRedEye * rowSpacing;
         }
 
         private static void PlaceRedEyePresentationPlayer(
@@ -2577,12 +2656,14 @@ namespace GraveyardKeeperCoop.Network
             BaseCharacterComponent character = player.wgo?.components?.character;
             if (character != null)
             {
+                // Stop first: native ProcessDirection ignores LookAt while a
+                // work animation is still active.
+                if (character.anim_state != CharAnimState.Idle)
+                    character.OnStopped();
                 if (redEyeActor != null)
                     character.LookAt(redEyeActor);
                 else
                     character.LookAt((Vector2)fallbackLookDirection);
-                if (character.anim_state != CharAnimState.Idle)
-                    character.OnStopped();
             }
         }
 
@@ -2622,30 +2703,46 @@ namespace GraveyardKeeperCoop.Network
                 180f);
         }
 
+        // The party that stands in the Red Eye line-up and on the house carpet:
+        // this player plus every other lobby member that has loaded into this
+        // world, ascending by Steam ID. A member that has not loaded gets no
+        // slot and moves nobody until it has; a member that left closes up the
+        // line on the next call. The loaded test is the transport's, so every
+        // machine asks the same question; it is not the wider participation test,
+        // which also counts an accepted joiner that is still loading.
         private static List<CSteamID> GetDeterministicLobbyRoster()
         {
             var roster = new List<CSteamID>();
+            ulong local = SteamUser.GetSteamID().m_SteamID;
+            var lobbyMembers = new List<ulong>();
             SteamLobbyManager lobby = SteamLobbyManager.Instance;
-            if (lobby == null || !lobby.IsInLobby ||
-                lobby.CurrentLobbyID == CSteamID.Nil)
+            if (lobby != null && lobby.IsInLobby &&
+                lobby.CurrentLobbyID != CSteamID.Nil)
             {
-                roster.Add(SteamUser.GetSteamID());
+                int memberCount = SteamMatchmaking.GetNumLobbyMembers(
+                    lobby.CurrentLobbyID);
+                for (int i = 0; i < memberCount; i++)
+                {
+                    CSteamID member = SteamMatchmaking.GetLobbyMemberByIndex(
+                        lobby.CurrentLobbyID,
+                        i);
+                    if (member != CSteamID.Nil)
+                        lobbyMembers.Add(member.m_SteamID);
+                }
+            }
+
+            // The transport settles who has loaded once for the whole call. With
+            // no transport nobody else is proven loaded, so only this player.
+            SteamP2PManager transport = SteamP2PManager.Instance;
+            var ordered = new List<ulong>(4);
+            bool built = transport != null
+                ? transport.TryBuildLoadedPartyRoster(lobbyMembers, local, ordered)
+                : PartyFormationLayout.TryOrderLoadedRoster(lobbyMembers, null, local, ordered);
+            if (!built)
                 return roster;
-            }
 
-            int memberCount = SteamMatchmaking.GetNumLobbyMembers(
-                lobby.CurrentLobbyID);
-            for (int i = 0; i < memberCount; i++)
-            {
-                CSteamID member = SteamMatchmaking.GetLobbyMemberByIndex(
-                    lobby.CurrentLobbyID,
-                    i);
-                if (member != CSteamID.Nil)
-                    roster.Add(member);
-            }
-
-            roster.Sort((left, right) =>
-                left.m_SteamID.CompareTo(right.m_SteamID));
+            for (int i = 0; i < ordered.Count; i++)
+                roster.Add(new CSteamID(ordered[i]));
             return roster;
         }
 
@@ -2708,90 +2805,6 @@ namespace GraveyardKeeperCoop.Network
             }
         }
         
-        /// <summary>
-        /// Called when we receive a position update from the remote player
-        /// </summary>
-        private void OnRemotePlayerPositionReceived(CSteamID senderID, Vector3 position, float timestamp)
-        {
-            if (senderID != remotePlayerSteamID)
-            {
-                ApplySecondaryRemotePosition(senderID, position, timestamp);
-                return;
-            }
-            
-            // Check if we're in the intro phase or cutscene - if so, always accept position updates
-            // During cutscenes, the game teleports the player and we need to track that
-            bool isInIntroPhase = GameLoadSync.Instance?.IsInIntroPhase == true;
-            bool useIntroFollowPositioning = ShouldUseIntroFollowPositioning();
-            
-            bool hasPlayerChar = MainGame.me?.player_char != null;
-            bool controlEnabled = hasPlayerChar && MainGame.me.player_char.control_enabled;
-            bool isInCutscene = hasPlayerChar && !controlEnabled;
-            
-            // Log during intro/cutscene phase for debugging
-            if (isInIntroPhase || isInCutscene)
-            {
-                CoopMod.Logger.LogDebug($"[OnlineCoopManager] OnRemotePlayerPositionReceived: pos={position}, isInIntroPhase={isInIntroPhase}, isInCutscene={isInCutscene}, controlEnabled={controlEnabled}");
-            }
-            
-            // During normal gameplay, only accept position updates when player has control
-            // During intro phase or cutscene, always accept them so remote player follows teleports
-            if (!isInIntroPhase && !isInCutscene)
-            {
-                // Normal gameplay - accept position
-            }
-            else if (!hasPlayerChar)
-            {
-                CoopMod.Logger.LogInfo($"[OnlineCoopManager] BLOCKED position update (no player character)");
-                return;
-            }
-            
-            // Check teleport lock - if active, ignore incoming positions
-            if (teleportLockActive)
-            {
-                if (Time.time >= teleportLockEndTime)
-                {
-                    teleportLockActive = false;
-                    CoopMod.Logger.LogInfo($"[OnlineCoopManager] Teleport lock released");
-                }
-                else
-                {
-                    CoopMod.Logger.LogInfo($"[OnlineCoopManager] BLOCKED position update due to teleport lock (expires in {teleportLockEndTime - Time.time:F1}s)");
-                    return;
-                }
-            }
-            
-            Vector3 oldTarget = targetRemotePosition;
-
-            if (!useIntroFollowPositioning && remotePlayer != null)
-            {
-                float snapDistance = Distance2D(remotePlayer.transform.position, position);
-                if (!hasReceivedRemotePlayerPosition || snapDistance >= RemoteTeleportSnapDistance)
-                {
-                    string reason = !hasReceivedRemotePlayerPosition
-                        ? "first network position"
-                        : $"teleport-sized delta {snapDistance:F1}";
-                    SnapRemotePlayerToNetworkPosition(position, reason);
-                    return;
-                }
-            }
-
-            targetRemotePosition = position;
-            hasReceivedRemotePlayerPosition = true;
-            
-            // Push to GhostDriver for smooth interpolation.
-            // Only the true INTRO phase forces the remote player to follow the local player visually.
-            // All other cutscenes let the remote player render at their real network position.
-            if (ghostDriver != null && !useIntroFollowPositioning)
-            {
-                ghostDriver.PushSnapshot(position, lastReceivedVelocity, timestamp);
-            }
-            
-            if (isInIntroPhase)
-            {
-                CoopMod.Logger.LogInfo($"[OnlineCoopManager] INTRO: targetRemotePosition updated from {oldTarget} to {position}");
-            }
-        }
 
         private static float Distance2D(Vector3 a, Vector3 b)
         {
@@ -2800,161 +2813,58 @@ namespace GraveyardKeeperCoop.Network
             return Mathf.Sqrt(dx * dx + dy * dy);
         }
         
-        /// <summary>
-        /// Called when we receive movement state update from the remote player
-        /// </summary>
-        private void OnRemotePlayerStateReceived(
-            CSteamID senderID,
-            Vector2 direction,
-            bool isMoving,
-            Vector2 velocity)
-        {
-            if (senderID != remotePlayerSteamID)
-            {
-                ApplySecondaryRemoteState(senderID, direction, isMoving, velocity);
-                return;
-            }
-
-            lastReceivedVelocity = velocity;
-
-            remoteDirection = direction.sqrMagnitude > 0.0001f ? direction : remoteDirection;
-            remoteIsMoving = isMoving;
-            
-            // Reset idle timer when we receive moving=true
-            if (remoteIsMoving)
-            {
-                remoteIdleTimer = 0f;
-                
-                // If remote player starts moving, they've stopped using tool
-                if (remoteAnimIsToolActive ||
-                    remoteAnimState == CharAnimState.Tool)
-                {
-                    ClearRemoteWorkAnimation();
-                    CoopMod.Logger.LogInfo(
-                        "[OnlineCoopManager] Remote player started moving — cleared tool animation state");
-                }
-            }
-        }
-        
-        /// <summary>
-        /// Called when we receive an animation state change from the remote player.
-        /// This handles tool use, attack, fishing, etc. — anything beyond walk/idle.
-        /// </summary>
-        private void OnRemotePlayerAnimationReceived(CSteamID senderID, int animState, int itemType)
-        {
-            // The newer fishing stream owns this ghost until its explicit stop.
-            // A delayed general action packet must not interrupt the fishing pose.
-            if (FishingPresentationSync.Instance?.IsRemoteFishing(senderID) == true)
-                return;
-            if (senderID != remotePlayerSteamID)
-            {
-                ApplySecondaryRemoteAnimation(senderID, animState, itemType);
-                return;
-            }
-            
-            CharAnimState incomingState = (CharAnimState)animState;
-            ItemDefinition.ItemType incomingItemType =
-                (ItemDefinition.ItemType)itemType;
-            remoteActionExplicitlyStopped =
-                incomingState == CharAnimState.Idle ||
-                incomingState == CharAnimState.Walking;
-            BaseCharacterComponent character =
-                remotePlayer?.wgo?.components?.character;
-            if (incomingState == remoteAnimState &&
-                incomingItemType == remoteAnimItemType &&
-                character?.anim_state == incomingState &&
-                incomingState != CharAnimState.Idle)
-            {
-                return;
-            }
-
-            remoteAnimState = incomingState;
-            remoteAnimItemType = incomingItemType;
-            
-            // Track whether a tool animation is active (to prevent walk/idle from overriding it)
-            bool isTool = remoteAnimState == CharAnimState.Tool;
-            bool isIdle = remoteAnimState == CharAnimState.Idle;
-            
-            if (isTool)
-            {
-                remoteAnimIsToolActive = true;
-                CoopMod.Logger.LogDebug($"[OnlineCoopManager] Remote player TOOL animation: state={remoteAnimState}, itemType={remoteAnimItemType} (globalState={100 + (int)remoteAnimItemType})");
-            }
-            else if (isIdle)
-            {
-                remoteAnimIsToolActive = false;
-                CoopMod.Logger.LogDebug("[OnlineCoopManager] Remote player back to Idle");
-            }
-            else
-            {
-                remoteAnimIsToolActive = remoteAnimState != CharAnimState.Walking;
-                CoopMod.Logger.LogDebug($"[OnlineCoopManager] Remote player animation: state={remoteAnimState}, itemType={remoteAnimItemType}");
-            }
-            
-            // Apply the animation state immediately
-            ApplyRemoteAnimationState();
-        }
         
         // Track remote player animation state (tool use, attack, etc.)
-        private CharAnimState remoteAnimState = CharAnimState.Idle;
-        private ItemDefinition.ItemType remoteAnimItemType = ItemDefinition.ItemType.None;
-        private bool remoteAnimIsToolActive;
+        private CharAnimState remoteAnimState
+        {
+            get => CompatibilityRemotePeerRecord?.Animation ?? CharAnimState.Idle;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.Animation = value; }
+        }
+
+        private ItemDefinition.ItemType remoteAnimItemType
+        {
+            get => CompatibilityRemotePeerRecord?.ItemType ?? ItemDefinition.ItemType.None;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.ItemType = value; }
+        }
+
+        private bool remoteAnimIsToolActive
+        {
+            get => CompatibilityRemotePeerRecord?.ToolAnimationActive == true;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.ToolAnimationActive = value; }
+        }
         // Vanilla StopUsingTool clears ToolComponent but can leave anim_state at
         // Tool. Do not let a slower parity/raw-visual packet resurrect that pose
         // after the reliable animation/work-stop signal.
-        private bool remoteActionExplicitlyStopped;
-        private string remoteRuntimeZoneId = string.Empty;
-        private string remoteRuntimeSubZoneId = string.Empty;
-        private bool remoteRuntimeIsInDungeon;
-        private int remoteRuntimeDungeonLevel = -1;
-        private string remoteRuntimeDungeonPresetName = string.Empty;
-        private const float RuntimeTargetResolveDistance = 96f;
-        private static readonly BindingFlags RuntimeFieldFlags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-        private static FieldInfo remoteToolTargetObjField;
-        private static FieldInfo remoteToolActionDelayField;
-        private static FieldInfo remoteToolTargetStateChangedField;
-        private static FieldInfo remoteToolDrivenByAnimEventField;
-        private static FieldInfo remoteToolPlayingAnimationField;
-        private static FieldInfo remoteToolIsUsingField;
-        private static FieldInfo remoteToolTriedToStopField;
-        private static FieldInfo remoteToolWasUsingField;
-        private static FieldInfo remoteToolActionStartTimeField;
-        private static FieldInfo remoteToolCurrentToolField;
-        private static FieldInfo remoteAttackPerformingField;
-        private static FieldInfo remoteAttackAnimBasedTimingField;
-        private static FieldInfo remoteAttackSuccessedField;
-        private static FieldInfo remoteAttackUsingItemField;
-        private static FieldInfo remoteAttackStoppedTimeField;
-        
-        /// <summary>
-        /// Apply a received animation state to the remote player's character.
-        /// This drives the Unity Animator to show tool use, attack, etc.
-        /// </summary>
-        private void ApplyRemoteAnimationState()
+        private bool remoteActionExplicitlyStopped
         {
-            if (remotePlayer?.wgo?.components?.character == null)
-                return;
-            
-            var character = remotePlayer.wgo.components.character;
-            
-            // SetAnimationState internally calls SetGlobalState which sets the animator parameter
-            // For Tool state: global_state = 100 + (int)itemType (e.g. 110 for Hand, 103 for Shovel)
-            character.SetAnimationState(remoteAnimState, remoteAnimItemType);
-            
-            // For tool animations, also set the tool graphics (the visual tool sprite)
-            if (remoteAnimState == CharAnimState.Tool)
-            {
-                character.SetToolGraphics((int)remoteAnimItemType);
-            }
-            else if (remoteAnimState == CharAnimState.Idle)
-            {
-                // Clear tool graphics when returning to idle
-                character.SetToolGraphics(0);
-            }
-            
-            CoopMod.Logger.LogDebug($"[OnlineCoopManager] Applied remote animation: state={remoteAnimState}, itemType={remoteAnimItemType}, toolActive={remoteAnimIsToolActive}");
+            get => CompatibilityRemotePeerRecord?.ActionExplicitlyStopped == true;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.ActionExplicitlyStopped = value; }
         }
 
+        // Legacy reads follow the currently selected exact admission; all
+        // remote avatar contexts live on their owning SecondaryRemotePeer.
+        private RemotePlayerRuntimeContext remoteRuntimeContext =>
+            CompatibilityRemotePeerRecord?.RuntimeContext;
+
+        private string remoteRuntimeZoneId =>
+            remoteRuntimeContext?.ZoneId ?? string.Empty;
+
+        private string remoteRuntimeSubZoneId =>
+            remoteRuntimeContext?.SubZoneId ?? string.Empty;
+
+        private bool remoteRuntimeIsInDungeon =>
+            remoteRuntimeContext?.IsInDungeon == true;
+
+        private int remoteRuntimeDungeonLevel =>
+            remoteRuntimeContext?.DungeonLevel ?? -1;
+
+        private string remoteRuntimeDungeonPresetName =>
+            remoteRuntimeContext?.DungeonPresetName ?? string.Empty;
+
+        private static readonly Dictionary<BaseCharacterComponent, Item>
+            SessionActorOverheadProjections =
+                new Dictionary<BaseCharacterComponent, Item>();
+        
         public void ClearRemoteWorkAnimation()
         {
             ClearRemoteWorkAnimation(remotePlayerSteamID);
@@ -2964,6 +2874,9 @@ namespace GraveyardKeeperCoop.Network
         {
             if (peer == CSteamID.Nil)
                 return;
+            var orderedPlayer = peer == remotePlayerSteamID ? remotePlayer :
+                (secondaryRemotePeers.TryGetValue(peer.m_SteamID, out var orderedPeer) ? orderedPeer.Player : null);
+            if (TryReplayOrderedPlayerPose(orderedPlayer)) return;
             if (FishingPresentationSync.Instance?.IsRemoteFishing(peer) == true)
                 return;
 
@@ -3026,7 +2939,7 @@ namespace GraveyardKeeperCoop.Network
             character.SetAnimationState(
                 CharAnimState.Idle,
                 ItemDefinition.ItemType.None);
-            character.SetToolGraphics(0);
+            ClearRemoteToolGraphics(character);
         }
 
         private static void ClearStaleToolVisual(
@@ -3049,466 +2962,295 @@ namespace GraveyardKeeperCoop.Network
                     isMoving ? CharAnimState.Walking : CharAnimState.Idle,
                     ItemDefinition.ItemType.None);
             }
-            character.SetToolGraphics(0);
+            ClearRemoteToolGraphics(character);
         }
 
-        /// <summary>
-        /// Apply the slower parity snapshot for action state that is not covered by
-        /// position packets alone: tool/global animator state and carried overhead item.
-        /// </summary>
-        public void ApplyRemoteParityAction(
-            CSteamID peer,
-            int animState,
-            int itemType,
-            int globalState,
-            Vector2 direction,
-            bool hasOverhead,
-            string overheadItemJson)
+        // Match ordinary parity's stopped-tool rejection without touching native
+        // animation. In particular, a newer Idle must replace a queued Tool;
+        // otherwise formation cleanup would resurrect the obsolete action.
+        private void CacheHeldRemoteParityAction(
+            CSteamID peer, int animState, int itemType, int globalState)
         {
+            var player = peer == remotePlayerSteamID ? remotePlayer :
+                (secondaryRemotePeers.TryGetValue(peer.m_SteamID, out var record) ? record.Player : null);
+            if (HasOrderedPlayerPose(player)) return;
+            CharAnimState state = (CharAnimState)animState;
+            ItemDefinition.ItemType type = (ItemDefinition.ItemType)itemType;
+            bool active = state != CharAnimState.Idle && state != CharAnimState.Walking;
             if (peer == remotePlayerSteamID)
             {
-                ApplyRemoteParityAction(
-                    animState,
-                    itemType,
-                    globalState,
-                    direction,
-                    hasOverhead,
-                    overheadItemJson);
-                return;
-            }
-
-            BaseCharacterComponent character = GetRemotePlayer(peer)
-                ?.components?.character;
-            if (!IsOnlineCoopEnabled || character == null)
-                return;
-
-            try
-            {
-                if (FishingPresentationSync.Instance?.IsRemoteFishing(peer) == true)
-                {
-                    ApplyRemoteOverheadItem(character, hasOverhead, overheadItemJson);
+                if (remoteActionExplicitlyStopped && IsToolActionState(state, globalState))
                     return;
-                }
-                if (direction.sqrMagnitude > 0.0001f)
-                {
-                    character.direction = direction;
-                    character.LookAt(direction);
-                }
-
-                CharAnimState state = (CharAnimState)animState;
-                ItemDefinition.ItemType type =
-                    (ItemDefinition.ItemType)itemType;
-                bool suppressStoppedTool =
-                    secondaryRemotePeers.TryGetValue(
-                        peer.m_SteamID,
-                        out SecondaryRemotePeer secondary) &&
-                    secondary.ActionExplicitlyStopped &&
-                    IsToolActionState(state, globalState);
-                if (!suppressStoppedTool &&
-                    state != CharAnimState.Idle &&
-                    state != CharAnimState.Walking)
-                {
-                    if (secondary != null)
-                        secondary.ActionExplicitlyStopped = false;
-                    character.SetAnimationState(state, type);
-                    int expectedGlobal = state == CharAnimState.Tool
-                        ? 100 + (int)type
-                        : (int)state;
-                    if (globalState != expectedGlobal)
-                        character.SetGlobalState(globalState);
-                }
-
-                ApplyRemoteOverheadItem(
-                    character,
-                    hasOverhead,
-                    overheadItemJson);
-            }
-            catch (System.Exception ex)
-            {
-                CoopMod.Logger.LogWarning(
-                    $"[MultiPeer] Failed to apply parity action for " +
-                    $"{peer.m_SteamID}: {ex.Message}");
-            }
-        }
-
-        public void ApplyRemoteParityAction(int animState, int itemType, int globalState, Vector2 direction, bool hasOverhead, string overheadItemJson)
-        {
-            if (!IsOnlineCoopEnabled || remotePlayer?.wgo?.components?.character == null)
-                return;
-
-            try
-            {
-                var character = remotePlayer.wgo.components.character;
-
-                if (FishingPresentationSync.Instance?.IsRemoteFishing(remotePlayerSteamID) == true)
-                {
-                    ApplyRemoteOverheadItem(character, hasOverhead, overheadItemJson);
-                    return;
-                }
-                if (direction.sqrMagnitude > 0.0001f)
-                {
-                    remoteDirection = direction;
-                    character.direction = direction;
-                    character.LookAt(direction);
-                    lastAppliedRemoteDirection = direction;
-                }
-
-                CharAnimState previousState = remoteAnimState;
-                ItemDefinition.ItemType previousItemType = remoteAnimItemType;
-                CharAnimState incomingState = (CharAnimState)animState;
-                if (remoteActionExplicitlyStopped &&
-                    IsToolActionState(incomingState, globalState))
-                {
-                    ApplyRemoteOverheadItem(
-                        character,
-                        hasOverhead,
-                        overheadItemJson);
-                    ClearStaleToolVisual(character, remoteIsMoving);
-                    return;
-                }
-
-                if (incomingState != CharAnimState.Idle &&
-                    incomingState != CharAnimState.Walking)
-                {
+                remoteAnimState = state;
+                remoteAnimItemType = type;
+                remoteAnimIsToolActive = active;
+                // Idle/walk snapshots cannot clear an explicit stop; actual
+                // action packets or a non-tool action can start a new action.
+                if (active)
                     remoteActionExplicitlyStopped = false;
-                }
-                remoteAnimState = incomingState;
-                remoteAnimItemType = (ItemDefinition.ItemType)itemType;
-                bool actionChanged =
-                    previousState != remoteAnimState ||
-                    previousItemType != remoteAnimItemType;
-                remoteAnimIsToolActive = remoteAnimState != CharAnimState.Idle &&
-                                         remoteAnimState != CharAnimState.Walking;
-
-                int expectedGlobalState = remoteAnimState == CharAnimState.Tool
-                    ? 100 + (int)remoteAnimItemType
-                    : (int)remoteAnimState;
-
-                if (globalState < 0 || globalState >= 100 || globalState != expectedGlobalState)
-                {
-                    remoteAnimIsToolActive = globalState != 0 && globalState != -1;
-                }
-
-                if (remoteAnimIsToolActive &&
-                    (actionChanged || character.anim_state != remoteAnimState))
-                {
-                    ApplyRemoteAnimationState();
-                }
-
-                if (remoteAnimIsToolActive && globalState != expectedGlobalState)
-                {
-                    character.SetGlobalState(globalState);
-                }
-
-                ApplyRemoteOverheadItem(character, hasOverhead, overheadItemJson);
+                return;
             }
-            catch (System.Exception ex)
-            {
-                CoopMod.Logger.LogWarning($"[OnlineCoopManager] Failed to apply remote parity action: {ex.Message}");
-            }
+
+            if (!secondaryRemotePeers.TryGetValue(peer.m_SteamID,
+                    out SecondaryRemotePeer secondary) || secondary == null)
+                return;
+            if (secondary.ActionExplicitlyStopped && IsToolActionState(state, globalState))
+                return;
+            secondary.Animation = state;
+            secondary.ItemType = type;
+            secondary.ToolAnimationActive = active;
+            if (active)
+                secondary.ActionExplicitlyStopped = false;
         }
 
         /// <summary>
-        /// Applies the reflected action/context phase state from PlayerParitySync so the
-        /// remote avatar keeps the same work/attack timers and world context metadata.
+        /// Handles vanilla SetOverheadItem calls made against an online session
+        /// actor. Vanilla couples that visual setter to local quest checks and
+        /// auto-use against MainGame.me.player, so a remote actor must use the
+        /// reduced side-effect-free projection below instead.
         /// </summary>
-        public void ApplyRemoteRuntimeContext(
-            string zoneId,
-            string subZoneId,
-            bool isInDungeon,
-            int dungeonLevel,
-            string dungeonPresetName,
-            bool controlEnabled,
-            bool toolIsUsing,
-            bool toolPlayingAnimation,
-            bool toolDrivenByAnimEvent,
-            bool toolTargetStateChanged,
-            bool toolTriedToStop,
-            bool toolWasUsing,
-            int toolActionDelay,
-            float toolActionElapsed,
-            int toolCurrentType,
-            long toolTargetUniqueId,
-            string toolTargetObjId,
-            string toolTargetCustomTag,
-            Vector3 toolTargetPosition,
-            bool attackPerforming,
-            int attackType,
-            bool attackAnimBasedTiming,
-            bool attackUsingItem,
-            bool attackSuccessed,
-            float attackStoppedElapsed)
+        internal bool TryHandleSessionActorOverheadSetter(
+            BaseCharacterComponent character,
+            Item item)
         {
-            if (!IsOnlineCoopEnabled || remotePlayer?.wgo?.components?.character == null)
-                return;
+            if (!IsManagedSessionActor(character))
+                return false;
 
             try
             {
-                WorldGameObject remoteWgo = remotePlayer.wgo;
-                BaseCharacterComponent character = remoteWgo.components.character;
-                character.control_enabled = controlEnabled;
-                remoteWgo.cur_zone = zoneId ?? string.Empty;
-                remoteRuntimeZoneId = zoneId ?? string.Empty;
-                remoteRuntimeSubZoneId = subZoneId ?? string.Empty;
-                remoteRuntimeIsInDungeon = isInDungeon;
-                remoteRuntimeDungeonLevel = dungeonLevel;
-                remoteRuntimeDungeonPresetName = dungeonPresetName ?? string.Empty;
+                if (item == null || item.IsEmpty())
+                {
+                    ApplyRemoteOverheadProjection(character, null);
+                    return true;
+                }
 
-                ApplyRemoteToolRuntime(
-                    remoteWgo.components.tool,
-                    toolIsUsing,
-                    toolPlayingAnimation,
-                    toolDrivenByAnimEvent,
-                    toolTargetStateChanged,
-                    toolTriedToStop,
-                    toolWasUsing,
-                    toolActionDelay,
-                    toolActionElapsed,
-                    toolCurrentType,
-                    toolTargetUniqueId,
-                    toolTargetObjId,
-                    toolTargetCustomTag,
-                    toolTargetPosition);
+                if (!TryCreateRemoteOverheadProjection(
+                        item,
+                        out Item projection,
+                        out string error))
+                {
+                    ReportRemoteOverheadRejection(
+                        "Rejected a vanilla session-actor overhead mutation: " +
+                        error);
+                    return true;
+                }
 
-                ApplyRemoteAttackRuntime(
-                    character.attack,
-                    remoteWgo,
-                    attackPerforming,
-                    attackType,
-                    attackAnimBasedTiming,
-                    attackUsingItem,
-                    attackSuccessed,
-                    attackStoppedElapsed);
+                ApplyRemoteOverheadProjection(character, projection);
             }
             catch (System.Exception ex)
             {
-                CoopMod.Logger.LogWarning($"[OnlineCoopManager] Failed to apply remote runtime context: {ex.Message}");
-            }
-        }
-
-        private void ApplyRemoteToolRuntime(
-            ToolComponent tool,
-            bool toolIsUsing,
-            bool toolPlayingAnimation,
-            bool toolDrivenByAnimEvent,
-            bool toolTargetStateChanged,
-            bool toolTriedToStop,
-            bool toolWasUsing,
-            int toolActionDelay,
-            float toolActionElapsed,
-            int toolCurrentType,
-            long toolTargetUniqueId,
-            string toolTargetObjId,
-            string toolTargetCustomTag,
-            Vector3 toolTargetPosition)
-        {
-            if (tool == null)
-                return;
-
-            if (remoteActionExplicitlyStopped)
-            {
-                toolIsUsing = false;
-                toolPlayingAnimation = false;
-                toolDrivenByAnimEvent = false;
-                toolTargetStateChanged = false;
-                toolTriedToStop = false;
-                toolWasUsing = false;
-                toolActionDelay = 0;
-                toolActionElapsed = -1f;
-                toolCurrentType = (int)ItemDefinition.ItemType.None;
-                toolTargetUniqueId = -1L;
-                toolTargetObjId = string.Empty;
-                toolTargetCustomTag = string.Empty;
+                ReportRemoteOverheadRejection(
+                    "Failed to apply a session-actor overhead projection: " +
+                    ex.GetType().Name);
             }
 
-            WorldGameObject target = ResolveRuntimeTarget(toolTargetUniqueId, toolTargetCustomTag, toolTargetObjId, toolTargetPosition);
-            SetRuntimeField(tool, GetRemoteToolTargetObjField(), target);
-            SetRuntimeField(tool, GetRemoteToolIsUsingField(), toolIsUsing);
-            SetRuntimeField(tool, GetRemoteToolPlayingAnimationField(), toolPlayingAnimation);
-            SetRuntimeField(tool, GetRemoteToolDrivenByAnimEventField(), toolDrivenByAnimEvent);
-            SetRuntimeField(tool, GetRemoteToolTargetStateChangedField(), toolTargetStateChanged);
-            SetRuntimeField(tool, GetRemoteToolTriedToStopField(), toolTriedToStop);
-            SetRuntimeField(tool, GetRemoteToolWasUsingField(), toolWasUsing);
-            SetRuntimeField(tool, GetRemoteToolActionDelayField(), toolActionDelay);
-            SetRuntimeField(tool, GetRemoteToolActionStartTimeField(), toolActionElapsed >= 0f ? Time.time - toolActionElapsed : -1f);
-            SetRuntimeField(tool, GetRemoteToolCurrentToolField(), (ItemDefinition.ItemType)toolCurrentType);
+            // Once the target is known to be a remote/session actor, always skip
+            // the side-effectful vanilla body even when projection fails.
+            return true;
         }
 
-        private void ApplyRemoteAttackRuntime(
-            BaseCharacterAttack attack,
-            WorldGameObject remoteWgo,
-            bool attackPerforming,
-            int attackType,
-            bool attackAnimBasedTiming,
-            bool attackUsingItem,
-            bool attackSuccessed,
-            float attackStoppedElapsed)
+        /// <summary>
+        /// Preserves the separate carried-item visual when vanilla clears tool
+        /// graphics. The original zero-tool branch reads the logical
+        /// overhead_item field, which intentionally remains empty for a session
+        /// actor, and then invokes the side-effectful overhead setter.
+        /// </summary>
+        internal bool TryHandleSessionActorToolGraphics(
+            BaseCharacterComponent character,
+            int toolNumber)
         {
-            if (attack == null)
-                return;
-
-            attack.cur_attack_type = attackType;
-            SetRuntimeField(attack, GetRemoteAttackPerformingField(), attackPerforming);
-            SetRuntimeField(attack, GetRemoteAttackAnimBasedTimingField(), attackAnimBasedTiming);
-            SetRuntimeField(attack, GetRemoteAttackUsingItemField(), attackUsingItem);
-            SetRuntimeField(attack, GetRemoteAttackSuccessedField(), attackSuccessed);
-            SetRuntimeField(attack, GetRemoteAttackStoppedTimeField(), attackStoppedElapsed >= 0f ? Time.time - attackStoppedElapsed : -1f);
+            if (toolNumber != 0 || !IsManagedSessionActor(character))
+                return false;
 
             try
             {
-                var animator = remoteWgo?.components?.animator;
-                if (animator != null)
-                {
-                    animator.SetFloat("attack_type_f", attackType);
-                    animator.SetInteger("attack_type", attackPerforming ? attackType : 0);
-                }
+                ClearRemoteToolGraphics(character);
             }
-            catch
+            catch (System.Exception ex)
             {
+                ReportRemoteOverheadRejection(
+                    "Failed to clear session-actor tool graphics: " +
+                    ex.GetType().Name);
             }
+            return true;
         }
 
-        private static void SetRuntimeField(object target, FieldInfo field, object value)
+        internal bool IsManagedSessionActor(BaseCharacterComponent character)
         {
-            if (target == null || field == null)
-                return;
+            if (character == null)
+                return false;
+            if (sessionActorSpawnDepth > 0)
+                return true;
+            if (remotePlayer?.wgo?.components?.character == character)
+                return true;
 
-            field.SetValue(target, value);
-        }
-
-        private static WorldGameObject ResolveRuntimeTarget(long uniqueId, string customTag, string objId, Vector3 position)
-        {
-            try
+            foreach (SecondaryRemotePeer peer in secondaryRemotePeers.Values)
             {
-                if (uniqueId > 0L)
-                {
-                    WorldGameObject byUniqueId = WorldMap.GetWorldGameObjectByUniqueId(uniqueId, false);
-                    if (byUniqueId != null)
-                        return byUniqueId;
-                }
-
-                if (!string.IsNullOrEmpty(customTag))
-                {
-                    WorldGameObject byTag = WorldMap.GetWorldGameObjectByCustomTag(customTag, true);
-                    if (byTag != null)
-                        return byTag;
-                }
-
-                if (!string.IsNullOrEmpty(objId) && MainGame.me != null)
-                {
-                    WorldGameObject nearest = null;
-                    float nearestDistance = RuntimeTargetResolveDistance * RuntimeTargetResolveDistance;
-                    var objects = WGORegistry.Instance?.SnapshotAll() ?? MainGame.me?.GetListOfWorldObjects();
-                    for (int i = 0; i < objects.Count; i++)
-                    {
-                        WorldGameObject candidate = objects[i];
-                        if (candidate == null || candidate.obj_id != objId)
-                            continue;
-
-                        float distance = (candidate.transform.position - position).sqrMagnitude;
-                        if (distance < nearestDistance)
-                        {
-                            nearestDistance = distance;
-                            nearest = candidate;
-                        }
-                    }
-
-                    return nearest;
-                }
-            }
-            catch
-            {
+                if (peer?.Player?.wgo?.components?.character == character)
+                    return true;
             }
 
-            return null;
+            RedEyeIntroFormationState formation = redEyeIntroFormation;
+            if (formation?.LocalPresentationPlayer?.wgo?.components?.character ==
+                character)
+            {
+                return true;
+            }
+            return false;
         }
-
-        private static FieldInfo GetRemoteToolTargetObjField() => remoteToolTargetObjField ?? (remoteToolTargetObjField = typeof(ToolComponent).GetField("_target_obj", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteToolActionDelayField() => remoteToolActionDelayField ?? (remoteToolActionDelayField = typeof(ToolComponent).GetField("_action_delay", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteToolTargetStateChangedField() => remoteToolTargetStateChangedField ?? (remoteToolTargetStateChangedField = typeof(ToolComponent).GetField("_target_state_changed", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteToolDrivenByAnimEventField() => remoteToolDrivenByAnimEventField ?? (remoteToolDrivenByAnimEventField = typeof(ToolComponent).GetField("_is_driven_by_anim_event", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteToolPlayingAnimationField() => remoteToolPlayingAnimationField ?? (remoteToolPlayingAnimationField = typeof(ToolComponent).GetField("_playing_animation", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteToolIsUsingField() => remoteToolIsUsingField ?? (remoteToolIsUsingField = typeof(ToolComponent).GetField("_is_using_tool", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteToolTriedToStopField() => remoteToolTriedToStopField ?? (remoteToolTriedToStopField = typeof(ToolComponent).GetField("_tried_to_stop", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteToolWasUsingField() => remoteToolWasUsingField ?? (remoteToolWasUsingField = typeof(ToolComponent).GetField("_was_using_tool", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteToolActionStartTimeField() => remoteToolActionStartTimeField ?? (remoteToolActionStartTimeField = typeof(ToolComponent).GetField("_action_start_time", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteToolCurrentToolField() => remoteToolCurrentToolField ?? (remoteToolCurrentToolField = typeof(ToolComponent).GetField("_current_tool", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteAttackPerformingField() => remoteAttackPerformingField ?? (remoteAttackPerformingField = typeof(BaseCharacterAttack).GetField("performing", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteAttackAnimBasedTimingField() => remoteAttackAnimBasedTimingField ?? (remoteAttackAnimBasedTimingField = typeof(BaseCharacterAttack).GetField("anim_based_timing", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteAttackSuccessedField() => remoteAttackSuccessedField ?? (remoteAttackSuccessedField = typeof(BaseCharacterAttack).GetField("successed", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteAttackUsingItemField() => remoteAttackUsingItemField ?? (remoteAttackUsingItemField = typeof(BaseCharacterAttack).GetField("using_item", RuntimeFieldFlags));
-        private static FieldInfo GetRemoteAttackStoppedTimeField() => remoteAttackStoppedTimeField ?? (remoteAttackStoppedTimeField = typeof(BaseCharacterAttack).GetField("_stopped_time", RuntimeFieldFlags));
 
         private void ApplyRemoteOverheadItem(BaseCharacterComponent character, bool hasOverhead, string overheadItemJson)
         {
+            if (PlayerVisualSync.Instance?.OwnsCarryVisual(character) == true) return;
             if (!hasOverhead || string.IsNullOrEmpty(overheadItemJson))
             {
-                if (character.has_overhead)
-                {
-                    character.SetOverheadItem(null);
-                }
+                if (HasRemoteOverheadProjection(character))
+                    ApplyRemoteOverheadProjection(character, null);
                 return;
             }
 
-            Item item = JsonUtility.FromJson<Item>(overheadItemJson);
+            if (!BoundedItemJson.TryDeserialize(
+                    overheadItemJson,
+                    emptyCreatesDefaultItem: false,
+                    ownershipContext:
+                        ItemOwnershipContext.SessionActorProjection,
+                    out Item item,
+                    out string error))
+            {
+                ReportRemoteOverheadRejection(
+                    "Rejected unsafe remote overhead item: " + error);
+                return;
+            }
             if (item == null || item.IsEmpty())
             {
-                if (character.has_overhead)
-                {
-                    character.SetOverheadItem(null);
-                }
+                if (HasRemoteOverheadProjection(character))
+                    ApplyRemoteOverheadProjection(character, null);
                 return;
             }
 
-            Item current = character.GetOverheadItem();
-            if (HasSameOverheadVisual(current, item))
+            if (!TryCreateRemoteOverheadProjection(
+                    item,
+                    out Item projection,
+                    out string projectionError))
             {
+                ReportRemoteOverheadRejection(
+                    "Rejected remote overhead projection: " + projectionError);
                 return;
             }
 
-            character.SetOverheadItem(item);
+            ApplyRemoteOverheadProjection(character, projection);
         }
 
-        private static bool HasSameOverheadVisual(Item current, Item incoming)
+
+        private static void ClearRemoteToolGraphics(
+            BaseCharacterComponent character)
         {
-            if (current == null || incoming == null)
+            if (character == null)
+                return;
+
+            if (character.skin != null)
+                character.skin.weapon = 0;
+            PlayerComponent player = character.player;
+            if (player?.spr_tool != null)
+                player.spr_tool.sprite = null;
+            if (player?.spr_tool_2 != null)
+                player.spr_tool_2.sprite = null;
+            if (player?.light_go != null)
+                player.light_go.SetActive(false);
+
+            // Vanilla SetToolGraphics(0) delegates to SetOverheadItem, which
+            // checks local campaign quests even for a remote proxy. Restore the
+            // separately held reduced visual through the side-effect-free path.
+            SessionActorOverheadProjections.TryGetValue(
+                character,
+                out Item projection);
+            ApplyRemoteOverheadProjection(character, projection);
+        }
+
+        private static bool HasRemoteOverheadProjection(
+            BaseCharacterComponent character)
+        {
+            return character != null &&
+                   SessionActorOverheadProjections.TryGetValue(
+                       character,
+                       out Item projection) &&
+                   projection != null &&
+                   !projection.IsEmpty();
+        }
+
+        private static void ForgetRemoteOverheadProjection(
+            PlayerComponent player)
+        {
+            BaseCharacterComponent character =
+                player?.wgo?.components?.character;
+            if (character != null)
+                SessionActorOverheadProjections.Remove(character);
+        }
+
+        private const int MaxRemoteOverheadDiagnostics = 16;
+        private static readonly HashSet<string> RemoteOverheadDiagnostics =
+            new HashSet<string>(System.StringComparer.Ordinal);
+
+        private static void ReportRemoteOverheadRejection(string reason)
+        {
+            string bounded = string.IsNullOrEmpty(reason)
+                ? "unspecified rejection"
+                : reason.Length <= StateOwnershipPolicy.MaxDiagnosticKeyLength
+                    ? reason
+                    : reason.Substring(
+                        0,
+                        StateOwnershipPolicy.MaxDiagnosticKeyLength);
+            lock (RemoteOverheadDiagnostics)
             {
-                return false;
+                if (RemoteOverheadDiagnostics.Count >=
+                        MaxRemoteOverheadDiagnostics ||
+                    !RemoteOverheadDiagnostics.Add(bounded))
+                {
+                    return;
+                }
             }
 
-            if (!string.Equals(current.id, incoming.id, System.StringComparison.Ordinal))
-            {
-                return false;
-            }
-
-            try
-            {
-                return string.Equals(
-                    current.GetOverheadIcon(),
-                    incoming.GetOverheadIcon(),
-                    System.StringComparison.Ordinal);
-            }
-            catch
-            {
-                // The carried item id already identifies the visual in the normal
-                // item path. Avoid replaying pickup audio merely because optional
-                // icon metadata was unavailable on the remote proxy.
-                return true;
-            }
+            CoopMod.Logger.LogWarning("[OnlineCoop] " + bounded);
         }
         
         // Track remote player movement state
-        private Vector2 remoteDirection = Vector2.down;
-        private bool remoteIsMoving;
+        private Vector2 remoteDirection
+        {
+            get => CompatibilityRemotePeerRecord?.Direction ?? Vector2.down;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.Direction = value; }
+        }
+
+        private bool remoteIsMoving
+        {
+            get => CompatibilityRemotePeerRecord?.Moving == true;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.Moving = value; }
+        }
         private bool lastSentIsMoving;
         private Vector2 lastSentDirection = Vector2.down;
+        // The action pose the last published movement sample carried. A pose
+        // change also goes out on this lane (see PoseChangedSinceLastSample).
+        private int lastSentAnimationState = -1;
+        private int lastSentItemType = -1;
         
         // Track last applied state to avoid resetting every frame
-        private bool lastAppliedRemoteIsMoving;
-        private Vector2 lastAppliedRemoteDirection = Vector2.down;
+        private bool lastAppliedRemoteIsMoving
+        {
+            get => CompatibilityRemotePeerRecord?.AppliedMoving == true;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.AppliedMoving = value; }
+        }
+
+        private Vector2 lastAppliedRemoteDirection
+        {
+            get => CompatibilityRemotePeerRecord?.AppliedDirection ?? Vector2.down;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.AppliedDirection = value; }
+        }
         
         // Smoothing: delay before transitioning to idle (prevents flicker)
-        private float remoteIdleTimer = 0f;
+        private float remoteIdleTimer
+        {
+            get => CompatibilityRemotePeerRecord?.IdleTimer ?? 0f;
+            set { if (CompatibilityRemotePeerRecord is SecondaryRemotePeer record && IsRemotePeerRecordCurrent(record)) record.IdleTimer = value; }
+        }
         private const float IDLE_DELAY = 0.15f; // Wait 150ms before showing idle
         
         // Logging throttle for intro phase to avoid spam
@@ -3537,8 +3279,14 @@ namespace GraveyardKeeperCoop.Network
 
         private void UpdateInternal()
         {
+            long section = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            TickStateReceiverReadiness();
+            GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("OCM.Readiness", section);
+            section = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
             TickStuckControlWatchdog();
+            GameLoadSync.Instance?.TickJoinerIntroPresentation();
             UpdateSessionChatOverlayLifecycle();
+            GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("OCM.Misc", section);
 
             if (!IsOnlineCoopEnabled)
             {
@@ -3551,10 +3299,14 @@ namespace GraveyardKeeperCoop.Network
                 return;
             }
 
+            section = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
             TickSecondaryRemotePeers();
-            
+            GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("OCM.RemotePeers", section);
+
+            section = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
             NpcInteractionSyncPatches.TickRemoteDonkeyStateSync();
             CutsceneSyncPatches.TickRemoteCutsceneSession();
+            GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("OCM.NpcCutscene", section);
 
             // Check if we're in the intro phase OR in a cutscene (control disabled)
             // Both require position sync so remote player follows teleports
@@ -3565,7 +3317,9 @@ namespace GraveyardKeeperCoop.Network
             if (Time.realtimeSinceStartup - lastLobbyCheckTime >= LOBBY_CHECK_INTERVAL)
             {
                 lastLobbyCheckTime = Time.realtimeSinceStartup;
+                section = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
                 bool remoteStillInLobby = IsRemotePlayerInLobby();
+                GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("OCM.LobbyCheck", section);
                 
                 if (!remoteStillInLobby)
                 {
@@ -3665,7 +3419,12 @@ namespace GraveyardKeeperCoop.Network
                 return;
             }
             
-            // Send our position and movement state to remote player
+            section = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            TickLocalAnimationPublication();
+            GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("OCM.AnimPublish", section);
+            section = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+
+            // Send our complete position, movement and action state to remote player
             // During intro phase or cutscene, use 30Hz cap (not per-frame) to catch teleports without flooding
             bool shouldSendNow;
             if (useIntroFollowPositioning || isInCutscene)
@@ -3684,9 +3443,9 @@ namespace GraveyardKeeperCoop.Network
                 // Get movement state from local player
                 Vector2 currentDir = Vector2.down;
                 bool isMoving = false;
-                Vector3 positionDelta = currentPos - lastSentPosition;
+                Vector3 positionDelta = currentPos - lastMovementVelocitySamplePosition;
                 bool scriptedPositionMoving = (useIntroFollowPositioning || isInCutscene) &&
-                                              hasSentPositionSample &&
+                                              hasMovementVelocitySample &&
                                               positionDelta.sqrMagnitude > 0.0004f &&
                                               positionDelta.sqrMagnitude < 128f * 128f;
                 
@@ -3718,36 +3477,28 @@ namespace GraveyardKeeperCoop.Network
                 bool stoppedStateChanged = !isMoving && (isMoving != lastSentIsMoving || 
                                    Vector2.Distance(currentDir, lastSentDirection) > 0.1f ||
                                    Vector3.Distance(currentPos, lastSentPosition) > 0.1f);
-                bool shouldSend = isMoving || stoppedStateChanged || introPositionChanged;
+                bool shouldSend = !hasSentPositionSample || isMoving || stoppedStateChanged || introPositionChanged ||
+                                  PoseChangedSinceLastSample();
+                bool published = !shouldSend;
                 
                 if (shouldSend)
                 {
-                    if (useIntroFollowPositioning)
-                    {
-                        CoopMod.Logger.LogInfo($"[OnlineCoopManager] INTRO sending pos: {currentPos} (lastSent: {lastSentPosition}, delta: {Vector3.Distance(currentPos, lastSentPosition):F2})");
-                    }
-                    
                     Vector2 velocity = isMoving ? CalculateSentPositionVelocity(currentPos) : Vector2.zero;
-                    
-                    Network.SteamP2PManager.Instance?.SendPositionWithState(currentPos, currentDir, isMoving, velocity);
-                    RememberSentPositionSample(currentPos);
-                    lastSentPosition = currentPos;
-                    lastSentIsMoving = isMoving;
-                    lastSentDirection = currentDir;
+                    published = TryPublishLocalMovement(currentPos, currentDir, isMoving, velocity);
                 }
                 
                 // Update throttle timer
-                if (useIntroFollowPositioning || isInCutscene)
+                if (published && (useIntroFollowPositioning || isInCutscene))
                 {
                     lastCutsceneSyncTime = Time.time;
                 }
-                else
+                else if (published)
                 {
                     lastPositionSyncTime = Time.time;
                 }
-                lastKeepAliveTime = Time.realtimeSinceStartup;
+                if (published && shouldSend) lastKeepAliveTime = Time.realtimeSinceStartup;
             }
-            else if (!useIntroFollowPositioning && !isInCutscene && localPlayer != null && 
+            if (!useIntroFollowPositioning && !isInCutscene && localPlayer != null &&
                      Time.realtimeSinceStartup - lastKeepAliveTime >= KEEPALIVE_INTERVAL)
             {
                 // Keepalive: send current position even when idle to prevent heartbeat timeout
@@ -3765,12 +3516,8 @@ namespace GraveyardKeeperCoop.Network
                 
                 Vector2 velocity = isMoving ? CalculateSentPositionVelocity(currentPos) : Vector2.zero;
                 
-                Network.SteamP2PManager.Instance?.SendPositionWithState(currentPos, currentDir, isMoving, velocity);
-                RememberSentPositionSample(currentPos);
-                lastSentPosition = currentPos;
-                lastSentIsMoving = isMoving;
-                lastSentDirection = currentDir;
-                lastKeepAliveTime = Time.realtimeSinceStartup;
+                if (TryPublishLocalMovement(currentPos, currentDir, isMoving, velocity))
+                    lastKeepAliveTime = Time.realtimeSinceStartup;
             }
             
             // Immediate stop packet: when transitioning from moving -> stopped,
@@ -3788,18 +3535,19 @@ namespace GraveyardKeeperCoop.Network
                 {
                     Vector3 currentPos2 = localPlayer.transform.position;
                     Vector2 currentDir2 = localPlayer.wgo?.components?.character?.direction ?? Vector2.down;
-                    Network.SteamP2PManager.Instance?.SendPositionWithState(currentPos2, currentDir2, false, Vector2.zero);
-                    RememberSentPositionSample(currentPos2);
-                    lastSentPosition = currentPos2;
-                    lastSentIsMoving = false;
-                    lastSentDirection = currentDir2;
-                    lastPositionSyncTime = Time.time;
+                    if (TryPublishLocalMovement(currentPos2, currentDir2, false, Vector2.zero))
+                    {
+                        lastPositionSyncTime = Time.time;
+                        lastKeepAliveTime = Time.realtimeSinceStartup;
+                    }
                 }
             }
+            GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("OCM.Movement", section);
             
             // Update remote player position and animation
             if (remotePlayer != null)
             {
+                section = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
                 // Update remote player animation state
                 UpdateRemotePlayerAnimation();
                 
@@ -3813,6 +3561,7 @@ namespace GraveyardKeeperCoop.Network
                     mapPosition,
                     new Color(0.3f, 0.5f, 1f, 1f) // Blue for remote player
                 );
+                GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("OCM.RemoteAnim", section);
             }
         }
 
@@ -3871,36 +3620,17 @@ namespace GraveyardKeeperCoop.Network
                    !LoadingGUI.is_shown;
         }
 
-        private Vector2 CalculateSentPositionVelocity(Vector3 currentPosition)
-        {
-            if (!hasSentPositionSample)
-                return Vector2.zero;
-
-            float elapsed = Time.realtimeSinceStartup - lastSentPositionSampleTime;
-            if (elapsed <= 0.0001f)
-                return Vector2.zero;
-
-            Vector3 delta = currentPosition - lastSentPosition;
-            if (delta.sqrMagnitude > 128f * 128f)
-                return Vector2.zero;
-
-            return new Vector2(delta.x, delta.y) / elapsed;
-        }
-
-        private void RememberSentPositionSample(Vector3 currentPosition)
-        {
-            lastSentPosition = currentPosition;
-            lastSentPositionSampleTime = Time.realtimeSinceStartup;
-            hasSentPositionSample = true;
-        }
-
         private void ResetPositionSyncState()
         {
+            movementReceiverLifetime = new object();
+            ResetMovementPublication();
             lastSentPosition = Vector3.zero;
             lastSentPositionSampleTime = 0f;
             hasSentPositionSample = false;
             lastSentIsMoving = false;
             lastSentDirection = Vector2.down;
+            lastSentAnimationState = -1;
+            lastSentItemType = -1;
             lastReceivedVelocity = Vector2.zero;
             remoteDirection = Vector2.down;
             remoteIsMoving = false;
@@ -3932,9 +3662,17 @@ namespace GraveyardKeeperCoop.Network
             // Drive the cutscene walk-to state machine (independent of remote player position logic)
             TickCutsceneWalk();
             TickObservedCutsceneFollow();
+            RestoreLoweredLocalSpeedWhenFree();
 
             if (UpdateRedEyeIntroFormation())
+            {
+                // The formation owns positions now. Keep the teleport detector's
+                // baseline current, so the formation ending is not mistaken for a
+                // local teleport that snaps the remote avatar beside this player.
+                if (localPlayer != null)
+                    lastLocalPlayerPosition = localPlayer.transform.position;
                 return;
+            }
             
             // Check teleport lock - if active, check for expiry and don't override the teleported position
             if (teleportLockActive)
@@ -4510,11 +4248,21 @@ namespace GraveyardKeeperCoop.Network
         
         /// <summary>
         /// Update the remote player's animation based on received movement state.
-        /// Walk/idle sync runs every frame; tool animations are driven by OnRemotePlayerAnimationReceived.
+        /// Walk/idle sync runs every frame; tool animations are driven by the ordered pose stream.
         /// </summary>
         private void UpdateRemotePlayerAnimation()
         {
-            if (remotePlayer?.wgo?.components?.character == null)
+            // Unity's == also catches a destroyed object (the peer just left); the
+            // C# ?. operator does not.
+            if (remotePlayer == null || remotePlayer.wgo == null)
+                return;
+            TryReplayOrderedPlayerPose(remotePlayer);
+            if (remotePlayer == null || remotePlayer.wgo == null ||
+                remotePlayer.wgo.components?.character == null)
+                return;
+            // LateUpdate owns this pose. A network LookAt here would reach the
+            // animator before LateUpdate corrects it, causing a one-frame turn.
+            if (IsRedEyeFormationPresentationPlayer(remotePlayer))
                 return;
             if (FishingPresentationSync.Instance?.IsRemoteFishing(remotePlayerSteamID) == true)
                 return;
@@ -4532,7 +4280,7 @@ namespace GraveyardKeeperCoop.Network
             }
             
             // If the remote player is currently in a tool/attack animation, don't override with walk/idle.
-            // The tool animation state is managed by OnRemotePlayerAnimationReceived and will be
+            // The tool animation state is managed by the ordered pose stream and will be
             // cleared when the remote player sends Idle or starts moving again.
             if (remoteAnimIsToolActive)
                 return;
@@ -4579,12 +4327,6 @@ namespace GraveyardKeeperCoop.Network
             if (!LobbyGUI.IsMultiplayerSessionActive)
                 return;
 
-            // A host-directed in-game reload deliberately keeps the lobby and manager
-            // alive while the old world is still present. Only the SpawnPlayer postfix
-            // may reopen this gate after the replacement world creates its local player.
-            if (Patches.LocalCoopActivationPatch.IsWaitingForHotReloadSpawn)
-                return;
-            
             if (!MainGame.game_started || MainGame.me?.player == null)
                 return;
             
@@ -4608,10 +4350,11 @@ namespace GraveyardKeeperCoop.Network
                 for (int i = 0; i < memberCount; i++)
                 {
                     CSteamID memberID = SteamMatchmaking.GetLobbyMemberByIndex(lobbyManager.CurrentLobbyID, i);
-                    if (memberID != myID)
+                    if (memberID != myID &&
+                        SteamP2PManager.Instance?.CanPeerParticipateInActiveWorld(memberID) == true)
                     {
-                        EnableAsHost(memberID);
-                        break;
+                        if (EnableAsHost(memberID))
+                            break;
                     }
                 }
             }
@@ -4619,15 +4362,45 @@ namespace GraveyardKeeperCoop.Network
             {
                 // Get the host's Steam ID
                 CSteamID hostID = SteamMatchmaking.GetLobbyOwner(lobbyManager.CurrentLobbyID);
-                EnableAsClient(hostID);
+                if (SteamP2PManager.Instance?.CanPeerParticipateInActiveWorld(hostID) == true)
+                    EnableAsClient(hostID);
             }
         }
         
         private void OnDestroy()
         {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -=
+                OnSceneLoadedForPeerRecords;
             if (_instance == this)
             {
                 _instance = null;
+            }
+        }
+
+        /// <summary>
+        /// The shared sweep for records that refer to the old world root. Only
+        /// a Single-mode load replaces every loaded scene, and the world root
+        /// with them. The game loads its world scene once, additively, and
+        /// streams story areas in and out as additive subscenes, which keep
+        /// the world root, so those loads release nothing here. A save load
+        /// raises no scene event; each store's own world-identity check covers
+        /// it, and peer- and session-scoped stores keep their own boundaries.
+        /// </summary>
+        private static void OnSceneLoadedForPeerRecords(
+            UnityEngine.SceneManagement.Scene scene,
+            UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            if (mode != UnityEngine.SceneManagement.LoadSceneMode.Single)
+                return;
+            try
+            {
+                PeerSessionReleaseHub.Shared.ReleaseAll(
+                    PeerRecordReleaseReason.SceneTransition);
+            }
+            catch (Exception ex)
+            {
+                CoopMod.Logger.LogWarning(
+                    "[MultiPeer] Scene-bound peer record release failed: " + ex);
             }
         }
         
@@ -4722,547 +4495,30 @@ namespace GraveyardKeeperCoop.Network
         // For now this is unconditional: when the request arrives, we go. We'll add "don't disrupt me"
         // conditions (e.g. skip if the local player is in combat / in a menu / very far away) later.
 
-        private bool walkInProgress;
-        private bool bypassNextCutsceneWalkScopeCheck;
-        private Vector3 walkTargetPos;
-        private byte walkTargetFacing;
-        private float walkStartTime;
-        // After arrival, keep re-applying LookAt each frame until this timestamp. The dialogue
-        // cutscene that triggers right after the walk often runs a DialogueActor that snaps the
-        // listener's facing toward the speaker, overriding our one-shot LookAt. Re-stamping the
-        // facing for a short window ensures the walker ends up facing the same direction as
-        // the dialogue leader before dialogue-actor logic quiesces.
-        private float walkFacingHoldUntil;
+        // After arrival, keep re-applying LookAt each frame until this timestamp. The mutable
+        // timer and route state live on the exact presentation token in
+        // ObservedMovementPresentation.cs.
         // The dialogue cutscene that fires immediately after the walk can run a DialogueActor
         // that keeps re-aiming the listener toward the speaker for several seconds. We need
         // to out-stamp it; 4 s covers the opening of most Gerry-style dig-up conversations.
-        private const float WALK_FACING_HOLD_SEC = 4f;
-        private const float WALK_ARRIVAL_DIST = 24f;          // Stop checking facing once within this many world units
-        private const float WALK_TIMEOUT_SEC = 15f;           // Give up driving the walk after this long
-        private const float WALK_SIDE_OFFSET = 48f;           // Stand this far to the side of the digger (about half a tile)
-        private const float WALK_NEAR_THRESHOLD = 200f;       // If already within this distance of digger, don't bother walking
-        // Canonical cutscene walk speed: Flow_GoTo (the flowscript node cutscenes use to move
-        // characters) defaults to 1.2f when no speed is specified. Match that exactly so our
-        // walk-over looks identical to a scripted cutscene walk.
-        private const float CUTSCENE_WALK_SPEED = 1.2f;
-
-        // Stored speed so we can restore it once the cutscene walk finishes
-        private bool walkSpeedStored;
-        private float walkOriginalSpeed;
-
-        // During an observed online cutscene the local player has no local FlowScript to move
-        // them alongside the triggering player. Track that live remote player explicitly.
-        private bool observedCutsceneFollowActive;
-        private CSteamID observedCutsceneFollowSenderID = CSteamID.Nil;
-        private bool observedFollowMoving;
-        private bool observedFollowMovementIssued;
-        private float observedFollowNextCheckTime;
-        private bool observedFollowSpeedStored;
-        private float observedFollowOriginalSpeed;
-        // Stay a few steps behind the initiating player. FollowTarget tracks the
-        // live remote transform instead of completing a series of stale GoTo
-        // destinations, which avoids the visible stop/start cycle.
-        private const float OBSERVED_FOLLOW_DISTANCE = 0.7f * 96f;
-        private const float OBSERVED_FOLLOW_START_DISTANCE = 0.95f * 96f;
-        private const float OBSERVED_FOLLOW_CATCH_UP_START_DISTANCE = 1.25f * 96f;
-        private const float OBSERVED_FOLLOW_CATCH_UP_END_DISTANCE = 1.0f * 96f;
-        private const float OBSERVED_FOLLOW_CHECK_INTERVAL = 0.1f;
-        private const float OBSERVED_FOLLOW_CRUISE_SPEED = 1.4f;
-        private const float OBSERVED_FOLLOW_CATCH_UP_SPEED = 1.8f;
-
-        public void BeginObservedCutsceneFollow(CSteamID senderID)
-        {
-            if (!IsOnlineCoopEnabled || senderID == CSteamID.Nil ||
-                !IsRemotePlayer(senderID))
-            {
-                return;
-            }
-
-            observedCutsceneFollowActive = true;
-            observedCutsceneFollowSenderID = senderID;
-            observedFollowMoving = false;
-            observedFollowMovementIssued = false;
-            observedFollowNextCheckTime = Time.time + 0.1f;
-            CoopMod.Logger.LogInfo($"[CutsceneFollow] Local player will follow {SteamFriends.GetFriendPersonaName(senderID)} for the observed cutscene");
-        }
-
-        public void EndObservedCutsceneFollow(string reason)
-        {
-            if (!observedCutsceneFollowActive &&
-                !observedFollowSpeedStored &&
-                !observedFollowMovementIssued &&
-                !walkInProgress &&
-                !walkSpeedStored)
-            {
-                return;
-            }
-
-            var lp = MainGame.me?.player;
-            var character = lp?.components?.character;
-
-            if (observedFollowMovementIssued || walkInProgress)
-            {
-                try
-                {
-                    character?.StopMovement();
-                    if (character != null)
-                    {
-                        character.player_controlled_by_script = false;
-                        character.astar?.Clear();
-                    }
-                }
-                catch { }
-
-                var body = lp?.GetComponent<Rigidbody2D>();
-                if (body != null)
-                {
-                    body.velocity = Vector2.zero;
-                }
-            }
-
-            RestoreCutsceneWalkSpeed(lp);
-            RestoreObservedFollowSpeed(lp);
-            walkInProgress = false;
-            walkFacingHoldUntil = 0f;
-            observedCutsceneFollowActive = false;
-            observedCutsceneFollowSenderID = CSteamID.Nil;
-            observedFollowMoving = false;
-            observedFollowMovementIssued = false;
-            observedFollowNextCheckTime = 0f;
-            CoopMod.Logger.LogInfo($"[CutsceneFollow] Stopped observed cutscene follow ({reason})");
-        }
-
-        public void StartDeferredCutsceneWalk(CSteamID senderID, Vector3 diggerPos, byte facingByte)
-        {
-            StartCutsceneWalkIgnoringInitialScope(senderID, diggerPos, facingByte);
-        }
-
-        public void StartLiveCutsceneJoinWalk(CSteamID senderID, Vector3 initiatorPos, byte facingByte)
-        {
-            StartCutsceneWalkIgnoringInitialScope(senderID, initiatorPos, facingByte);
-        }
-
-        private void StartCutsceneWalkIgnoringInitialScope(CSteamID senderID, Vector3 targetPos, byte facingByte)
-        {
-            bypassNextCutsceneWalkScopeCheck = true;
-            try
-            {
-                OnCutsceneWalkToReceived(senderID, targetPos, facingByte);
-            }
-            finally
-            {
-                bypassNextCutsceneWalkScopeCheck = false;
-            }
-        }
-
-        private void OnCutsceneWalkToReceived(CSteamID senderID, Vector3 diggerPos, byte facingByte)
-        {
-            if (!IsOnlineCoopEnabled)
-            {
-                CoopMod.Logger.LogInfo("[CutsceneWalk] Ignoring CutsceneWalkTo \u2014 online coop not enabled");
-                return;
-            }
-
-            if (!IsRemotePlayer(senderID))
-            {
-                CoopMod.Logger.LogInfo($"[CutsceneWalk] Ignoring CutsceneWalkTo from unknown sender {senderID}");
-                return;
-            }
-
-            var lp = MainGame.me?.player;
-            if (lp == null)
-            {
-                CoopMod.Logger.LogWarning("[CutsceneWalk] No local player \u2014 cannot walk to cutscene");
-                return;
-            }
-
-            if (!bypassNextCutsceneWalkScopeCheck && NpcInteractionSyncPatches.TryDeferCutsceneWalk(senderID, diggerPos, facingByte))
-            {
-                return;
-            }
-
-            bool bypassScopeCheck = bypassNextCutsceneWalkScopeCheck ||
-                                    NpcInteractionSyncPatches.ShouldBypassCutsceneWalkScopeCheck();
-            if (!bypassScopeCheck && CutsceneSyncPatches.ShouldDeferCutsceneWalk(senderID, diggerPos, facingByte))
-            {
-                return;
-            }
-
-            if (bypassScopeCheck)
-            {
-                CoopMod.Logger.LogInfo("[CutsceneWalk] Bypassing initial scope check for active NPC replay/live cutscene join");
-            }
-
-            // Side offset: pick the side opposite the digger's facing so we don't stand in front of them
-            // staring at the back of their head. For Up/Down facing, stand to the right.
-            // For Left facing, stand to the right of digger; for Right facing, stand to the left.
-            Direction facingDir = (Direction)facingByte;
-            Vector3 sideOffset;
-            switch (facingDir)
-            {
-                case Direction.Left:  sideOffset = new Vector3( WALK_SIDE_OFFSET, 0f, 0f); break;
-                case Direction.Right: sideOffset = new Vector3(-WALK_SIDE_OFFSET, 0f, 0f); break;
-                default:              sideOffset = new Vector3( WALK_SIDE_OFFSET, 0f, 0f); break;
-            }
-
-            walkTargetPos = diggerPos + sideOffset;
-            walkTargetFacing = facingByte;
-            walkStartTime = Time.time;
-
-            float distanceToDigger = Vector3.Distance(lp.transform.position, diggerPos);
-            float distanceToTarget = Vector3.Distance(lp.transform.position, walkTargetPos);
-            CoopMod.Logger.LogInfo($"[CutsceneWalk] Received walk request from {SteamFriends.GetFriendPersonaName(senderID)}. " +
-                                   $"diggerPos={diggerPos}, facing={facingDir}, target={walkTargetPos}, distToDigger={distanceToDigger:F1}, distToTarget={distanceToTarget:F1}");
-
-            // FAST PATH: already standing near the digger -- no need to walk, just face the right way.
-            if (distanceToDigger <= WALK_NEAR_THRESHOLD)
-            {
-                CoopMod.Logger.LogInfo($"[CutsceneWalk] Local player already near digger ({distanceToDigger:F1} <= {WALK_NEAR_THRESHOLD:F1}) -- skipping walk");
-                // Even though we aren't driving a network walk, the cutscene's local FlowScript
-                // may still move this player (e.g. walking alongside Gerry). control_enabled=false
-                // during cutscenes makes the game force the Rigidbody2D to Static, which blocks that
-                // scripted movement too. Apply the same Static->Kinematic workaround as the walk path
-                // so the local script can actually move the player.
-                var skipBody = lp.GetComponent<Rigidbody2D>();
-                if (skipBody != null && skipBody.bodyType == RigidbodyType2D.Static)
-                {
-                    skipBody.bodyType = RigidbodyType2D.Kinematic;
-                    CoopMod.Logger.LogInfo("[CutsceneWalk] Switched Rigidbody2D from Static to Kinematic (skip path) so the cutscene script can still move the local player");
-                }
-                walkInProgress = false;
-                ApplyFacingToLocalPlayer(walkTargetFacing);
-                walkFacingHoldUntil = Time.time + WALK_FACING_HOLD_SEC;
-                return;
-            }
-
-            walkInProgress = true;
-            try
-            {
-                var movement = lp.components?.character;
-                if (movement == null)
-                {
-                    CoopMod.Logger.LogWarning("[CutsceneWalk] Local player has no MovementComponent \u2014 snapping instead of walking");
-                    lp.transform.position = walkTargetPos;
-                    ApplyFacingToLocalPlayer(walkTargetFacing);
-                    walkInProgress = false;
-                    return;
-                }
-
-                // CRITICAL: During cutscenes, control_enabled is false for the local player.
-                // The game's UpdateBodyPhysics sets Rigidbody2D to Static when control_enabled=false
-                // and movement_state=None, which BLOCKS any movement we try to drive. We need to
-                // force the body to Kinematic so MovementComponent.GoTo can actually move us.
-                // (Same workaround used in LocalCoopCutsceneFollower for split-screen cutscenes.)
-                var body = lp.GetComponent<Rigidbody2D>();
-                if (body != null && body.bodyType == RigidbodyType2D.Static)
-                {
-                    body.bodyType = RigidbodyType2D.Kinematic;
-                    CoopMod.Logger.LogInfo("[CutsceneWalk] Switched Rigidbody2D from Static to Kinematic so the cutscene-disabled player can walk");
-                }
-
-                // Slow the player to cinematic walk speed so they walk (not run) over.
-                // We DO NOT use with_cinematic=true on GoTo because that calls CameraTools.PlayCinematics
-                // which would yank the camera off the digger and ruin the cutscene framing.
-                if (lp.data != null && !walkSpeedStored)
-                {
-                    float currentSpeed = lp.data.GetParam("speed", LazyConsts.PLAYER_SPEED);
-                    walkOriginalSpeed = Mathf.Max(currentSpeed, LazyConsts.PLAYER_SPEED);
-                    walkSpeedStored = true;
-                    lp.data.SetParam("speed", CUTSCENE_WALK_SPEED);
-                    CoopMod.Logger.LogInfo($"[CutsceneWalk] Stored speed={walkOriginalSpeed}, set walk speed to {CUTSCENE_WALK_SPEED}");
-                }
-
-                // Use A* pathfinding so the player respects collisions / nav mesh.
-                // from_script=true so the cutscene's control_enabled=false doesn't reject the command.
-                movement.GoTo(new Vector2(walkTargetPos.x, walkTargetPos.y), false, null, null,
-                              false, MovementComponent.GoToMethod.AStar, "", null, true, null);
-                CoopMod.Logger.LogInfo($"[CutsceneWalk] MovementComponent.GoTo dispatched to {walkTargetPos}");
-            }
-            catch (System.Exception ex)
-            {
-                CoopMod.Logger.LogError($"[CutsceneWalk] Failed to start walk: {ex}");
-                walkInProgress = false;
-            }
-        }
-
-        /// <summary>
-        /// Polled from LateUpdate -- snaps facing once the player arrives or times out.
-        /// The cutscene script runs in parallel and may take over movement at any point;
-        /// that's fine, we just stop driving the walk when arrival/timeout fires.
-        /// </summary>
-        private void TickCutsceneWalk()
-        {
-            // Keep stamping facing for a short window after arrival — even if walk already ended —
-            // so the dialogue cutscene's DialogueActor can't pull us into a different direction.
-            if (!walkInProgress && walkFacingHoldUntil > 0f && Time.time < walkFacingHoldUntil)
-            {
-                ApplyFacingToLocalPlayer(walkTargetFacing);
-            }
-            else if (!walkInProgress && walkFacingHoldUntil > 0f)
-            {
-                walkFacingHoldUntil = 0f;
-            }
-
-            if (!walkInProgress) return;
-
-            var lp = MainGame.me?.player;
-            if (lp == null)
-            {
-                RestoreCutsceneWalkSpeed(null);
-                walkInProgress = false;
-                walkFacingHoldUntil = 0f;
-                return;
-            }
-
-            float elapsed = Time.time - walkStartTime;
-            float dist = Vector3.Distance(lp.transform.position, walkTargetPos);
-
-            // Detect "walk actually finished" via MovementComponent state, not just distance.
-            // Pathfinder may route around obstacles and stop far from our target point; when
-            // that happens the distance check never fires and the walker sits there (still facing
-            // whatever direction MovementComponent last set) until WALK_TIMEOUT_SEC elapses —
-            // which is exactly the "waits numerous seconds before facing" symptom.
-            // A brief grace period lets the walk actually start before we start listening for
-            // movement_state == None (otherwise we'd immediately think we're done on frame 1).
-            var character = lp.components?.character;
-            bool movementStopped = false;
-            if (character != null && elapsed > 0.25f)
-            {
-                try
-                {
-                    var ms = character.movement_state;
-                    movementStopped = (ms == MovementComponent.MovementState.None);
-                }
-                catch { }
-            }
-
-            bool arrived = dist <= WALK_ARRIVAL_DIST;
-            bool timedOut = elapsed >= WALK_TIMEOUT_SEC;
-
-            if (arrived || timedOut || movementStopped)
-            {
-                CoopMod.Logger.LogInfo($"[CutsceneWalk] Walk finished (arrived={arrived}, stopped={movementStopped}, timedOut={timedOut}, dist={dist:F1}, elapsed={elapsed:F1}). Snapping facing.");
-                try
-                {
-                    lp.components?.character?.StopMovement();
-                }
-                catch { }
-
-                RestoreCutsceneWalkSpeed(lp);
-
-                ApplyFacingToLocalPlayer(walkTargetFacing);
-                walkFacingHoldUntil = Time.time + WALK_FACING_HOLD_SEC;
-                walkInProgress = false;
-            }
-        }
-
-        private void TickObservedCutsceneFollow()
-        {
-            if (!observedCutsceneFollowActive || walkInProgress || Time.time < observedFollowNextCheckTime)
-            {
-                return;
-            }
-
-            observedFollowNextCheckTime = Time.time + OBSERVED_FOLLOW_CHECK_INTERVAL;
-
-            if (!IsRemotePlayer(observedCutsceneFollowSenderID))
-            {
-                EndObservedCutsceneFollow("remote player changed");
-                return;
-            }
-
-            var lp = MainGame.me?.player;
-            var remote = GetRemotePlayer(observedCutsceneFollowSenderID);
-            if (lp == null || remote == null)
-            {
-                return;
-            }
-
-            Vector3 localPos = lp.transform.position;
-            Vector3 remotePos = remote.transform.position;
-            float distance = Vector2.Distance(localPos, remotePos);
-
-            var character = lp.components?.character;
-            if (character == null)
-            {
-                return;
-            }
-
-            if (observedFollowMoving && character.movement_state == MovementComponent.MovementState.None)
-            {
-                observedFollowMoving = false;
-            }
-
-            if (observedFollowMoving)
-            {
-                ApplyObservedFollowSpeed(lp, distance);
-                return;
-            }
-
-            if (distance > OBSERVED_FOLLOW_START_DISTANCE)
-            {
-                MoveLocalPlayerForObservedCutscene(remote, distance);
-            }
-        }
-
-        private void MoveLocalPlayerForObservedCutscene(WorldGameObject remote, float distanceToRemote)
-        {
-            var lp = MainGame.me?.player;
-            var character = lp?.components?.character;
-            if (lp == null || character == null || remote == null)
-            {
-                return;
-            }
-
-            var body = lp.GetComponent<Rigidbody2D>();
-            if (body != null && body.bodyType == RigidbodyType2D.Static)
-            {
-                body.bodyType = RigidbodyType2D.Kinematic;
-            }
-
-            if (lp.data != null && !observedFollowSpeedStored)
-            {
-                observedFollowOriginalSpeed = lp.data.GetParam("speed", LazyConsts.PLAYER_SPEED);
-                observedFollowSpeedStored = true;
-            }
-            ApplyObservedFollowSpeed(lp, distanceToRemote);
-
-            // Following movement owns facing now; stop the initial walk's facing hold from
-            // forcing a cardinal direction while the player is moving down the road.
-            walkFacingHoldUntil = 0f;
-
-            try
-            {
-                character.FollowTarget(
-                    remote.transform,
-                    OBSERVED_FOLLOW_DISTANCE / 96f,
-                    OnObservedFollowMoveComplete,
-                    false,
-                    "");
-
-                // FollowTarget does not set this flag (unlike GoTo(..., from_script: true)).
-                // Without it, BaseCharacterComponent.UpdatePlayer processes local input while
-                // the player is cutscene-locked; ProcessWork then cancels every Following state
-                // because the Work key is not held.
-                character.player_controlled_by_script = true;
-                observedFollowMoving = true;
-                observedFollowMovementIssued = true;
-                CoopMod.Logger.LogInfo(
-                    $"[CutsceneFollow] Following live remote target " +
-                    $"(distance={distanceToRemote / 96f:F1} units, desired={OBSERVED_FOLLOW_DISTANCE / 96f:F1})");
-            }
-            catch (System.Exception ex)
-            {
-                observedFollowMoving = false;
-                CoopMod.Logger.LogWarning($"[CutsceneFollow] Failed to dispatch follow movement: {ex.Message}");
-            }
-        }
-
-        private void OnObservedFollowMoveComplete()
-        {
-            observedFollowMoving = false;
-        }
-
-        private void ApplyObservedFollowSpeed(WorldGameObject player, float distanceToRemote)
-        {
-            if (player?.data == null)
-            {
-                return;
-            }
-
-            float currentSpeed = player.data.GetParam("speed", LazyConsts.PLAYER_SPEED);
-            bool alreadyCatchingUp = Mathf.Abs(currentSpeed - OBSERVED_FOLLOW_CATCH_UP_SPEED) <= 0.01f;
-            float desiredSpeed = alreadyCatchingUp
-                ? (distanceToRemote > OBSERVED_FOLLOW_CATCH_UP_END_DISTANCE
-                    ? OBSERVED_FOLLOW_CATCH_UP_SPEED
-                    : OBSERVED_FOLLOW_CRUISE_SPEED)
-                : (distanceToRemote > OBSERVED_FOLLOW_CATCH_UP_START_DISTANCE
-                    ? OBSERVED_FOLLOW_CATCH_UP_SPEED
-                    : OBSERVED_FOLLOW_CRUISE_SPEED);
-            if (Mathf.Abs(currentSpeed - desiredSpeed) > 0.01f)
-            {
-                player.data.SetParam("speed", desiredSpeed);
-                CoopMod.Logger.LogInfo(
-                    $"[CutsceneFollow] Follow speed {currentSpeed:F1} -> {desiredSpeed:F1} " +
-                    $"at {distanceToRemote / 96f:F1} units");
-            }
-        }
-
-        private void RestoreObservedFollowSpeed(WorldGameObject player)
-        {
-            if (!observedFollowSpeedStored)
-            {
-                return;
-            }
-
-            WorldGameObject targetPlayer = player ?? MainGame.me?.player;
-            if (targetPlayer?.data != null)
-            {
-                targetPlayer.data.SetParam("speed", observedFollowOriginalSpeed);
-            }
-
-            observedFollowSpeedStored = false;
-        }
-
-        private void RestoreCutsceneWalkSpeed(WorldGameObject player)
-        {
-            if (!walkSpeedStored)
-                return;
-
-            WorldGameObject targetPlayer = player ?? MainGame.me?.player;
-            if (targetPlayer?.data != null)
-            {
-                float restoredSpeed = walkOriginalSpeed > CUTSCENE_WALK_SPEED + 0.05f
-                    ? walkOriginalSpeed
-                    : LazyConsts.PLAYER_SPEED;
-                targetPlayer.data.SetParam("speed", restoredSpeed);
-                CoopMod.Logger.LogInfo($"[CutsceneWalk] Restored original speed={restoredSpeed}");
-            }
-
-            walkSpeedStored = false;
-        }
-
-        private static void ApplyFacingToLocalPlayer(byte facingByte)
-        {
-            try
-            {
-                var character = MainGame.me?.player_char;
-                if (character == null) return;
-
-                Direction dir = (Direction)facingByte;
-                if (dir == Direction.None || dir == Direction.IgnoreDirection || dir == Direction.ToPlayer)
-                {
-                    CoopMod.Logger.LogInfo($"[CutsceneWalk] Skipping facing -- non-cardinal direction {dir}");
-                    return;
-                }
-
-                // LookAt drives ProcessDirection -> SetDirectionVectorForAnimator,
-                // which updates the animator floats AND _anim_direction together. This is
-                // much more durable than stamping the private field via reflection (the
-                // animator would otherwise revert on its next blend update).
-                character.LookAt(dir);
-                CoopMod.Logger.LogDebug($"[CutsceneWalk] LookAt({dir}) applied to local player");
-            }
-            catch (System.Exception ex)
-            {
-                CoopMod.Logger.LogWarning($"[CutsceneWalk] Failed to set facing: {ex.Message}");
-            }
-        }
-
-        private void EnableSecondaryRemotePeers()
-        {
-            nextSecondaryRosterRefreshAt = 0f;
-            RefreshSecondaryRemoteRoster();
-            CoopMod.Logger.LogWarning(
-                "[MultiPeer] Experimental 3-4 player avatar support enabled");
-        }
 
         private void DisableSecondaryRemotePeers()
         {
             staleSecondaryPeerIds.Clear();
-            foreach (SecondaryRemotePeer peer in secondaryRemotePeers.Values)
-                DestroySecondaryRemotePeer(peer);
-            secondaryRemotePeers.Clear();
+            PeerSessionKey selected = remotePeerRecords?.SelectedKey ??
+                default(PeerSessionKey);
+            IReadOnlyList<PeerSessionRecordEntry<SecondaryRemotePeer>> snapshot =
+                remotePeerRecords?.SnapshotOrdered() ??
+                new PeerSessionRecordEntry<SecondaryRemotePeer>[0];
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                PeerSessionKey key = snapshot[i].Key;
+                if (key != selected)
+                    remotePeerRecords.Release(
+                        key,
+                        snapshot[i].Record,
+                        PeerRecordReleaseReason.LobbyExit);
+            }
         }
 
         private void TickSecondaryRemotePeers()
@@ -5281,84 +4537,58 @@ namespace GraveyardKeeperCoop.Network
             }
         }
 
-        private void RefreshSecondaryRemoteRoster()
-        {
-            SteamLobbyManager lobby = SteamLobbyManager.Instance;
-            if (!IsOnlineCoopEnabled || lobby == null || !lobby.IsInLobby ||
-                lobby.CurrentLobbyID == CSteamID.Nil)
-            {
-                return;
-            }
-
-            var present = new HashSet<ulong>();
-            CSteamID local = SteamUser.GetSteamID();
-            int count = SteamMatchmaking.GetNumLobbyMembers(lobby.CurrentLobbyID);
-            for (int i = 0; i < count; i++)
-            {
-                CSteamID member =
-                    SteamMatchmaking.GetLobbyMemberByIndex(lobby.CurrentLobbyID, i);
-                if (member == CSteamID.Nil || member == local ||
-                    member == remotePlayerSteamID)
-                {
-                    continue;
-                }
-
-                present.Add(member.m_SteamID);
-                EnsureSecondaryRemotePeer(member);
-            }
-
-            staleSecondaryPeerIds.Clear();
-            foreach (ulong steamID in secondaryRemotePeers.Keys)
-            {
-                if (!present.Contains(steamID))
-                    staleSecondaryPeerIds.Add(steamID);
-            }
-
-            for (int i = 0; i < staleSecondaryPeerIds.Count; i++)
-                RemoveSecondaryRemotePeer(new CSteamID(staleSecondaryPeerIds[i]));
-        }
-
-        private void EnsureSecondaryRemotePeer(CSteamID steamID)
-        {
-            if (!IsOnlineCoopEnabled || steamID == CSteamID.Nil ||
-                steamID == SteamUser.GetSteamID() || steamID == remotePlayerSteamID ||
-                secondaryRemotePeers.ContainsKey(steamID.m_SteamID) ||
-                !IsCurrentLobbyMember(steamID) || MainGame.me?.player == null)
-            {
-                return;
-            }
-
-            SecondaryRemotePeer peer = SpawnSecondaryRemotePeer(
-                steamID,
-                secondaryRemotePeers.Count + 2);
-            if (peer != null)
-                secondaryRemotePeers[steamID.m_SteamID] = peer;
-        }
-
-        private void RemoveSecondaryRemotePeer(CSteamID steamID)
-        {
-            if (steamID == CSteamID.Nil ||
-                !secondaryRemotePeers.TryGetValue(
-                    steamID.m_SteamID,
-                    out SecondaryRemotePeer peer))
-            {
-                return;
-            }
-
-            secondaryRemotePeers.Remove(steamID.m_SteamID);
-            DestroySecondaryRemotePeer(peer);
-        }
-
-        private SecondaryRemotePeer SpawnSecondaryRemotePeer(
-            CSteamID steamID,
+        private void SpawnSecondaryRemotePeer(
+            SecondaryRemotePeer peer,
             int ordinal)
         {
+            if (peer == null)
+                return;
+
+            remotePeerRecords.RunOwnedCallback(
+                peer.Key,
+                peer,
+                PeerRecordReleaseReason.Cancelled,
+                captured =>
+                {
+                    SpawnSecondaryRemotePeerOwned(captured, ordinal);
+                    return captured.SpawnComplete;
+                });
+        }
+
+        private void SpawnSecondaryRemotePeerOwned(
+            SecondaryRemotePeer peer,
+            int ordinal)
+        {
+            if (!IsRemotePeerRecordCurrent(peer) || peer.Player != null)
+                return;
+
+            peer.SpawnComplete = false;
+            CSteamID steamID = peer.SteamID;
             try
             {
-                PlayerComponent player =
-                    PlayerComponent.SpawnPlayer(is_local_player: false, inventory: null);
+                if (!remotePeerRecords.RunOwnedProducer(
+                        peer.Key,
+                        peer,
+                        PeerRecordReleaseReason.Cancelled,
+                        SpawnSessionActor,
+                        orphan =>
+                        {
+                            if (orphan != null)
+                                Destroy(orphan.gameObject);
+                        },
+                        out PlayerComponent player))
+                {
+                    return;
+                }
+                peer.Player = player;
                 if (player == null)
-                    return null;
+                {
+                    remotePeerRecords.Release(
+                        peer.Key,
+                        peer,
+                        PeerRecordReleaseReason.Cancelled);
+                    return;
+                }
 
                 player.gameObject.name = $"RemotePlayer_{steamID.m_SteamID}";
                 if (player.wgo != null)
@@ -5396,70 +4626,125 @@ namespace GraveyardKeeperCoop.Network
                     player.transform.position = spawnPosition;
 
                 DisableRemoteSimulation(player);
+                if (!IsRemotePeerRecordCurrentOrRelease(peer))
+                    return;
                 CameraTools.RemoveFromCameraTargets(player.transform, 0f);
+                if (!IsRemotePeerRecordCurrentOrRelease(peer))
+                    return;
 
                 ChunkedGameObject chunked = player.GetComponent<ChunkedGameObject>();
                 if (chunked != null)
                     chunked.always_active = true;
 
-                GhostDriver ghost = player.gameObject.AddComponent<GhostDriver>();
+                if (!remotePeerRecords.RunOwnedProducer(
+                        peer.Key,
+                        peer,
+                        PeerRecordReleaseReason.Cancelled,
+                        () => player.gameObject.AddComponent<GhostDriver>(),
+                        orphan =>
+                        {
+                            if (orphan == null)
+                                return;
+                            try { orphan.Disable(); }
+                            finally { Destroy(orphan); }
+                        },
+                        out GhostDriver ghost))
+                {
+                    return;
+                }
+                peer.Ghost = ghost;
+                if (ghost == null)
+                {
+                    remotePeerRecords.Release(
+                        peer.Key,
+                        peer,
+                        PeerRecordReleaseReason.Cancelled);
+                    return;
+                }
                 ghost.Enable();
+                if (!IsRemotePeerRecordCurrentOrRelease(peer))
+                    return;
 
-                var cosmeticsDriver =
-                    player.gameObject.AddComponent<PlayerCosmeticsDriver>();
-                cosmeticsDriver.Initialize();
-                cosmeticsDriver.SetCosmetics(
+                if (!remotePeerRecords.RunOwnedProducer(
+                        peer.Key,
+                        peer,
+                        PeerRecordReleaseReason.Cancelled,
+                        () => player.gameObject.AddComponent<PlayerCosmeticsDriver>(),
+                        orphan => { if (orphan != null) Destroy(orphan); },
+                        out PlayerCosmeticsDriver cosmeticsDriver))
+                {
+                    return;
+                }
+                peer.CosmeticsDriver = cosmeticsDriver;
+                if (cosmeticsDriver == null)
+                {
+                    remotePeerRecords.Release(
+                        peer.Key,
+                        peer,
+                        PeerRecordReleaseReason.Cancelled);
+                    return;
+                }
+                peer.CosmeticsDriver.Initialize();
+                if (!IsRemotePeerRecordCurrentOrRelease(peer))
+                    return;
+                peer.CosmeticsDriver.SetCosmetics(
                     PlayerCosmetics.FromSteamID(steamID.m_SteamID));
-                CosmeticsSync.Instance?.SetRemotePlayerDriver(steamID, cosmeticsDriver);
+                if (!IsRemotePeerRecordCurrentOrRelease(peer))
+                    return;
+                CosmeticsSync.Instance?.SetRemotePlayerDriver(
+                    steamID,
+                    peer.CosmeticsDriver);
+                if (!IsRemotePeerRecordCurrentOrRelease(peer))
+                    return;
                 CosmeticsSync.Instance?.RequestCosmeticsFrom(steamID);
 
                 string name = NameTagManager.GetSteamDisplayName(steamID);
-                GameObject nameTag =
-                    NameTagManager.CreateNameTag(player.gameObject, name);
-                ChatGUI.Instance?.AddRemotePlayer(name, steamID);
-
-                var peer = new SecondaryRemotePeer
+                if (!remotePeerRecords.RunOwnedProducer(
+                        peer.Key,
+                        peer,
+                        PeerRecordReleaseReason.Cancelled,
+                        () => NameTagManager.CreateNameTag(
+                            player.gameObject,
+                            name,
+                            steamID),
+                        DestroyRemotePeerNameTagObject,
+                        out GameObject nameTag))
                 {
-                    SteamID = steamID,
-                    Player = player,
-                    Ghost = ghost,
-                    NameTag = nameTag,
-                    DisplayName = name,
-                    TargetPosition = player.transform.position,
-                    HasPosition = fromSave
-                };
+                    return;
+                }
+                peer.NameTag = nameTag;
+                peer.DisplayName = name;
+                ChatGUI.Instance?.AddRemotePlayer(name, steamID);
+                if (!IsRemotePeerRecordCurrentOrRelease(peer))
+                    return;
+
+                peer.TargetPosition = player.transform.position;
+                peer.HasPosition = fromSave;
+                if (!IsRemotePeerRecordCurrent(peer))
+                {
+                    if (remotePeerRecords.IsHeld(peer.Key, peer))
+                        remotePeerRecords.Release(
+                            peer.Key,
+                            peer,
+                            PeerRecordReleaseReason.AdmissionChanged);
+                    return;
+                }
 
                 CoopMod.Logger.LogInfo(
                     $"[MultiPeer] Spawned remote avatar {name} " +
-                    $"({steamID.m_SteamID}); remote_count={secondaryRemotePeers.Count + 2}");
-                return peer;
+                    $"({steamID.m_SteamID}); remote_count={remotePeerRecords.Count + 1}");
+                peer.SpawnComplete = true;
             }
             catch (System.Exception ex)
             {
                 CoopMod.Logger.LogError(
                     $"[MultiPeer] Failed to spawn peer {steamID.m_SteamID}: {ex}");
-                return null;
+                if (remotePeerRecords.IsHeld(peer.Key, peer))
+                    remotePeerRecords.Release(
+                        peer.Key,
+                        peer,
+                        PeerRecordReleaseReason.Cancelled);
             }
-        }
-
-        private void DestroySecondaryRemotePeer(SecondaryRemotePeer peer)
-        {
-            if (peer == null)
-                return;
-
-            peer.Ghost?.Disable();
-            CosmeticsSync.Instance?.RemoveRemotePlayerDriver(peer.SteamID);
-            if (peer.NameTag != null)
-                NameTagManager.DestroyNameTag(peer.NameTag);
-            if (!string.IsNullOrEmpty(peer.DisplayName))
-                ChatGUI.Instance?.RemoveRemotePlayer(peer.DisplayName);
-            MapGUIPatches.RemoveRemotePlayerIndicator(
-                peer.SteamID.m_SteamID.ToString());
-            if (peer.Player != null)
-                Destroy(peer.Player.gameObject);
-
-            CoopMod.Logger.LogInfo(
-                $"[MultiPeer] Removed remote avatar {peer.SteamID.m_SteamID}");
         }
 
         private bool TryGetSecondaryRemoteSavePosition(
@@ -5468,13 +4753,24 @@ namespace GraveyardKeeperCoop.Network
         {
             position = Vector3.zero;
             if (steamID == CSteamID.Nil ||
-                !secondaryRemotePeers.TryGetValue(
+                !TryGetRemotePeerRecord(
                     steamID.m_SteamID,
-                    out SecondaryRemotePeer peer) ||
-                peer?.Player == null)
+                    out _,
+                    out SecondaryRemotePeer peer))
             {
                 return false;
             }
+
+            return TryGetRemotePeerSavePosition(peer, out position);
+        }
+
+        private bool TryGetRemotePeerSavePosition(
+            SecondaryRemotePeer peer,
+            out Vector3 position)
+        {
+            position = Vector3.zero;
+            if (peer?.Player == null || !IsRemotePeerRecordCurrent(peer))
+                return false;
 
             Vector3 world = peer.HasPosition
                 ? peer.TargetPosition
@@ -5483,106 +4779,6 @@ namespace GraveyardKeeperCoop.Network
             return true;
         }
 
-        private void ApplySecondaryRemoteState(
-            CSteamID senderID,
-            Vector2 direction,
-            bool isMoving,
-            Vector2 velocity)
-        {
-            EnsureSecondaryRemotePeer(senderID);
-            if (!secondaryRemotePeers.TryGetValue(
-                    senderID.m_SteamID,
-                    out SecondaryRemotePeer peer))
-            {
-                return;
-            }
-
-            peer.Velocity = velocity;
-            if (direction.sqrMagnitude > 0.0001f)
-                peer.Direction = direction;
-            peer.Moving = isMoving;
-            if (isMoving)
-            {
-                peer.IdleTimer = 0f;
-                if (peer.ToolAnimationActive ||
-                    peer.Animation == CharAnimState.Tool)
-                {
-                    ClearRemoteWorkAnimation(senderID);
-                }
-            }
-        }
-
-        private void ApplySecondaryRemotePosition(
-            CSteamID senderID,
-            Vector3 position,
-            float timestamp)
-        {
-            EnsureSecondaryRemotePeer(senderID);
-            if (!secondaryRemotePeers.TryGetValue(
-                    senderID.m_SteamID,
-                    out SecondaryRemotePeer peer) ||
-                peer.Player == null)
-            {
-                return;
-            }
-
-            float distance = Vector3.Distance(
-                peer.Player.transform.position,
-                position);
-            peer.TargetPosition = position;
-            if (!peer.HasPosition || distance >= SecondaryTeleportSnapDistance)
-            {
-                peer.Player.transform.position = position;
-                if (peer.Player.wgo != null)
-                    peer.Player.wgo.transform.position = position;
-                peer.Ghost?.ForcePosition(position);
-                peer.HasPosition = true;
-
-                ChunkedGameObject chunked =
-                    peer.Player.GetComponent<ChunkedGameObject>();
-                chunked?.RecalculateChunk();
-                return;
-            }
-
-            peer.Ghost?.PushSnapshot(position, peer.Velocity, timestamp);
-        }
-
-        private void ApplySecondaryRemoteAnimation(
-            CSteamID senderID,
-            int animation,
-            int itemType)
-        {
-            EnsureSecondaryRemotePeer(senderID);
-            if (!secondaryRemotePeers.TryGetValue(
-                    senderID.m_SteamID,
-                    out SecondaryRemotePeer peer))
-            {
-                return;
-            }
-
-            CharAnimState incomingAnimation = (CharAnimState)animation;
-            ItemDefinition.ItemType incomingItemType =
-                (ItemDefinition.ItemType)itemType;
-            BaseCharacterComponent character =
-                peer.Player?.wgo?.components?.character;
-            if (peer.Animation == incomingAnimation &&
-                peer.ItemType == incomingItemType &&
-                character?.anim_state == incomingAnimation &&
-                incomingAnimation != CharAnimState.Idle)
-            {
-                return;
-            }
-
-            peer.Animation = incomingAnimation;
-            peer.ItemType = incomingItemType;
-            peer.ActionExplicitlyStopped =
-                peer.Animation == CharAnimState.Idle ||
-                peer.Animation == CharAnimState.Walking;
-            peer.ToolAnimationActive =
-                peer.Animation != CharAnimState.Idle &&
-                peer.Animation != CharAnimState.Walking;
-            ApplySecondaryAnimationState(peer);
-        }
 
         private static bool IsToolActionState(
             CharAnimState state,
@@ -5591,23 +4787,30 @@ namespace GraveyardKeeperCoop.Network
             return state == CharAnimState.Tool || globalState >= 100;
         }
 
-        private static void ApplySecondaryAnimationState(SecondaryRemotePeer peer)
+        private void ApplySecondaryAnimationState(SecondaryRemotePeer peer)
         {
             BaseCharacterComponent character = peer?.Player?.wgo?.components?.character;
             if (character == null)
                 return;
+            if (IsRedEyeFormationPresentationPlayer(peer.Player) ||
+                FishingPresentationSync.Instance?.IsRemoteFishing(peer.SteamID) == true)
+                return;
 
+            if (TryReplayOrderedPlayerPose(peer.Player)) return;
             character.SetAnimationState(peer.Animation, peer.ItemType);
             if (peer.Animation == CharAnimState.Tool)
                 character.SetToolGraphics((int)peer.ItemType);
             else if (peer.Animation == CharAnimState.Idle)
-                character.SetToolGraphics(0);
+                ClearRemoteToolGraphics(character);
         }
 
-        private static void UpdateSecondaryRemoteAnimation(SecondaryRemotePeer peer)
+        private void UpdateSecondaryRemoteAnimation(SecondaryRemotePeer peer)
         {
+            TryReplayOrderedPlayerPose(peer?.Player);
             BaseCharacterComponent character = peer?.Player?.wgo?.components?.character;
             if (character == null)
+                return;
+            if (IsRedEyeFormationPresentationPlayer(peer.Player))
                 return;
             if (FishingPresentationSync.Instance?.IsRemoteFishing(peer.SteamID) == true)
                 return;
@@ -5735,16 +4938,74 @@ namespace GraveyardKeeperCoop.Network
         private void TickStuckControlWatchdog()
         {
             var pc = MainGame.me?.player_char;
-            if (pc == null) return;
-
-            if (!pc.control_enabled)
+            if (pc == null)
             {
-                if (CutsceneSyncPatches.ShouldKeepLocalPlayerLocked(remotePlayerSteamID))
+                // No character is left for an interrupted death to finish.
+                PlayerDeathTransition.ClearInterrupted();
+                return;
+            }
+            if (!MainGame.game_started)
+            {
+                // Loading disables control on purpose, and the native character is
+                // not complete yet (its control setter throws), so there is
+                // nothing for this safety net to recover until the world starts.
+                stuckControlDisabledSince = -1f;
+                return;
+            }
+
+            // A death that lost its owner is finished here even when another owner has already enabled control while the
+            // character stays marked dead, so it is looked at before the control check. Every exemption below still
+            // comes first: a live death dialog, the joiner hold and a live cutscene or dialogue delay the finish too.
+            bool interruptedDeath = PlayerDeathTransition.HasInterruptedDeath;
+            if (!pc.control_enabled || interruptedDeath)
+            {
+                if (PlayerDeathTransition.IsLocalDeathPending)
                 {
-                    // This is an intentional network cutscene lock, not a stuck control
-                    // state. CutsceneComplete owns the corresponding unlock.
+                    // Waiting for the admitted local death dialog/respawn is
+                    // intentional, even beyond 45 seconds. The death runtime
+                    // owns this lock and expires its actor/world/session lease.
                     stuckControlDisabledSince = -1f;
                     return;
+                }
+                if (GameLoadSync.Instance?.IsHoldingForStateBaselines == true)
+                {
+                    // The joining player's hold for its starting data disabled
+                    // control on purpose. It ends itself, bounded by the
+                    // joiner hold bound, so this net must not unlock it.
+                    stuckControlDisabledSince = -1f;
+                    return;
+                }
+                bool liveLocalDialogue =
+                    DialogueSync.Instance?.HasRecentLocalPresentationActivity() == true &&
+                    OnlineDialoguePatches.HasVisibleLocalDialoguePresentation() &&
+                    (NpcInteractionSyncPatches.IsAuthoritativeNpcAnimationWindowActive() ||
+                     CutsceneSyncPatches.IsAuthoritativeNpcAnimationWindowActive());
+                if (CutsceneSyncPatches.ShouldKeepLocalPlayerLocked(remotePlayerSteamID) ||
+                    liveLocalDialogue)
+                {
+                    // A live admitted local dialogue can exceed 45 seconds too.
+                    // Require a native bubble/menu, a bounded NPC/script lifetime,
+                    // and recent local presentation activity; a stale session flag
+                    // alone must never disable this recovery watchdog forever.
+                    stuckControlDisabledSince = -1f;
+                    return;
+                }
+
+                if (interruptedDeath)
+                {
+                    // Same bound as the control unlock below. The death finishes the native sequence once; it restores
+                    // health, the count, the quest keys and control, and closes the orphaned dialog. It never charges
+                    // the penalty again, and it forgets a death whose world, session or actor was replaced.
+                    try { PlayerDeathTransition.TickInterrupted(Time.realtimeSinceStartup); }
+                    catch (Exception ex)
+                    {
+                        CoopMod.Logger.LogWarning("[OnlineCoopManager] Finishing an interrupted death failed: " + ex.Message);
+                    }
+                    if (pc.control_enabled)
+                    {
+                        stuckControlDisabledSince = -1f;
+                        return;
+                    }
                 }
 
                 if (stuckControlDisabledSince < 0f)
@@ -5754,11 +5015,20 @@ namespace GraveyardKeeperCoop.Network
                 else if (Time.realtimeSinceStartup - stuckControlDisabledSince > 45f)
                 {
                     CoopMod.Logger.LogWarning("[OnlineCoopManager] Player stuck with control disabled for >45s — force-unlocking (safety net)");
-                    pc.control_enabled = true;
-                    if (pc.player_controlled_by_script)
-                        pc.player_controlled_by_script = false;
-                    try { GS.SetPlayerEnable(true, true); } catch { }
+                    // Restart the timer first: a failing unlock is retried after the
+                    // next full interval, never every frame.
                     stuckControlDisabledSince = -1f;
+                    try
+                    {
+                        pc.control_enabled = true;
+                        if (pc.player_controlled_by_script)
+                            pc.player_controlled_by_script = false;
+                        GS.SetPlayerEnable(true, true);
+                    }
+                    catch (Exception ex)
+                    {
+                        CoopMod.Logger.LogWarning("[OnlineCoopManager] Force-unlock failed: " + ex.Message);
+                    }
                 }
             }
             else

@@ -5,10 +5,8 @@
     <RootNamespace>GraveyardKeeperCoop</RootNamespace>
     <ModGuid>com.zlord.graveyardkeeper.coop</ModGuid>
     <ModName>GYK Back From The Grave</ModName>
-    <ModVersion Condition="'$(ModVersion)' == ''">1.2.0</ModVersion>
-    <BepInExPluginVersion Condition="'$(BepInExPluginVersion)' == ''">$(ModVersion)</BepInExPluginVersion>
-    <ModReleaseStage>Beta</ModReleaseStage>
-    <ModDisplayVersion>$(ModVersion) $(ModReleaseStage)</ModDisplayVersion>
+    <ModVersion Condition="'$(ModVersion)' == ''">1.3.0-beta.1</ModVersion>
+    <BepInExPluginVersion Condition="'$(BepInExPluginVersion)' == ''">1.3.0</BepInExPluginVersion>
     <ModAuthor>Your Name</ModAuthor>
     <ModDescription>A cooperative multiplayer mod for Graveyard Keeper, enabling players to work together in managing their graveyard and resources.</ModDescription>
     <Version>$(ModVersion)</Version>
@@ -61,6 +59,10 @@
     </Reference>
     <Reference Include="0Harmony">
       <HintPath>$(BepInExPath)/core/0Harmony.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="Mono.Cecil">
+      <HintPath>$(BepInExPath)/core/Mono.Cecil.dll</HintPath>
       <Private>False</Private>
     </Reference>
     
@@ -172,8 +174,7 @@
       <PluginInfoLines Include="        public const string PLUGIN_NAME = &quot;$(ModName)&quot;%3B" />
       <PluginInfoLines Include="        public const string PLUGIN_VERSION = &quot;$(ModVersion)&quot;%3B" />
       <PluginInfoLines Include="        public const string PLUGIN_LOADER_VERSION = &quot;$(BepInExPluginVersion)&quot;%3B" />
-      <PluginInfoLines Include="        public const string PLUGIN_DISPLAY_VERSION = &quot;$(ModDisplayVersion)&quot;%3B" />
-      <PluginInfoLines Include="        public const string PLUGIN_DISPLAY_NAME = PLUGIN_NAME + &quot; &quot; + PLUGIN_DISPLAY_VERSION%3B" />
+      <PluginInfoLines Include="        public const string PLUGIN_DISPLAY_NAME = PLUGIN_NAME + &quot; &quot; + PLUGIN_VERSION%3B" />
       <PluginInfoLines Include="    }" />
       <PluginInfoLines Include="}" />
       <ModInfoLines Include="name: $(ModName)" />

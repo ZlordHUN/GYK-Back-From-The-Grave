@@ -6,6 +6,8 @@ using UnityEngine;
 using Steamworks;
 using HarmonyLib;
 using GraveyardKeeperCoop.Network;
+using GraveyardKeeperCoop.Multiplayer.Operations;
+using GraveyardKeeperCoop.Multiplayer.Persistence;
 using GraveyardKeeperCoop.Utils;
 
 namespace GraveyardKeeperCoop.Multiplayer
@@ -16,7 +18,7 @@ namespace GraveyardKeeperCoop.Multiplayer
     /// with a higher cadence while the synchronized sleep clock runs at 10x.
     /// Clients receive and apply the time to stay in sync.
     /// </summary>
-    public class GameTimeSync : SyncBehaviour
+    public partial class GameTimeSync : SyncBehaviour
     {
         public static GameTimeSync Instance => GetInstance<GameTimeSync>();
 
@@ -30,11 +32,12 @@ namespace GraveyardKeeperCoop.Multiplayer
         private const float SleepSnapshotRepeatSeconds = 2f;
         private const byte SleepMessageState = 0;
         private const byte SleepMessageSnapshot = 1;
-        private const byte SleepMessageWakeAll = 2;
         private const byte SleepMessageWakeComplete = 3;
+        private const byte SleepStateFrameVersion = SleepSyncAdmissionPolicy.StateVersion;
+        private const byte SleepSnapshotFrameVersion = SleepSyncAdmissionPolicy.SnapshotVersion;
+        private const byte SleepWakeCompleteFrameVersion = SleepSyncAdmissionPolicy.WakeCompleteVersion;
         private const byte SleepRosterTailVersion = 1;
         private const int MaxSleepRosterMembers = 4;
-        private const int MaxCatchUpDaysPerPacket = 14;
         private const float WakeCompletionTimeoutSeconds = 15f;
         private const string RemoteSleepSpriteName = "001_sleep";
         private const string HeroBedTag = "hero_bed";
@@ -46,7 +49,6 @@ namespace GraveyardKeeperCoop.Multiplayer
         private float nextClockSkewDiagnosticAt;
         private float nextSleepRosterCheckAt;
         private float nextSleepSnapshotAt;
-        private static MethodInfo onEndOfDayMethod;
         private static MethodInfo sleepWakeUpMethod;
         private static Sprite remoteSleepSprite;
         private static bool remoteSleepSpriteMissingLogged;
@@ -90,9 +92,16 @@ namespace GraveyardKeeperCoop.Multiplayer
         private readonly Dictionary<ulong, RemoteSleepRendererState> remoteSleepRenderers =
             new Dictionary<ulong, RemoteSleepRendererState>();
         private bool localSleeping;
+        // Counts this machine's bed entries. Personal recovery keys its ledger by it.
+        private ulong localSleepSessionId;
         private bool localReadyToWake;
         private bool fastForwardAuthorized;
         private bool systemWakeInProgress;
+        // Sleep frames share one sequence space per application session. The
+        // retained slot survives sync re-enable inside the same session, so an
+        // older frame cannot be admitted again after the coordinator is reset.
+        private static ActorOperationSessionBinding retainedSleepSession;
+        private static SleepSyncSequenceState retainedSleepSequences;
         private bool sleepClockOwned;
         private bool suppressNextSynchronizedWakeSpeech;
         private bool suppressNextSynchronizedFirstSleepStory;
@@ -111,7 +120,9 @@ namespace GraveyardKeeperCoop.Multiplayer
         private int lastAnnouncedTotal = -1;
         private bool unknownSleepRosterTailLogged;
         private bool invalidSleepRosterTailLogged;
+        private bool staleSleepCycleLogged;
         private bool firstSleepManualWakeBlockedMessageShown;
+        private bool sleepStateBodyUnavailableLogged;
 
         protected override string LogPrefix => "[GameTimeSync]";
 
@@ -134,6 +145,12 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         protected override void OnSyncEnabled()
         {
+            if (!PreservePreparedCampaignWatermark())
+            {
+                ResetClockCatchUp();
+                campaignRecordsRestoreBinding = null;
+            }
+            preserveCampaignWatermarkOnNextEnable = false;
             lastSendTime = 0f;
             nextClockSkewDiagnosticAt = 0f;
             ResetSleepCoordinator(wakeLocal: false);
@@ -141,61 +158,81 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         protected override void OnSyncDisabled()
         {
+            bool preserve = campaignRecordsRestoreBinding != null &&
+                CampaignRecordsBinder.IsBoundTo(campaignRecordsRestoreBinding) &&
+                IsCurrentCampaignRecordsBinding(campaignRecordsRestoreBinding);
+            if (!preserve)
+            {
+                ResetClockCatchUp();
+                campaignRecordsRestoreBinding = null;
+                preserveCampaignWatermarkOnNextEnable = false;
+            }
+            else preserveCampaignWatermarkOnNextEnable = true;
             ResetSleepCoordinator(wakeLocal: true);
         }
 
         private void Update()
         {
-            if (!IsSyncEnabled) return;
-
-            if (!IsOnline) return;
-
-            TickWakeCompletionBarrier();
-            ApplySleepClockPolicy();
-
-            if (!IsHost)
+            long __hotSection = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            try
             {
-                DisableClientAutoTime();
-                return;
+                if (!IsSyncEnabled) return;
+    
+                if (!IsOnline) return;
+    
+                TickWakeCompletionBarrier();
+                ApplySleepClockPolicy();
+    
+                if (!IsHost)
+                {
+                    DisableClientAutoTime();
+                    // A running time-lapse on this machine holds the host's clock out (slice d-cov5j, note EM).
+                    if (!EnvironmentHold.IsHeldFor(EnvironmentHold.ClockKind))
+                        clockCatchUp.Tick();
+                    return;
+                }
+    
+                if (Time.realtimeSinceStartup >= nextSleepRosterCheckAt)
+                {
+                    nextSleepRosterCheckAt =
+                        Time.realtimeSinceStartup + SleepRosterCheckSeconds;
+                    ReconcileHostSleepRoster();
+                }
+    
+                float syncHz = fastForwardAuthorized
+                    ? FastForwardSyncHz
+                    : NormalSyncHz;
+                if (Time.realtimeSinceStartup - lastSendTime < (1f / syncHz)) return;
+    
+                lastSendTime = Time.realtimeSinceStartup;
+                SendTimeSync();
+            
             }
-
-            if (Time.realtimeSinceStartup >= nextSleepRosterCheckAt)
-            {
-                nextSleepRosterCheckAt =
-                    Time.realtimeSinceStartup + SleepRosterCheckSeconds;
-                ReconcileHostSleepRoster();
-            }
-
-            float syncHz = fastForwardAuthorized
-                ? FastForwardSyncHz
-                : NormalSyncHz;
-            if (Time.realtimeSinceStartup - lastSendTime < (1f / syncHz)) return;
-
-            lastSendTime = Time.realtimeSinceStartup;
-            SendTimeSync();
+            finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("Hot.GameTime", __hotSection); }
         }
 
         private void LateUpdate()
         {
-            if (!IsSyncEnabled || !IsOnline || sleepingPeerRoster.Count == 0)
-                return;
-
-            ReapplyAllRemoteSleepPresentations();
+            long __hotSection = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            try
+            {
+                if (!IsSyncEnabled || !IsOnline || sleepingPeerRoster.Count == 0)
+                    return;
+    
+                ReapplyAllRemoteSleepPresentations();
+            
+            }
+            finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("Hot.GameTimeLate", __hotSection); }
         }
 
         public void SendTimeSync()
         {
-            if (MainGame.me == null || MainGame.me.save == null || TimeOfDay.me == null) return;
-
-            int day = MainGame.me.save.day;
-            float timeK = TimeOfDay.me.GetTimeK();
-
-            SteamP2PManager.Instance?.BroadcastTimeSync(day, timeK);
+            TryBroadcastHostClock(out _, out _);
         }
 
         public bool IsLocalSleeping => localSleeping;
-        public bool IsLocalSleepWaitingForParty =>
-            IsSyncEnabled && IsOnline && localSleeping && !fastForwardAuthorized;
+        public bool IsFastForwardAuthorized => fastForwardAuthorized;
+        public ulong LocalSleepSessionId => localSleepSessionId;
         public bool IsSystemWakeInProgress => systemWakeInProgress;
 
         public bool IsPeerSleeping(CSteamID peer)
@@ -227,6 +264,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             suppressNextSynchronizedFirstSleepStory = false;
             firstSleepManualWakeBlockedMessageShown = false;
             localSleeping = true;
+            localSleepSessionId++;
             localReadyToWake = false;
             fastForwardAuthorized = false;
             ApplySleepClockPolicy();
@@ -397,39 +435,82 @@ namespace GraveyardKeeperCoop.Multiplayer
                 byte messageType = reader.ReadByte();
                 if (messageType == SleepMessageState)
                 {
-                    if (!IsHost || reader.Remaining < 2 ||
-                        OnlineCoopManager.Instance?.IsRemotePlayer(senderID) != true)
+                    if (!SleepSyncAdmissionPolicy.AdmitsState(
+                            IsHost,
+                            OnlineCoopManager.Instance?.IsRemotePlayer(senderID) == true,
+                            reader.Remaining))
                     {
                         return;
                     }
 
+                    // Layout: version, sequenced clock body, flags. An older
+                    // layout fails the version or the exact length above.
+                    if (reader.ReadByte() != SleepStateFrameVersion ||
+                        !TimeSyncCodec.TryReadBody(ref reader, out TimeSyncMessage stateBody))
+                        return;
+
                     bool sleeping = reader.ReadBool();
                     bool readyToWake = reader.ReadBool();
-                    SetHostSleepState(senderID, sleeping, readyToWake);
-                    EvaluateHostSleepState(forceBroadcast: true);
+                    // A frame from another session, or one not above the sender's
+                    // floor, changes nothing. So does a repeated or unchanged
+                    // frame, which sends nothing; a real change is broadcast at
+                    // once (S13i).
+                    if (!TryAdmitMemberSleepBody(senderID, stateBody))
+                        return;
+                    if (SetHostSleepState(senderID, sleeping, readyToWake))
+                        EvaluateHostSleepState(forceBroadcast: true);
                     return;
                 }
 
                 if (messageType == SleepMessageWakeComplete)
                 {
-                    if (!IsHost || reader.Remaining < 4 ||
-                        OnlineCoopManager.Instance?.IsRemotePlayer(senderID) != true)
+                    if (!SleepSyncAdmissionPolicy.AdmitsWakeComplete(
+                            IsHost,
+                            OnlineCoopManager.Instance?.IsRemotePlayer(senderID) == true,
+                            reader.Remaining))
                     {
                         return;
                     }
 
-                    HandleRemoteWakeCompletion(
-                        senderID,
-                        reader.ReadUInt32());
+                    if (reader.ReadByte() != SleepWakeCompleteFrameVersion ||
+                        !TimeSyncCodec.TryReadBody(ref reader, out TimeSyncMessage completeBody))
+                        return;
+
+                    // The cycle names the sleep this completes; a completion for
+                    // another cycle is refused by HandleRemoteWakeCompletion.
+                    uint completedCycle = reader.ReadUInt32();
+                    if (!TryAdmitMemberSleepBody(senderID, completeBody))
+                        return;
+                    HandleRemoteWakeCompletion(senderID, completedCycle);
                     return;
                 }
 
-                if (IsHost || !IsExpectedHost(senderID))
+                if (messageType == SleepMessageWakeAll)
+                {
+                    HandleWakeAllMessageAdmission(senderID, ref reader);
                     return;
+                }
 
                 if (messageType == SleepMessageSnapshot)
                 {
-                    if (reader.Remaining < 13)
+                    if (!SleepSyncAdmissionPolicy.AdmitsSnapshot(
+                            IsHost, IsExpectedHost(senderID), reader.Remaining))
+                        return;
+
+                    // Layout: version, sequenced clock body, counts, then an
+                    // optional roster tail. An older layout fails the version or
+                    // the minimum length above.
+                    if (reader.ReadByte() != SleepSnapshotFrameVersion ||
+                        !TimeSyncCodec.TryReadBody(ref reader, out TimeSyncMessage snapshotBody))
+                        return;
+
+                    // The payload and its optional roster tail read the Steam
+                    // lobby. Pin the accepted client session and its activated
+                    // world before those callback-capable queries.
+                    if (!TryCaptureSleepSessionAuthority(
+                            senderID,
+                            ActorOperationSessionRole.Client,
+                            out SleepSessionAuthority authority))
                         return;
 
                     int sleeping = reader.ReadInt32();
@@ -441,39 +522,21 @@ namespace GraveyardKeeperCoop.Multiplayer
                             ref reader,
                             sleeping,
                             total);
+
+                    // The roster tail just queried lobby membership. Apply the
+                    // parsed snapshot only while the same session, actor,
+                    // owner and world generation are still live. The host's
+                    // sequence floor advances only then; the cycle check follows.
+                    if (!IsSleepSessionAuthorityCurrent(authority) ||
+                        !TryAdmitSnapshotSleepBody(senderID, snapshotBody))
+                        return;
+
                     ApplySleepSnapshot(
                         sleeping,
                         total,
                         fastForward,
                         cycle,
                         sleepingPeers);
-                }
-                else if (messageType == SleepMessageWakeAll)
-                {
-                    if (reader.Remaining < 4)
-                        return;
-
-                    sleepCycle = reader.ReadUInt32();
-                    PrepareLocalWakeCompletion(sleepCycle);
-                    // Newer hosts append the exact clock captured for the wake.
-                    // Keeping it as an optional tail preserves compatibility with
-                    // older four-byte WakeAll payloads while ensuring this client's
-                    // SleepGUI autosave records the host's authoritative timestamp.
-                    if (reader.Remaining >= 8)
-                    {
-                        int finalDay = reader.ReadInt32();
-                        float finalTimeK = reader.ReadFloat();
-                        if (reader.Remaining >= 4)
-                        {
-                            uint finalClockSequence = reader.ReadUInt32();
-                            SteamP2PManager.Instance?
-                                .RecordAppliedTimeSyncSequence(
-                                    senderID,
-                                    finalClockSequence);
-                        }
-                        ApplyAuthoritativeTime(finalDay, finalTimeK);
-                    }
-                    ApplySynchronizedWake();
                 }
             }
             catch (Exception ex)
@@ -521,6 +584,9 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return null;
             }
 
+            // The host's roster is checked against everyone Steam lists, not
+            // only the members this peer still counts: this peer may already
+            // have released a member that the host still counts.
             if (!TryGetLobbyMembers(out HashSet<ulong> lobbyMembers))
                 return null;
 
@@ -560,6 +626,9 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (!IsHost)
                 return;
 
+            // The floor belongs to the member's connection; release it on leave.
+            retainedSleepSequences?.Forget(peer.m_SteamID);
+
             if (hostSleepStates.Remove(peer.m_SteamID))
                 EvaluateHostSleepState(forceBroadcast: true);
             if (wakeCompletionBarrierActive &&
@@ -585,32 +654,172 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            using (var writer = new MsgWriter(Op.SleepSync, 4))
+            // Nothing is sent when no admitted session or clock sample exists:
+            // the host's record stays as it was rather than guessing a sequence.
+            if (!TryBuildSleepClockBody(ActorOperationSessionRole.Client, out TimeSyncMessage body))
+            {
+                if (!sleepStateBodyUnavailableLogged)
+                {
+                    sleepStateBodyUnavailableLogged = true;
+                    CoopMod.Logger.LogWarning(
+                        "[SleepSync] Could not send sleep state: no admitted session or clock sample; the host will not see it");
+                }
+                return;
+            }
+
+            using (var writer = new MsgWriter(Op.SleepSync, SleepSyncAdmissionPolicy.StateBytes + 2))
             {
                 writer.Write(SleepMessageState);
+                writer.Write(SleepSyncAdmissionPolicy.StateVersion);
+                TimeSyncCodec.WriteBody(writer, body);
                 writer.Write(localSleeping);
                 writer.Write(localReadyToWake);
                 SteamP2PManager.Instance?.SendToHost(writer.ToArray());
             }
         }
 
-        private void SetHostSleepState(
+        // The current application session for this role, or null when the lobby
+        // binding, role or local identity is missing. Lookups are callback-free.
+        private static bool TryGetSleepSessionBinding(
+            ActorOperationSessionRole role,
+            out ActorOperationSessionBinding session)
+        {
+            session = null;
+            SteamLobbyManager lobby = SteamLobbyManager.Instance;
+            if (!SteamManager.Initialized || lobby == null || !lobby.IsInLobby)
+                return false;
+
+            ulong lobbyId = lobby.CurrentLobbyID.m_SteamID;
+            if (lobbyId == 0UL ||
+                !ActorOperationSession.TryGetLobbyBinding(lobbyId, out session) ||
+                session == null || session.Role != role ||
+                session.LocalActorSteamId != SteamUser.GetSteamID().m_SteamID)
+            {
+                session = null;
+                return false;
+            }
+
+            return true;
+        }
+
+        // The sequence space of one session. A different session (lobby, host,
+        // local actor, epoch or role) starts a fresh space; the same one is kept.
+        private static bool TryBindSleepSequences(
+            ActorOperationSessionBinding session,
+            out SleepSyncSequenceState sequences)
+        {
+            sequences = null;
+            if (session == null)
+                return false;
+
+            if (retainedSleepSequences == null ||
+                retainedSleepSession == null ||
+                retainedSleepSession.LobbyId != session.LobbyId ||
+                retainedSleepSession.HostSteamId != session.HostSteamId ||
+                retainedSleepSession.LocalActorSteamId != session.LocalActorSteamId ||
+                retainedSleepSession.Epoch != session.Epoch ||
+                retainedSleepSession.Role != session.Role)
+            {
+                retainedSleepSession = session;
+                retainedSleepSequences = new SleepSyncSequenceState();
+            }
+
+            sequences = retainedSleepSequences;
+            return true;
+        }
+
+        // The sender's own clock sample, read without publishing anything. Member
+        // frames carry it only to keep the body identical to WakeAll's; the host
+        // never applies a member's clock.
+        private static bool TryReadLocalSleepClock(out int day, out float timeK)
+        {
+            day = 0;
+            timeK = 0f;
+            GameSave save = MainGame.me?.save;
+            TimeOfDay clock = TimeOfDay.me;
+            if (!MainGame.game_started || save == null || clock == null)
+                return false;
+
+            day = save.day;
+            timeK = clock.GetTimeK();
+            return day >= 0 && !float.IsNaN(timeK) && !float.IsInfinity(timeK) &&
+                timeK >= 0f && timeK <= 1f;
+        }
+
+        // One sequenced clock body for one outgoing sleep frame. Reserves exactly
+        // one sequence number, and only after the session and clock are known.
+        private static bool TryBuildSleepClockBody(
+            ActorOperationSessionRole role,
+            out TimeSyncMessage body)
+        {
+            body = null;
+            if (!TryGetSleepSessionBinding(role, out ActorOperationSessionBinding session) ||
+                !TryReadLocalSleepClock(out int day, out float timeK) ||
+                !TryBindSleepSequences(session, out SleepSyncSequenceState sequences) ||
+                !sequences.TryReserveSend(out uint sequence))
+                return false;
+
+            return TimeSyncMessage.TryCreate(
+                session.LobbyId, session.HostSteamId, session.Epoch,
+                sequence, day, timeK, out body);
+        }
+
+        // Admits a member's sleep frame (state or wake completion) to the host.
+        // The body must name this host's current session, and its sequence must
+        // be above the sender's floor. Nothing is recorded when either fails.
+        private bool TryAdmitMemberSleepBody(CSteamID sender, TimeSyncMessage body)
+        {
+            if (!IsHost || sender == CSteamID.Nil ||
+                !TryGetSleepSessionBinding(ActorOperationSessionRole.Host, out ActorOperationSessionBinding session) ||
+                !SleepSyncAdmissionPolicy.BodyBelongsToSession(
+                    body, session.LobbyId, session.HostSteamId, session.Epoch) ||
+                !TryBindSleepSequences(session, out SleepSyncSequenceState sequences))
+                return false;
+
+            return sequences.TryAcceptFrom(sender.m_SteamID, body.Sequence);
+        }
+
+        // Admits the host's snapshot to a client: the body must name the expected host
+        // and this client's current session, and its sequence must be above the host's floor.
+        private bool TryAdmitSnapshotSleepBody(CSteamID host, TimeSyncMessage body)
+        {
+            if (IsHost || host == CSteamID.Nil ||
+                !TryGetSleepSessionBinding(ActorOperationSessionRole.Client, out ActorOperationSessionBinding session) ||
+                session.HostSteamId != host.m_SteamID ||
+                !SleepSyncAdmissionPolicy.BodyBelongsToSession(
+                    body, session.LobbyId, session.HostSteamId, session.Epoch) ||
+                !TryBindSleepSequences(session, out SleepSyncSequenceState sequences))
+                return false;
+
+            return sequences.TryAcceptFrom(host.m_SteamID, body.Sequence);
+        }
+
+        // True when the host's record of the player changed.
+        private bool SetHostSleepState(
             CSteamID player,
             bool sleeping,
             bool readyToWake)
         {
             if (player == CSteamID.Nil)
-                return;
+                return false;
+
+            bool recorded = hostSleepStates.TryGetValue(
+                player.m_SteamID,
+                out SleepPeerState state);
+            if (!SleepSyncAdmissionPolicy.StateFrameChangesHostState(
+                    recorded && state.Sleeping,
+                    recorded && state.ReadyToWake,
+                    sleeping,
+                    readyToWake))
+                return false;
 
             if (!sleeping)
             {
                 hostSleepStates.Remove(player.m_SteamID);
-                return;
+                return true;
             }
 
-            if (!hostSleepStates.TryGetValue(
-                    player.m_SteamID,
-                    out SleepPeerState state))
+            if (!recorded)
             {
                 state = new SleepPeerState();
                 hostSleepStates[player.m_SteamID] = state;
@@ -618,11 +827,12 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             state.Sleeping = true;
             state.ReadyToWake = readyToWake;
+            return true;
         }
 
         private void ReconcileHostSleepRoster()
         {
-            if (!TryGetLobbyMembers(out HashSet<ulong> members))
+            if (!TryGetCountedSleepMembers(out HashSet<ulong> members))
                 return;
 
             bool changed = false;
@@ -648,7 +858,13 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private void EvaluateHostSleepState(bool forceBroadcast)
         {
-            if (!IsHost || !TryGetLobbyMembers(out HashSet<ulong> members))
+            if (!IsHost ||
+                !TryCaptureSleepSessionAuthority(
+                    SteamUser.GetSteamID(),
+                    ActorOperationSessionRole.Host,
+                    out SleepSessionAuthority authority) ||
+                !TryGetCountedSleepMembers(out HashSet<ulong> members) ||
+                !IsSleepSessionAuthorityCurrent(authority))
                 return;
 
             int sleepingCount = 0;
@@ -698,6 +914,11 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (!force && !changed)
                 return;
 
+            // Each snapshot reserves its own sequence number. Without a clock
+            // sample there is no admitted session to send under, so nothing changes.
+            if (!TryBuildSleepClockBody(ActorOperationSessionRole.Host, out TimeSyncMessage body))
+                return;
+
             lastBroadcastSleeping = sleeping;
             lastBroadcastTotal = total;
             lastBroadcastFastForward = fastForward;
@@ -719,9 +940,11 @@ namespace GraveyardKeeperCoop.Multiplayer
             int rosterCount = sleepingPeers?.Count ?? 0;
             using (var writer = new MsgWriter(
                        Op.SleepSync,
-                       22 + rosterCount * sizeof(ulong)))
+                       SleepSyncAdmissionPolicy.SnapshotBytes + 2 + rosterCount * sizeof(ulong)))
             {
                 writer.Write(SleepMessageSnapshot);
+                writer.Write(SleepSyncAdmissionPolicy.SnapshotVersion);
+                TimeSyncCodec.WriteBody(writer, body);
                 writer.Write(sleeping);
                 writer.Write(total);
                 writer.Write(fastForward);
@@ -748,6 +971,20 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             if (sleeping < 0 || total <= 0 || sleeping > total)
                 return;
+
+            // An older cycle than the one this session holds is stale: refuse it.
+            // A new session or a load resets the cycle to zero first
+            // (ResetSleepCoordinator on sync enable and disable).
+            if (!SleepSyncAdmissionPolicy.AcceptsSnapshotCycle(sleepCycle, cycle))
+            {
+                if (!staleSleepCycleLogged)
+                {
+                    staleSleepCycleLogged = true;
+                    CoopMod.Logger.LogWarning(
+                        $"[SleepSync] Ignored a sleep snapshot of an older cycle ({cycle} < {sleepCycle})");
+                }
+                return;
+            }
 
             sleepCycle = cycle;
             fastForwardAuthorized = fastForward && localSleeping;
@@ -1574,9 +1811,19 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private void SendWakeCompletion(uint cycle)
         {
-            using (var writer = new MsgWriter(Op.SleepSync, 8))
+            // The cycle names the sleep being completed; the body names the session.
+            if (!TryBuildSleepClockBody(ActorOperationSessionRole.Client, out TimeSyncMessage body))
+            {
+                CoopMod.Logger.LogWarning(
+                    $"[SleepSync] Could not send wake completion for cycle {cycle}: no admitted session");
+                return;
+            }
+
+            using (var writer = new MsgWriter(Op.SleepSync, SleepSyncAdmissionPolicy.WakeCompleteBytes + 2))
             {
                 writer.Write(SleepMessageWakeComplete);
+                writer.Write(SleepSyncAdmissionPolicy.WakeCompleteVersion);
+                TimeSyncCodec.WriteBody(writer, body);
                 writer.Write(cycle);
                 SteamP2PManager.Instance?.SendToHost(writer.ToArray());
             }
@@ -1611,7 +1858,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
 
             bool timedOut = false;
-            if (TryGetLobbyMembers(out HashSet<ulong> members) &&
+            if (TryGetCountedSleepMembers(out HashSet<ulong> members) &&
                 pendingWakeCompletionPeers.Count > 0)
             {
                 var departed = new List<ulong>();
@@ -1697,40 +1944,47 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private void HostWakeEveryone(HashSet<ulong> cycleMembers)
         {
+            // Do not begin a wake barrier without one admitted immutable clock.
+            // Retry through the normal sleep coordinator if capture is unavailable.
+            if (!TryBroadcastHostClock(out var finalClock, out var clockCurrent) || !clockCurrent()) return;
             CoopMod.Logger.LogInfo(
                 "[SleepSync] Every player is fully rested; waking the party");
+            if (!clockCurrent()) return;
             sleepCycle++;
-            BeginHostWakeCompletionBarrier(sleepCycle, cycleMembers);
-            int totalPlayers = cycleMembers?.Count ?? 1;
-            bool hasFinalClock = MainGame.me?.save != null &&
-                                 TimeOfDay.me != null;
-            uint finalClockSequence = 0U;
-            if (hasFinalClock && SteamP2PManager.Instance != null)
+            uint publishedCycle = sleepCycle;
+            object publishedLifetime = clockLifetime;
+            bool wakeStarted = false;
+            try
             {
-                finalClockSequence =
-                    SteamP2PManager.Instance.BroadcastTimeSync(
-                        MainGame.me.save.day,
-                        TimeOfDay.me.GetTimeK());
-            }
-            using (var writer = new MsgWriter(Op.SleepSync, 20))
-            {
-                writer.Write(SleepMessageWakeAll);
-                writer.Write(sleepCycle);
-                if (hasFinalClock)
+                BeginHostWakeCompletionBarrier(publishedCycle, cycleMembers);
+                int totalPlayers = cycleMembers?.Count ?? 1;
+                bool Current() => clockCurrent() && sleepCycle == publishedCycle &&
+                    ReferenceEquals(clockLifetime, publishedLifetime);
+                if (!TimeSyncMessage.EnsureRecordTypeCoverage() || !Current()) return;
+                using (var writer = new MsgWriter(Op.SleepSync, TimeSyncCodec.BodyBytes + 6))
                 {
-                    writer.Write(MainGame.me.save.day);
-                    writer.Write(TimeOfDay.me.GetTimeK());
-                    if (finalClockSequence != 0U)
-                        writer.Write(finalClockSequence);
+                    writer.Write(SleepMessageWakeAll);
+                    writer.Write(publishedCycle);
+                    TimeSyncCodec.WriteBody(writer, finalClock);
+                    if (!TimeSyncMessage.EnsureRecordTypeCoverage() || !Current()) return;
+                    SteamP2PManager.Instance?.BroadcastBinary(writer.ToArray());
                 }
-                SteamP2PManager.Instance?.BroadcastBinary(writer.ToArray());
+                if (!Current()) return;
+                hostSleepStates.Clear();
+                lastBroadcastSleeping = 0;
+                lastBroadcastTotal = totalPlayers;
+                lastBroadcastFastForward = false;
+                wakeStarted = true;
+                ApplySynchronizedWake();
             }
-
-            hostSleepStates.Clear();
-            lastBroadcastSleeping = 0;
-            lastBroadcastTotal = totalPlayers;
-            lastBroadcastFastForward = false;
-            ApplySynchronizedWake();
+            finally
+            {
+                // An interrupted publication must not leave its own half-open
+                // barrier blocking the coordinator, or clear a replacement wake.
+                if (!wakeStarted && ReferenceEquals(clockLifetime, publishedLifetime) &&
+                    sleepCycle == publishedCycle && wakeCompletionCycle == publishedCycle && wakeCompletionBarrierActive)
+                    ClearWakeCompletionBarrier();
+            }
         }
 
         private void ApplySynchronizedWake()
@@ -1828,6 +2082,8 @@ namespace GraveyardKeeperCoop.Multiplayer
             lastAnnouncedTotal = -1;
             unknownSleepRosterTailLogged = false;
             invalidSleepRosterTailLogged = false;
+            staleSleepCycleLogged = false;
+            sleepStateBodyUnavailableLogged = false;
             suppressNextSynchronizedWakeSpeech = false;
             suppressNextSynchronizedFirstSleepStory = false;
             firstSleepManualWakeBlockedMessageShown = false;
@@ -1881,6 +2137,30 @@ namespace GraveyardKeeperCoop.Multiplayer
             }
         }
 
+        /// <summary>
+        /// The members the host's sleep quorum and wake barrier count: everyone
+        /// Steam lists except a member whose session the shared release already
+        /// dropped. Steam keeps a silently lost member listed until its own, much
+        /// longer, timeout; counted, that member would hold the vote until Steam
+        /// drops it.
+        /// </summary>
+        private static bool TryGetCountedSleepMembers(out HashSet<ulong> members)
+        {
+            CSteamID lobby = SteamLobbyManager.Instance?.CurrentLobbyID ?? CSteamID.Nil;
+            if (lobby == CSteamID.Nil)
+            {
+                members = new HashSet<ulong>();
+                return false;
+            }
+
+            SteamP2PManager transport = SteamP2PManager.Instance;
+            return CountedSessionMembers.TryCollect(
+                SteamMatchmaking.GetNumLobbyMembers(lobby),
+                i => SteamMatchmaking.GetLobbyMemberByIndex(lobby, i).m_SteamID,
+                id => transport != null && transport.IsPeerReleased(new CSteamID(id)),
+                out members);
+        }
+
         private static bool TryGetLobbyMembers(out HashSet<ulong> members)
         {
             members = new HashSet<ulong>();
@@ -1898,100 +2178,141 @@ namespace GraveyardKeeperCoop.Multiplayer
             return members.Count > 0;
         }
 
+        /// <summary>
+        /// Pins the accepted application session, local actor, lobby owner and
+        /// activated world generation a sleep-sync frame is admitted under. The
+        /// caller must compare the returned authority again after any
+        /// callback-capable read and before changing sleep state.
+        /// </summary>
+        private static bool TryCaptureSleepSessionAuthority(
+            CSteamID senderId,
+            ActorOperationSessionRole role,
+            out SleepSessionAuthority authority)
+        {
+            authority = default(SleepSessionAuthority);
+
+            SteamLobbyManager lobby = SteamLobbyManager.Instance;
+            CSteamID lobbyId = lobby?.CurrentLobbyID ?? CSteamID.Nil;
+            if (!SteamManager.Initialized || lobby == null ||
+                !lobby.IsInLobby || lobbyId == CSteamID.Nil)
+            {
+                return false;
+            }
+
+            // The passive binding lookup and the two live identity reads are
+            // all folded into the pure capture decision below.
+            ActorOperationSession.TryGetLobbyBinding(
+                lobbyId.m_SteamID,
+                out ActorOperationSessionBinding session);
+            CSteamID localActor = SteamUser.GetSteamID();
+            CSteamID owner = SteamMatchmaking.GetLobbyOwner(lobbyId);
+
+            SteamP2PManager transport = SteamP2PManager.Instance;
+            ulong generation = 0UL;
+            ActorOperationSessionBinding worldSession = null;
+            if (transport != null &&
+                transport.TryGetActiveWorldGenerationNamespace(
+                    out object worldNamespace,
+                    out ulong worldGeneration) &&
+                worldGeneration != 0UL)
+            {
+                generation = worldGeneration;
+                worldSession = worldNamespace as ActorOperationSessionBinding;
+            }
+
+            return SleepSessionAuthority.TryCapture(
+                lobbyId.m_SteamID,
+                localActor.m_SteamID,
+                owner.m_SteamID,
+                senderId.m_SteamID,
+                role,
+                session,
+                generation,
+                worldSession,
+                out authority);
+        }
+
+        /// <summary>
+        /// Re-resolves every identity a sleep-sync frame pinned before its
+        /// callback-capable reads. A missing lobby, session or active world is
+        /// a refusal, never an implicit match.
+        /// </summary>
+        private bool IsSleepSessionAuthorityCurrent(
+            SleepSessionAuthority authority)
+        {
+            bool steamInitialized = SteamManager.Initialized;
+            SteamLobbyManager lobby = SteamLobbyManager.Instance;
+            CSteamID lobbyId = lobby?.CurrentLobbyID ?? CSteamID.Nil;
+            ulong currentLobbyId = lobby != null && lobby.IsInLobby
+                ? lobbyId.m_SteamID
+                : 0UL;
+            SteamP2PManager transport = SteamP2PManager.Instance;
+
+            CSteamID localActor = CSteamID.Nil;
+            CSteamID owner = CSteamID.Nil;
+            ActorOperationSessionBinding session = null;
+            if (steamInitialized && currentLobbyId != 0UL)
+            {
+                localActor = SteamUser.GetSteamID();
+                owner = SteamMatchmaking.GetLobbyOwner(lobbyId);
+                ActorOperationSession.TryGetCurrent(
+                    currentLobbyId,
+                    localActor.m_SteamID,
+                    owner.m_SteamID,
+                    out session,
+                    out _);
+            }
+
+            ulong generation = 0UL;
+            ActorOperationSessionBinding worldSession = null;
+            if (transport != null &&
+                transport.TryGetActiveWorldGenerationNamespace(
+                    out object worldNamespace,
+                    out ulong worldGeneration) &&
+                worldGeneration != 0UL)
+            {
+                generation = worldGeneration;
+                worldSession = worldNamespace as ActorOperationSessionBinding;
+            }
+
+            // Steam identity reads and the world namespace query can invoke
+            // native callbacks. Recheck their exact owners and the session
+            // binding after those reads, using only passive state at this final
+            // boundary immediately before the policy mutation.
+            bool currentSteam = SteamManager.Initialized && steamInitialized;
+            bool currentLobby = currentSteam && lobby != null &&
+                ReferenceEquals(SteamLobbyManager.Instance, lobby) &&
+                lobby.IsInLobby && lobby.CurrentLobbyID.m_SteamID == currentLobbyId;
+            bool currentTransport = transport != null &&
+                ReferenceEquals(SteamP2PManager.Instance, transport);
+            bool currentSession = currentLobby &&
+                ActorOperationSession.TryGetCurrent(
+                    currentLobbyId,
+                    localActor.m_SteamID,
+                    owner.m_SteamID,
+                    out ActorOperationSessionBinding terminalSession,
+                    out _) &&
+                ReferenceEquals(terminalSession, session);
+
+            if (!currentSession || !currentTransport) return false;
+
+            return authority.IsCurrent(new SleepSessionObservation(
+                IsSyncEnabled,
+                IsOnline,
+                IsHost,
+                currentLobbyId,
+                localActor.m_SteamID,
+                owner.m_SteamID,
+                generation,
+                session,
+                worldSession));
+        }
+
         private static bool IsExpectedHost(CSteamID senderID)
         {
             CSteamID lobby = SteamLobbyManager.Instance?.CurrentLobbyID ?? CSteamID.Nil;
             return lobby != CSteamID.Nil &&
                    SteamMatchmaking.GetLobbyOwner(lobby) == senderID;
-        }
-
-        private void OnTimeSyncReceived(CSteamID senderID, int day, float timeK)
-        {
-            if (!IsSyncEnabled) return;
-            if (IsHost) return;
-            if (!IsExpectedHost(senderID)) return;
-            if (MainGame.me == null || MainGame.me.save == null || TimeOfDay.me == null) return;
-
-            float skewMinutes = Mathf.Abs(
-                ((day - MainGame.me.save.day) +
-                 (timeK - TimeOfDay.me.GetTimeK())) * 24f * 60f);
-            if (skewMinutes >= ClockSkewDiagnosticMinutes &&
-                Time.realtimeSinceStartup >= nextClockSkewDiagnosticAt)
-            {
-                nextClockSkewDiagnosticAt =
-                    Time.realtimeSinceStartup +
-                    ClockSkewDiagnosticIntervalSeconds;
-                CoopMod.Logger.LogWarning(
-                    $"[GameTimeSync] Correcting client clock skew of " +
-                    $"{skewMinutes:F1} in-game minutes " +
-                    $"(local={MainGame.me.save.day}:{TimeOfDay.me.GetTimeK():F5}, " +
-                    $"host={day}:{timeK:F5})");
-            }
-
-            ApplyAuthoritativeTime(day, timeK);
-        }
-
-        public static void ApplyAuthoritativeTime(int day, float timeK)
-        {
-            if (MainGame.me == null || MainGame.me.save == null || TimeOfDay.me == null) return;
-
-            int localDay = MainGame.me.save.day;
-            if (day > localDay && EnvironmentEngine.me != null)
-            {
-                int daysToReplay = Mathf.Min(day - localDay, MaxCatchUpDaysPerPacket);
-                MethodInfo method = GetOnEndOfDayMethod();
-
-                for (int i = 0; i < daysToReplay; i++)
-                {
-                    if (method == null)
-                    {
-                        MainGame.me.save.day++;
-                    }
-                    else
-                    {
-                        try
-                        {
-                            method.Invoke(EnvironmentEngine.me, null);
-                        }
-                        catch (Exception ex)
-                        {
-                            CoopMod.Logger.LogWarning($"[GameTimeSync] Failed to replay end-of-day side effects: {ex.Message}");
-                            MainGame.me.save.day++;
-                            break;
-                        }
-                    }
-                }
-
-                if (MainGame.me.save.day != day)
-                {
-                    MainGame.me.save.day = day;
-                }
-            }
-            else if (MainGame.me.save.day != day)
-            {
-                MainGame.me.save.day = day;
-            }
-
-            TimeOfDay.me.SetTimeK(timeK);
-
-            try
-            {
-                EnvironmentEngine.me?.UpdateWeather();
-                GUIElements.me?.hud?.Update();
-            }
-            catch (Exception ex)
-            {
-                CoopMod.Logger.LogWarning($"[GameTimeSync] Failed to refresh time-dependent UI/environment: {ex.Message}");
-            }
-        }
-
-        private static MethodInfo GetOnEndOfDayMethod()
-        {
-            if (onEndOfDayMethod == null)
-            {
-                onEndOfDayMethod = AccessTools.Method(typeof(EnvironmentEngine), "OnEndOfDay");
-            }
-            return onEndOfDayMethod;
         }
 
         private static void DisableClientAutoTime()

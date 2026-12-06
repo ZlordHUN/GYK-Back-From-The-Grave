@@ -44,9 +44,11 @@ namespace GraveyardKeeperCoop.Multiplayer
         private float _jitterEstimate;                   // Exponential moving average of inter-packet jitter
         private float _lastPacketArrivalTime;            // Local time of last packet arrival
         private float _lastPacketInterval;               // Previous inter-packet interval for jitter calc
+        private float _lastAcceptedLocalTime;            // Also includes equal-time coalescing
         
         // Time offset tracking
         private bool _hasTimeOffset;
+        private bool _usesSenderTime;
         private float _timeOffset;
         private float _offsetLerpRate = 0.1f;
         
@@ -70,13 +72,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         public void Enable()
         {
             _isEnabled = true;
-            _hasTimeOffset = false;
-            _buffer.Clear();
-            _smoothVelocity = Vector2.zero;
-            _interpDelay = DEFAULT_INTERP_DELAY;
-            _jitterEstimate = 0f;
-            _lastPacketArrivalTime = 0f;
-            _lastPacketInterval = 0f;
+            ResetPlaybackHistory();
             CoopMod.Logger.LogDebug("[GhostDriver] Enabled");
         }
         
@@ -86,7 +82,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         public void Disable()
         {
             _isEnabled = false;
-            _buffer.Clear();
+            ResetPlaybackHistory();
             CoopMod.Logger.LogDebug("[GhostDriver] Disabled");
         }
         
@@ -97,72 +93,93 @@ namespace GraveyardKeeperCoop.Multiplayer
         
         /// <summary>
         /// Push a new position snapshot received from the network.
-        /// </summary>
-        /// <param name="position">The position received</param>
-        /// <param name="hostTime">The host's Time.time when this position was captured (optional, use local time if not available)</param>
-        /// <summary>
-        /// Push a new position snapshot received from the network.
         /// Uses realtimeSinceStartup for monotonic timing (unaffected by Time.timeScale/pauses).
+        /// An explicitly supplied zero velocity means stopped, not missing.
         /// </summary>
         /// <param name="position">The position received</param>
-        /// <param name="velocity">Velocity from the sender (if available). Fallback: computed locally.</param>
+        /// <param name="velocity">Velocity supplied by the sender, including zero when stopped.</param>
         /// <param name="hostTime">The host's Time.realtimeSinceStartup when captured (or -1 for local time)</param>
         public void PushSnapshot(Vector2 position, Vector2 velocity, float hostTime = -1f)
         {
-            if (!_isEnabled) return;
-            
-            // Use realtimeSinceStartup — monotonic, unaffected by timeScale or pauses
-            float snapshotTime = hostTime >= 0 ? hostTime : Time.realtimeSinceStartup;
+            PushSnapshot(position, velocity, true, hostTime);
+        }
+
+        private void PushSnapshot(Vector2 position, Vector2 velocity, bool hasVelocity, float hostTime)
+        {
+            if (!_isEnabled || !Finite(position) || (hasVelocity && !Finite(velocity)) || !Finite(hostTime)) return;
             float localTime = Time.realtimeSinceStartup;
-            
-            // === Adaptive jitter buffer ===
-            // Track inter-packet arrival timing to measure network jitter
-            if (_lastPacketArrivalTime > 0f)
+            if (!Finite(localTime) || localTime < 0f) return;
+            bool usesSenderTime = hostTime >= 0f;
+            float snapshotTime = usesSenderTime ? hostTime : localTime;
+            // This is an interpolation-history guard, not a network sequence.
+            // Do not mix optional local-time and sender-time APIs within a history.
+            if (_hasTimeOffset && (_usesSenderTime != usesSenderTime || localTime < _lastAcceptedLocalTime)) return;
+            bool replace = false;
+            if (_buffer.Count > 0)
+            {
+                float previousTime = _buffer[_buffer.Count - 1].time;
+                if (snapshotTime < previousTime) return;
+                replace = snapshotTime == previousTime;
+            }
+
+            if (!hasVelocity)
+            {
+                velocity = Vector2.zero;
+                // Equal-time samples share one endpoint. Derive a missing
+                // tangent from the previous DISTINCT time, never a tiny fake dt.
+                int previousIndex = _buffer.Count - (replace ? 2 : 1);
+                if (previousIndex >= 0)
+                {
+                    var previous = _buffer[previousIndex];
+                    double span = (double)snapshotTime - previous.time;
+                    velocity = new Vector2((float)(((double)position.x - previous.position.x) / span),
+                        (float)(((double)position.y - previous.position.y) / span));
+                    if (!Finite(velocity)) return;
+                }
+            }
+
+            var sample = new Sample { time = snapshotTime, position = position, velocity = velocity };
+            if (replace)
+            {
+                // Unity can produce multiple sends in one frame. Keep the latest
+                // endpoint (especially an explicit stop), without treating it as
+                // another timing sample or growing a zero-duration spline segment.
+                _buffer[_buffer.Count - 1] = sample;
+                _lastAcceptedLocalTime = localTime;
+                return;
+            }
+
+            // Prepare timing candidates before changing any receiver state, so
+            // rejected arithmetic cannot poison later valid playback.
+            float jitterEstimate = _jitterEstimate, interpDelay = _interpDelay, lastInterval = _lastPacketInterval;
+            if (_hasTimeOffset)
             {
                 float interval = localTime - _lastPacketArrivalTime;
                 if (_lastPacketInterval > 0f)
                 {
-                    // Jitter = absolute deviation from the previous interval
                     float jitter = Mathf.Abs(interval - _lastPacketInterval);
-                    // Exponential moving average with fast rise, slow decay
                     float alpha = jitter > _jitterEstimate ? 0.3f : JITTER_ADAPT_RATE;
-                    _jitterEstimate = Mathf.Lerp(_jitterEstimate, jitter, alpha);
-                    
-                    // Target delay = 2× jitter estimate, clamped to [50ms, 200ms]
-                    float targetDelay = Mathf.Clamp(_jitterEstimate * 2f, MIN_INTERP_DELAY, MAX_INTERP_DELAY);
-                    _interpDelay = Mathf.Lerp(_interpDelay, targetDelay, JITTER_ADAPT_RATE);
+                    jitterEstimate = Mathf.Lerp(_jitterEstimate, jitter, alpha);
+                    float targetDelay = (float)System.Math.Max(MIN_INTERP_DELAY,
+                        System.Math.Min(MAX_INTERP_DELAY, (double)jitterEstimate * 2d));
+                    interpDelay = Mathf.Lerp(_interpDelay, targetDelay, JITTER_ADAPT_RATE);
                 }
-                _lastPacketInterval = interval;
+                lastInterval = interval;
             }
+            double desiredOffset = (double)snapshotTime - localTime;
+            float offset = (float)(_hasTimeOffset
+                ? _timeOffset + (desiredOffset - _timeOffset) * _offsetLerpRate : desiredOffset);
+            if (!Finite(jitterEstimate) || !Finite(interpDelay) || !Finite(lastInterval) || !Finite(offset)) return;
+
+            _jitterEstimate = jitterEstimate;
+            _interpDelay = interpDelay;
+            _lastPacketInterval = lastInterval;
             _lastPacketArrivalTime = localTime;
-            
-            // Calculate and smooth the time offset
-            float desiredOffset = snapshotTime - localTime;
-            if (!_hasTimeOffset)
-            {
-                _timeOffset = desiredOffset;
-                _hasTimeOffset = true;
-            }
-            else
-            {
-                _timeOffset = Mathf.Lerp(_timeOffset, desiredOffset, _offsetLerpRate);
-            }
-            
-            // If no velocity provided, compute from previous sample (less accurate fallback)
-            if (velocity == Vector2.zero && _buffer.Count > 0)
-            {
-                var last = _buffer[_buffer.Count - 1];
-                float dt = Mathf.Max(0.0001f, snapshotTime - last.time);
-                velocity = (position - last.position) / dt;
-            }
-            
-            // Add sample to buffer
-            _buffer.Add(new Sample
-            {
-                time = snapshotTime,
-                position = position,
-                velocity = velocity
-            });
+            _lastAcceptedLocalTime = localTime;
+            _timeOffset = offset;
+            _hasTimeOffset = true;
+            _usesSenderTime = usesSenderTime;
+            _buffer.Add(sample);
             
             // Keep buffer from growing too large
             if (_buffer.Count > MAX_SAMPLES)
@@ -176,7 +193,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         /// </summary>
         public void PushSnapshot(Vector2 position, float hostTime = -1f)
         {
-            PushSnapshot(position, Vector2.zero, hostTime);
+            PushSnapshot(position, Vector2.zero, false, hostTime);
         }
         
         /// <summary>
@@ -184,6 +201,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         /// </summary>
         public void PushSnapshot(Vector3 position, Vector2 velocity, float hostTime = -1f)
         {
+            if (!Finite(position)) return;
             PushSnapshot(new Vector2(position.x, position.y), velocity, hostTime);
         }
         
@@ -192,17 +210,25 @@ namespace GraveyardKeeperCoop.Multiplayer
         /// </summary>
         public void PushSnapshot(Vector3 position, float hostTime = -1f)
         {
-            PushSnapshot(new Vector2(position.x, position.y), Vector2.zero, hostTime);
+            if (!Finite(position)) return;
+            PushSnapshot(new Vector2(position.x, position.y), Vector2.zero, false, hostTime);
         }
         
         private void Update()
         {
             if (!_isEnabled || _transform == null || !_hasTimeOffset || _buffer.Count == 0)
                 return;
+
+            float localTime = Time.realtimeSinceStartup, deltaTime = Time.unscaledDeltaTime;
+            // No elapsed render time means no movement. Unity's SmoothDamp
+            // may divide by deltaTime on its overshoot path.
+            if (!Finite(localTime) || localTime < _lastAcceptedLocalTime || !Finite(deltaTime) || deltaTime <= 0f) return;
+            Vector3 currentPos = useLocalPosition ? _transform.localPosition : _transform.position;
+            if (!Finite(currentPos)) return;
             
             // Calculate the playback time using realtimeSinceStartup (monotonic, pause-safe)
             // Uses adaptive jitter buffer delay instead of fixed 100ms
-            float playbackTime = Time.realtimeSinceStartup + _timeOffset - _interpDelay;
+            double playbackTime = (double)localTime + _timeOffset - _interpDelay;
             
             // Remove old samples that are too far in the past
             while (_buffer.Count >= 2 && _buffer[1].time < playbackTime - 1.0f)
@@ -224,12 +250,18 @@ namespace GraveyardKeeperCoop.Multiplayer
                 }
             }
             
-            if (indexAfter <= 0)
+            if (indexAfter == 0)
+            {
+                // Playback has not reached the retained history yet. Holding
+                // its first point avoids jumping to the newest point then back.
+                targetPos = _buffer[0].position;
+            }
+            else if (indexAfter < 0)
             {
                 // No future sample found - extrapolate from the last sample
                 // Clamp velocity to max walk speed to prevent overshoot from bad data
                 var lastSample = _buffer[_buffer.Count - 1];
-                float dt = Mathf.Clamp(playbackTime - lastSample.time, 0f, MAX_EXTRAP_SEC);
+                float dt = (float)System.Math.Max(0d, System.Math.Min(MAX_EXTRAP_SEC, playbackTime - lastSample.time));
                 Vector2 clampedVelocity = Vector2.ClampMagnitude(lastSample.velocity, MAX_WALK_SPEED);
                 targetPos = lastSample.position + clampedVelocity * dt;
             }
@@ -239,13 +271,11 @@ namespace GraveyardKeeperCoop.Multiplayer
                 // This uses both position AND velocity at each keyframe for C1-continuous curves
                 var s0 = _buffer[indexAfter - 1];
                 var s1 = _buffer[indexAfter];
-                float span = Mathf.Max(0.0001f, s1.time - s0.time);
-                float t = Mathf.Clamp01((playbackTime - s0.time) / span);
-                targetPos = HermiteInterpolate(s0.position, s0.velocity * span, s1.position, s1.velocity * span, t);
+                double span = (double)s1.time - s0.time;
+                float t = Mathf.Clamp01((float)((playbackTime - s0.time) / span));
+                targetPos = HermiteInterpolate(s0.position, s0.velocity, s1.position, s1.velocity, span, t);
             }
-            
-            // Get current position
-            Vector3 currentPos = useLocalPosition ? _transform.localPosition : _transform.position;
+            if (!Finite(targetPos)) return;
             Vector3 targetPos3D = new Vector3(targetPos.x, targetPos.y, currentPos.z);
             
             // If too far away, snap immediately
@@ -269,14 +299,17 @@ namespace GraveyardKeeperCoop.Multiplayer
             
             // Smooth movement using SmoothDamp with unscaledDeltaTime
             // (unscaled so ghost keeps moving during timeScale changes / pauses)
+            Vector2 smoothVelocity = _smoothVelocity;
             Vector2 smoothedPos = Vector2.SmoothDamp(
                 new Vector2(currentPos.x, currentPos.y),
                 targetPos,
-                ref _smoothVelocity,
+                ref smoothVelocity,
                 adaptiveSmoothTime,
                 Mathf.Infinity,
-                Time.unscaledDeltaTime
+                deltaTime
             );
+            if (!Finite(smoothedPos) || !Finite(smoothVelocity)) return;
+            _smoothVelocity = smoothVelocity;
             
             Vector3 finalPos = new Vector3(smoothedPos.x, smoothedPos.y, currentPos.z);
             
@@ -289,20 +322,21 @@ namespace GraveyardKeeperCoop.Multiplayer
         /// <summary>
         /// Cubic Hermite spline interpolation between two points with tangents.
         /// Produces C1-continuous curves (smooth position AND velocity).
-        /// p0/p1 = positions, m0/m1 = tangents (velocity × span), t = [0,1]
+        /// p0/p1 = positions, v0/v1 = velocities, t = [0,1]. Double
+        /// intermediates avoid overflowing otherwise finite native float inputs.
         /// </summary>
-        private static Vector2 HermiteInterpolate(Vector2 p0, Vector2 m0, Vector2 p1, Vector2 m1, float t)
+        private static Vector2 HermiteInterpolate(Vector2 p0, Vector2 v0, Vector2 p1, Vector2 v1, double span, float t)
         {
-            float t2 = t * t;
-            float t3 = t2 * t;
+            double t2 = (double)t * t;
+            double t3 = t2 * t;
             
             // Hermite basis functions
-            float h00 = 2f * t3 - 3f * t2 + 1f;    // value at p0
-            float h10 = t3 - 2f * t2 + t;           // tangent at p0
-            float h01 = -2f * t3 + 3f * t2;         // value at p1
-            float h11 = t3 - t2;                     // tangent at p1
-            
-            return h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1;
+            double h00 = 2d * t3 - 3d * t2 + 1d;
+            double h10 = t3 - 2d * t2 + t;
+            double h01 = -2d * t3 + 3d * t2;
+            double h11 = t3 - t2;
+            return new Vector2((float)(h00 * p0.x + h10 * v0.x * span + h01 * p1.x + h11 * v1.x * span),
+                (float)(h00 * p0.y + h10 * v0.y * span + h01 * p1.y + h11 * v1.y * span));
         }
         
         /// <summary>
@@ -310,6 +344,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         /// </summary>
         public void ForcePosition(Vector3 position)
         {
+            if (!Finite(position)) return;
             if (_transform != null)
             {
                 if (useLocalPosition)
@@ -318,15 +353,26 @@ namespace GraveyardKeeperCoop.Multiplayer
                     _transform.position = position;
             }
             
-            // Clear buffer and reset all state including adaptive jitter buffer
+            ResetPlaybackHistory();
+        }
+
+        private void ResetPlaybackHistory()
+        {
             _buffer.Clear();
             _hasTimeOffset = false;
+            _usesSenderTime = false;
+            _timeOffset = 0f;
             _smoothVelocity = Vector2.zero;
             _interpDelay = DEFAULT_INTERP_DELAY;
             _jitterEstimate = 0f;
             _lastPacketArrivalTime = 0f;
             _lastPacketInterval = 0f;
+            _lastAcceptedLocalTime = 0f;
         }
+
+        private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+        private static bool Finite(Vector2 value) => Finite(value.x) && Finite(value.y);
+        private static bool Finite(Vector3 value) => Finite(value.x) && Finite(value.y) && Finite(value.z);
         
         /// <summary>
         /// Get current target position (for debugging)

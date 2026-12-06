@@ -1,8 +1,18 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.memory-clouds",
   "campaign": "GameOfCrone",
   "chapter": "RefugeeMemoryCloudsThroughGhostPriest",
+  "playerParameters": [
+    {"key": "gd_zone_s23_is_active", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "has_witchers_eye", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "is_s_ev_14_triggered", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_waiting_amulet_from_s22", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "memory_potion_jaw_use_count", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000},
+    {"key": "memory_potion_mode", "ownership": "shared_campaign", "valueDomain": "integer_enumeration", "minimum": 0, "maximum": 16},
+    {"key": "s16_need_actiavate_event", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "s_ev_19_dialogues_count", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000}
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_s18",
@@ -148,11 +158,11 @@
       "taskId": "s_ev_14_survey_area",
       "activeStates": ["Complete"],
       "playerParamRepairs": [
-        { "key": "s16_need_actiavate_event", "value": 0.0 }
+        { "key": "s16_need_actiavate_event", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [
-        { "key": "has_witchers_eye", "value": 1.0 },
-        { "key": "is_s_ev_14_triggered", "value": 1.0 }
+        { "key": "has_witchers_eye", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "is_s_ev_14_triggered", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -535,7 +545,7 @@
       "taskId": "s_ev_23_help",
       "activeStates": ["Visible"],
       "playerParamRepairs": [
-        { "key": "gd_zone_s23_is_active", "value": 0.0 }
+        { "key": "gd_zone_s23_is_active", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [],
       "taskStateMinimums": [
@@ -558,7 +568,7 @@
       "taskId": "s_ev_22_goto_8lvl",
       "activeStates": ["Complete"],
       "playerParamRepairs": [
-        { "key": "gd_zone_s23_is_active", "value": 0.0 }
+        { "key": "gd_zone_s23_is_active", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [],
       "taskStateMinimums": [
@@ -597,7 +607,13 @@
         "complete_s_ev_15_1_alar_beatrice_only_after_the_report_finishes",
         "keep_this_optional_report_independent_of_the_cloud_and_memory_order",
         "restore_the_initiator_to_normal_Alarich_interaction"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_master_alarich:@refugees_s15_1_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_report_beatrice_to_inquisitor",
@@ -618,7 +634,13 @@
         "complete_s_ev_15_1_inq_beatrice_only_after_the_report_finishes",
         "keep_this_optional_report_independent_of_the_cloud_and_memory_order",
         "restore_the_initiator_to_normal_Inquisitor_interaction"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_inquisitor:@refugees_s15_1_2", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_reveal_refugee_memory_clouds",
@@ -664,7 +686,14 @@
         "spawn_exactly_fifteen_optional_clouds_at_gd_refugee_cloud_10_through_24",
         "never_spawn_one_cloud_set_per_observer_or_rearm_the_consumed_zone_latch",
         "restore_player_control_after_all_nineteen_initial_clouds_exist"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "refugee_ev_s16_on_trigger_zone_enter", "route": "unknown"},
+          {"trigger": "refugee_ev_s16", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_explore_refugee_memory_clouds",
@@ -711,7 +740,22 @@
         "treat_the_pile_and_its_initial_jaw_as_one_authoritative_world_spawn_not_one_drop_per_observer",
         "let_optional_clouds_ten_through_twenty_four_remain_order_independent_and_side_effect_free",
         "destroy_only_the_interacted_cloud_then_restore_animation_is_invulnerable_and_player_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "refugee_purple_cloud:interaction", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_1", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_2", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_3", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_4", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_5", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_6", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_7", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_8", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_9", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_unearth_vampire_jaw",
@@ -733,7 +777,13 @@
         "show_npc_witch_s_ev_16_jaw_before_unlocking_refugees_s17",
         "leave_the_jaw_task_visible_until_a_jaw_holder_selects_Clothos_locked_answer",
         "restore_player_control_after_the_task_and_topic_exist"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "pile_on_ground_with_jaw_digged", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_present_jaw_to_clotho",
@@ -758,13 +808,18 @@
         "record_or_deliver_the_jaw_receipt_and_the_tincture_kit_once_per_profile_at_their_safe_task_boundaries",
         "never_replay_the_vanilla_drops_or_duplicate_the_buy_topic_for_observers",
         "restore_player_control_after_the_kit_task_mode_and_topic_exist"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@refugees_s17", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_recover_vampire_jaw_memory",
       "linkedQuestIds": ["dlc_refugees_s18"],
       "triggerScripts": [
-        "OnMemoryPotionUse",
         "refugee_ev_s18_flashback"
       ],
       "actors": [
@@ -795,7 +850,13 @@
         "never_persistently_repair_memory_potion_mode_zero_because_the_blackened_boot_memory_later_reuses_mode_two",
         "show_the_Alarich_report_then_the_Shepherd_report_without_precreating_either_from_the_early_tincture_complete_prefix",
         "restore_animation_facing_invulnerability_and_player_control_for_every_participant"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s18_flashback", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_report_memory_to_alarich",
@@ -817,7 +878,13 @@
         "increment_s_ev_19_dialogues_count_exactly_once_after_the_report_without_repairing_it_from_the_early_complete_task",
         "run_refugee_ev_s19_about_gerry_only_when_this_is_the_second_finished_report",
         "restore_player_control_after_the_report_or_its_convergence_tail"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_master_alarich:@refugees_s19_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_report_memory_to_shepherd",
@@ -839,7 +906,13 @@
         "increment_s_ev_19_dialogues_count_exactly_once_after_the_report_without_repairing_it_from_the_early_complete_task",
         "run_refugee_ev_s19_about_gerry_only_when_this_is_the_second_finished_report",
         "restore_player_control_after_the_report_or_its_convergence_tail"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_shepherd:@refugees_s19_3", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_converge_memory_reports_on_gerry",
@@ -858,7 +931,13 @@
         "show_crafting_skull_3_s_ev_19_ask_gerry_before_unlocking_refugees_s20",
         "never_reincrement_s_ev_19_dialogues_count_or_replay_the_setup_for_observers",
         "return_the_initiator_to_normal_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s19_about_gerry", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_ask_gerry_about_the_memory",
@@ -881,7 +960,13 @@
         "show_s_ev_20_about_queen_without_treating_its_visible_state_as_proof_the_delay_elapsed",
         "never_unlock_refugees_s21_early_refire_the_timer_or_reset_its_remaining_delay_from_task_reconciliation",
         "restore_player_control_after_the_timer_and_task_are_established"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:@refugees_s20", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_hear_gerrys_queen_memory",
@@ -906,15 +991,18 @@
         "treat_the_visible_hair_task_as_an_early_prefix_not_proof_the_hidden_zone_setup_finished",
         "never_rearm_or_respawn_the_consumed_donkey_zone_from_the_still_visible_hair_task",
         "restore_player_control_after_the_task_and_world_setup_finish"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:@refugees_s21", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_intercept_donkey_for_hair",
       "linkedQuestIds": ["dlc_refugees_s18"],
       "triggerScripts": [
-        "on_enter_gd_zone_s22_E",
-        "on_enter_gd_zone_s22_N",
-        "on_enter_gd_zone_s22_W",
         "refugee_ev_s22_E",
         "refugee_ev_s22_N",
         "refugee_ev_s22_W",
@@ -942,13 +1030,22 @@
         "treat_donkey_lock_wool_as_the_single_live_crafting_input_and_never_as_a_party_item_grant",
         "ignore_the_disconnected_contraband_box_hair_nodes",
         "send_the_donkey_home_destroy_the_trigger_zone_and_restore_cinematic_state_and_player_control_on_both_orderings"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s22_E", "route": "named"},
+          {"trigger": "refugee_ev_s22_N", "route": "named"},
+          {"trigger": "refugee_ev_s22_W", "route": "named"},
+          {"trigger": "refugee_ev_s22", "route": "named"},
+          {"trigger": "refugee_ev_d6", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_meet_ghost_priest_on_level_eight",
       "linkedQuestIds": ["dlc_refugees_s23"],
       "triggerScripts": [
-        "on_enter_gd_zone_s23",
         "refugee_ev_s23"
       ],
       "actors": [
@@ -973,7 +1070,13 @@
         "allocate_one_retained_amulet_per_profile_without_allowing_multiple_owners_to_replay_the_shared_scene",
         "restore_is_invulnerable_music_camera_facing_and_player_control_on_every_exit",
         "leave_refugees_s24_1_and_s24_2_and_the_Shepherd_wife_scene_to_the_next_catalogue_chapter"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s23", "route": "named"}
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -1108,7 +1211,6 @@
         "game_of_crone_shepherd_memory_report_opened"
       ],
       "triggerScripts": [
-        "OnMemoryPotionUse",
         "refugee_ev_s18_flashback"
       ],
       "triggerKeys": [
@@ -1238,9 +1340,6 @@
         "game_of_crone_pagan_amulet_craft_opened"
       ],
       "triggerScripts": [
-        "on_enter_gd_zone_s22_E",
-        "on_enter_gd_zone_s22_N",
-        "on_enter_gd_zone_s22_W",
         "refugee_ev_s22_E",
         "refugee_ev_s22_N",
         "refugee_ev_s22_W",
@@ -1316,7 +1415,6 @@
         "game_of_crone_ghost_priest_encounter_completed"
       ],
       "triggerScripts": [
-        "on_enter_gd_zone_s23",
         "refugee_ev_s23"
       ],
       "triggerKeys": [

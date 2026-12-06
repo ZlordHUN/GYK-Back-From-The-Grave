@@ -547,11 +547,13 @@ namespace GraveyardKeeperCoop.UI
             // Let the player see the message for a moment
             yield return new UnityEngine.WaitForSeconds(1.5f);
             
+            // HideGerry clears the callbacks, so take the accept action first;
+            // invoking it after the cleanup always found null and never joined.
+            var accept = onAccept;
             // Clean up Gerry
             HideGerry();
-            
             // Execute the accept callback
-            onAccept?.Invoke();
+            accept?.Invoke();
         }
 
         /// <summary>

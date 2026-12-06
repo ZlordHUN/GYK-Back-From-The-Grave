@@ -5,6 +5,7 @@ using HarmonyLib;
 using System.Reflection;
 using Steamworks;
 using GraveyardKeeperCoop.Network;
+using GraveyardKeeperCoop.Multiplayer;
 
 namespace GraveyardKeeperCoop.Patches
 {
@@ -61,9 +62,6 @@ namespace GraveyardKeeperCoop.Patches
     public class IntroSkipHandler : MonoBehaviour
     {
         private const float HoldDuration = 3f;
-        private const float RequestRetryInterval = 0.5f;
-        private const float ProgressBroadcastInterval = 0.1f;
-        private const float OwnerTimeout = 1.5f;
         private const int TexSize = 32;
         private const float OuterRadius = 14f;
         private const float InnerRadius = 10f;
@@ -76,14 +74,13 @@ namespace GraveyardKeeperCoop.Patches
         private bool localInputBlockedUntilRelease;
         private uint nextAttemptID;
         private uint localAttemptID;
-        private float nextRequestAt;
-        private float nextProgressBroadcastAt;
+        private bool commitSent;
+        private bool refusalLogged;
 
         private CSteamID activeSkipperID = CSteamID.Nil;
         private uint activeAttemptID;
         private float activeProgress;
         private float activeProgressUpdatedAt;
-        private float ownerLastActivityAt;
 
         private Texture2D ringTexture;
         private GUIStyle promptLabelStyle;
@@ -100,9 +97,18 @@ namespace GraveyardKeeperCoop.Patches
 
         private SteamP2PManager subscribedP2PManager;
 
+        // STORY-09 skip arbiters (Phase C, decision 57). The host judges every skip; each machine's
+        // view decides its own request, hold and commit. See the arbiter section at the end of this class.
+        private HostSkipArbiter hostArbiter;
+        private ClientSkipView clientView;
+        private HostSkipArbiterPeerRecords hostArbiterRecords;
+        private bool arbiterOpen;
+        private bool arbiterFaulted;
+
         void Awake()
         {
             EnsureNetworkSubscriptions();
+            ArbiterCreate();
         }
 
         public void ResetSkipState()
@@ -114,16 +120,16 @@ namespace GraveyardKeeperCoop.Patches
             awaitingGrant = false;
             localInputBlockedUntilRelease = false;
             localAttemptID = 0;
-            nextRequestAt = 0f;
-            nextProgressBroadcastAt = 0f;
+            commitSent = false;
+            refusalLogged = false;
             activeSkipperID = CSteamID.Nil;
             activeAttemptID = 0;
             activeProgress = 0f;
             activeProgressUpdatedAt = 0f;
-            ownerLastActivityAt = 0f;
             lastIntroEligibility = false;
             lastIntroSkipDebugLogTime = -100f;
             lastHoldDebugLogTime = -100f;
+            ArbiterOpenIntro();
             CoopMod.Logger.LogInfo("[IntroSkip] Skip state reset for new intro playback");
         }
 
@@ -152,6 +158,7 @@ namespace GraveyardKeeperCoop.Patches
                 activeSkipperID = CSteamID.Nil;
                 activeAttemptID = 0;
                 activeProgress = 0f;
+                ArbiterCloseIntro();
                 return;
             }
 
@@ -174,12 +181,9 @@ namespace GraveyardKeeperCoop.Patches
 
             var lobby = SteamLobbyManager.Instance;
             bool isMultiplayer = lobby != null && lobby.IsInLobby && SteamP2PManager.Instance != null;
-
-            if (isMultiplayer && lobby.IsHost && activeSkipperID != CSteamID.Nil &&
-                now - ownerLastActivityAt > OwnerTimeout)
-            {
-                ReleaseActiveAttempt("owner progress timed out");
-            }
+            if (isMultiplayer && arbiterFaulted)
+                return;
+            ArbiterFrame(isMultiplayer, lobby, inputHeld, now);
 
             if (!inputHeld)
                 localInputBlockedUntilRelease = false;
@@ -191,22 +195,9 @@ namespace GraveyardKeeperCoop.Patches
                 return;
             }
 
+            // Waiting for the host's grant. The view repeats the request and withdraws it on release (ArbiterFrame).
             if (awaitingGrant)
-            {
-                if (!inputHeld)
-                {
-                    CoopMod.Logger.LogInfo("[IntroSkip] Skip request cancelled before host grant");
-                    SteamP2PManager.Instance?.SendIntroSkipRequest(localAttemptID, cancel: true);
-                    awaitingGrant = false;
-                    localAttemptID = 0;
-                }
-                else if (now >= nextRequestAt)
-                {
-                    SteamP2PManager.Instance?.SendIntroSkipRequest(localAttemptID, cancel: false);
-                    nextRequestAt = now + RequestRetryInterval;
-                }
                 return;
-            }
 
             // A client that released an already-granted hold waits for the host's Release message.
             if (activeSkipperID != CSteamID.Nil && IsLocalActiveSkipper() && !isHolding)
@@ -226,18 +217,7 @@ namespace GraveyardKeeperCoop.Patches
                     CoopMod.Logger.LogInfo($"[IntroSkipDebug] hold started source={(mouseHeld ? "mouse" : "controller")}, rawJoystickA={rawJoystickA}, submit={submitButton}, lazyInteraction={lazyInteractionHeld}, lazySelect={lazySelectHeld}, lazyGamepadActive={SafeLazyGamepadActive()}, time={Time.realtimeSinceStartup:F2}");
                 }
                 currentProgress = Mathf.Clamp01((Time.unscaledTime - holdStartTime) / HoldDuration);
-
-                if (isMultiplayer && IsLocalActiveSkipper())
-                {
-                    if (lobby.IsHost)
-                        ownerLastActivityAt = now;
-
-                    if (now >= nextProgressBroadcastAt)
-                    {
-                        SteamP2PManager.Instance?.BroadcastIntroSkipProgress(localAttemptID, currentProgress);
-                        nextProgressBroadcastAt = now + ProgressBroadcastInterval;
-                    }
-                }
+                ArbiterHold(isMultiplayer, lobby, currentProgress, now);
 
                 if (now - lastHoldDebugLogTime >= 0.75f)
                 {
@@ -245,12 +225,9 @@ namespace GraveyardKeeperCoop.Patches
                     lastHoldDebugLogTime = now;
                 }
 
-                if (currentProgress >= 1f)
-                {
-                    if (isMultiplayer)
-                        SteamP2PManager.Instance?.BroadcastIntroSkipProgress(localAttemptID, 1f);
-                    SkipIntro(broadcast: true);
-                }
+                // Multiplayer: the commit went to the host in ArbiterHold; the skip waits for the host's re-broadcast.
+                if (currentProgress >= 1f && !isMultiplayer)
+                    SkipIntro();
             }
             else
             {
@@ -338,18 +315,19 @@ namespace GraveyardKeeperCoop.Patches
                 return;
             }
 
-            localAttemptID = NextAttemptID();
-            CSteamID localID = SteamUser.GetSteamID();
+            if (!ArbiterReady())
+                return;
+
             if (lobby.IsHost)
             {
-                GrantAttempt(localID, localAttemptID);
+                ulong local = SteamUser.GetSteamID().m_SteamID;
+                HostSkipDecision request = hostArbiter.OnRequest(
+                    local, local, NextAttemptID(), Time.realtimeSinceStartup);
+                ApplyHostDecision(request, "host requested");
                 return;
             }
 
-            awaitingGrant = true;
-            nextRequestAt = Time.realtimeSinceStartup + RequestRetryInterval;
-            SteamP2PManager.Instance.SendIntroSkipRequest(localAttemptID, cancel: false);
-            CoopMod.Logger.LogInfo($"[IntroSkip] Requested skip ownership (attempt {localAttemptID})");
+            ApplyClientDecision(clientView.BeginLocalAttempt(Time.realtimeSinceStartup));
         }
 
         private uint NextAttemptID()
@@ -365,7 +343,6 @@ namespace GraveyardKeeperCoop.Patches
             isHolding = true;
             holdStartTime = Time.unscaledTime;
             currentProgress = 0f;
-            nextProgressBroadcastAt = 0f;
         }
 
         private void CancelLocalHold(bool isMultiplayer, SteamLobbyManager lobby)
@@ -381,18 +358,11 @@ namespace GraveyardKeeperCoop.Patches
             holdStartTime = -1f;
             currentProgress = 0f;
 
+            // ArbiterFrame has already sent the host's release or the client's cancel for this release.
             if (!isMultiplayer || activeSkipperID == CSteamID.Nil || !IsLocalActiveSkipper())
                 return;
 
-            if (lobby.IsHost)
-            {
-                ReleaseActiveAttempt("host cancelled hold");
-            }
-            else
-            {
-                SteamP2PManager.Instance?.SendIntroSkipRequest(localAttemptID, cancel: true);
-                localInputBlockedUntilRelease = true;
-            }
+            localInputBlockedUntilRelease = true;
         }
 
         private void GrantAttempt(CSteamID ownerID, uint attemptID)
@@ -406,17 +376,17 @@ namespace GraveyardKeeperCoop.Patches
         {
             float now = Time.realtimeSinceStartup;
             if (activeSkipperID == ownerID && activeAttemptID == attemptID)
-            {
-                ownerLastActivityAt = now;
                 return;
-            }
 
             bool localOwnsGrant = ownerID == SteamUser.GetSteamID();
+            // A new grant ends the one it replaces. Each grant owns one cleanup ledger on this machine.
+            if (activeSkipperID != CSteamID.Nil)
+                SteamP2PManager.Instance?.DischargeIntroSkipCleanup(PresentationEndCause.Superseded);
+            SteamP2PManager.Instance?.OpenIntroSkipCleanup();
             activeSkipperID = ownerID;
             activeAttemptID = attemptID;
             activeProgress = 0f;
             activeProgressUpdatedAt = now;
-            ownerLastActivityAt = now;
 
             if (localOwnsGrant)
             {
@@ -435,33 +405,48 @@ namespace GraveyardKeeperCoop.Patches
             }
         }
 
-        private void ReleaseActiveAttempt(string reason)
+        // A host decision from the arbiter: the grant or the re-announcement is sent, or the release is.
+        private void ApplyHostDecision(HostSkipDecision decision, string reason)
         {
-            var lobby = SteamLobbyManager.Instance;
-            if (lobby == null || !lobby.IsHost || activeSkipperID == CSteamID.Nil)
-                return;
+            switch (decision.Action)
+            {
+                case HostSkipAction.Grant:
+                    GrantAttempt(new CSteamID(decision.OwnerSteamId), decision.AttemptId);
+                    break;
+                case HostSkipAction.ReannounceIncumbent:
+                    SteamP2PManager.Instance?.BroadcastIntroSkipAuthority(
+                        IntroSkipPhase.Grant,
+                        new CSteamID(decision.OwnerSteamId),
+                        decision.AttemptId);
+                    break;
+                case HostSkipAction.Release:
+                    ReleaseDecided(decision, reason, PresentationEndCause.Cancelled);
+                    break;
+            }
+        }
 
-            CSteamID releasedOwner = activeSkipperID;
-            uint releasedAttempt = activeAttemptID;
-            ApplyRelease(releasedOwner, releasedAttempt);
+        private void ReleaseDecided(HostSkipDecision decision, string reason, PresentationEndCause cause)
+        {
+            CSteamID releasedOwner = new CSteamID(decision.OwnerSteamId);
+            ApplyRelease(releasedOwner, decision.AttemptId, cause);
             SteamP2PManager.Instance?.BroadcastIntroSkipAuthority(
                 IntroSkipPhase.Release,
                 releasedOwner,
-                releasedAttempt);
+                decision.AttemptId);
             CoopMod.Logger.LogInfo($"[IntroSkip] Host released {GetPlayerName(releasedOwner)}'s skip attempt ({reason})");
         }
 
-        private void ApplyRelease(CSteamID ownerID, uint attemptID)
+        private void ApplyRelease(CSteamID ownerID, uint attemptID, PresentationEndCause cause)
         {
             if (activeSkipperID != ownerID || activeAttemptID != attemptID)
                 return;
+            SteamP2PManager.Instance?.DischargeIntroSkipCleanup(cause);
 
             bool releasedLocalOwner = IsLocalActiveSkipper();
             activeSkipperID = CSteamID.Nil;
             activeAttemptID = 0;
             activeProgress = 0f;
             activeProgressUpdatedAt = 0f;
-            ownerLastActivityAt = 0f;
 
             if (releasedLocalOwner)
             {
@@ -491,50 +476,66 @@ namespace GraveyardKeeperCoop.Patches
             if (lobby == null || !lobby.IsInLobby)
                 return;
 
+            if (!ArbiterReady())
+                return;
+
+            float now = Time.realtimeSinceStartup;
             switch (phase)
             {
                 case IntroSkipPhase.Request:
-                    if (!lobby.IsHost || senderID != ownerID)
+                    if (!GraveyardKeeperCoop.Multiplayer.IntroSkipStateAdmissionPolicy.AdmitsRequestOrCancel(
+                            lobby.IsHost, senderID.m_SteamID, ownerID.m_SteamID))
                         return;
 
-                    if (activeSkipperID == CSteamID.Nil)
-                    {
-                        GrantAttempt(ownerID, attemptID);
-                    }
-                    else
-                    {
-                        if (activeSkipperID == ownerID && activeAttemptID == attemptID)
-                            ownerLastActivityAt = Time.realtimeSinceStartup;
-
-                        // Re-announce the current owner so simultaneous or retried requests converge.
-                        SteamP2PManager.Instance?.BroadcastIntroSkipAuthority(
-                            IntroSkipPhase.Grant,
-                            activeSkipperID,
-                            activeAttemptID);
-                    }
+                    ApplyHostDecision(
+                        hostArbiter.OnRequest(senderID.m_SteamID, ownerID.m_SteamID, attemptID, now),
+                        "requested");
                     break;
 
                 case IntroSkipPhase.Cancel:
-                    if (!lobby.IsHost || senderID != ownerID)
+                    if (!GraveyardKeeperCoop.Multiplayer.IntroSkipStateAdmissionPolicy.AdmitsRequestOrCancel(
+                            lobby.IsHost, senderID.m_SteamID, ownerID.m_SteamID))
                         return;
-                    if (activeSkipperID == ownerID && activeAttemptID == attemptID)
-                        ReleaseActiveAttempt("owner cancelled hold");
+
+                    ApplyHostDecision(
+                        hostArbiter.OnCancel(senderID.m_SteamID, ownerID.m_SteamID, attemptID),
+                        "owner cancelled hold");
                     break;
 
                 case IntroSkipPhase.Grant:
-                    if (senderID != lobby.GetLobbyOwner())
+                    if (!GraveyardKeeperCoop.Multiplayer.IntroSkipStateAdmissionPolicy.AdmitsGrantOrRelease(
+                            senderID == lobby.GetLobbyOwner()))
                         return;
-                    ApplyGrant(ownerID, attemptID);
+                    if (lobby.IsHost)
+                        return;
+
+                    if (clientView.OnGrant(senderID.m_SteamID, lobby.GetLobbyOwner().m_SteamID,
+                            ownerID.m_SteamID, attemptID, now).Accepted)
+                        ApplyGrant(ownerID, attemptID);
                     break;
 
                 case IntroSkipPhase.Release:
-                    if (senderID != lobby.GetLobbyOwner())
+                    if (!GraveyardKeeperCoop.Multiplayer.IntroSkipStateAdmissionPolicy.AdmitsGrantOrRelease(
+                            senderID == lobby.GetLobbyOwner()))
                         return;
-                    ApplyRelease(ownerID, attemptID);
+                    if (lobby.IsHost)
+                        return;
+
+                    if (clientView.OnRelease(senderID.m_SteamID, lobby.GetLobbyOwner().m_SteamID,
+                            ownerID.m_SteamID, attemptID).Accepted)
+                        ApplyRelease(ownerID, attemptID, PresentationEndCause.Cancelled);
                     break;
 
                 case IntroSkipPhase.Progress:
-                    if (senderID != ownerID || activeSkipperID != ownerID || activeAttemptID != attemptID)
+                    if (!GraveyardKeeperCoop.Multiplayer.IntroSkipStateAdmissionPolicy.AdmitsProgress(
+                            senderID.m_SteamID, ownerID.m_SteamID,
+                            activeSkipperID.m_SteamID, attemptID, activeAttemptID))
+                        return;
+
+                    bool progressAccepted = lobby.IsHost
+                        ? hostArbiter.OnProgress(senderID.m_SteamID, ownerID.m_SteamID, attemptID, progress, now).Accepted
+                        : clientView.OnProgress(senderID.m_SteamID, ownerID.m_SteamID, attemptID, progress, now).Accepted;
+                    if (!progressAccepted)
                         return;
 
                     float progressReceivedAt = Time.realtimeSinceStartup;
@@ -543,8 +544,6 @@ namespace GraveyardKeeperCoop.Patches
                         activeProgress = progress;
                         activeProgressUpdatedAt = progressReceivedAt;
                     }
-                    if (lobby.IsHost)
-                        ownerLastActivityAt = progressReceivedAt;
                     break;
             }
         }
@@ -938,6 +937,9 @@ namespace GraveyardKeeperCoop.Patches
 
         void OnDestroy()
         {
+            // The world is being unloaded: the intro's skip attempt ends with the load.
+            SteamP2PManager.Instance?.DischargeIntroSkipCleanup(PresentationEndCause.Load);
+            ArbiterDestroy();
             if (subscribedP2PManager != null)
             {
                 subscribedP2PManager.OnSkipIntroReceived -= OnRemoteSkipIntro;
@@ -953,22 +955,19 @@ namespace GraveyardKeeperCoop.Patches
             iconReady = false;
         }
 
-        private void SkipIntro(bool broadcast)
+        private void SkipIntro()
         {
             if (skipTriggered) return;
             skipTriggered = true;
             currentProgress = 1f;
-
-            // Multiplayer: broadcast skip to other players
-            if (broadcast && SteamLobbyManager.Instance?.IsInLobby == true)
-            {
-                SteamP2PManager.Instance?.SendSkipIntro();
-            }
+            SteamP2PManager.Instance?.DischargeIntroSkipCleanup(PresentationEndCause.Skipped);
 
             CoopMod.Logger.LogInfo("[IntroSkip] Hold-to-skip triggered - skipping intro cutscene");
             Intro.OnIntroAnimationFinished();
         }
 
+        // The terminal skip frame. On a client only the host's re-broadcast ends the intro here. On the host
+        // the frame is a participant's commit, judged by the arbiter. The shipped intro checks come first.
         private void OnRemoteSkipIntro(CSteamID senderID)
         {
             if (skipTriggered) return;
@@ -978,8 +977,274 @@ namespace GraveyardKeeperCoop.Patches
             if (introInstance == null || !needShow || !introInstance.gameObject.activeSelf)
                 return;
 
-            CoopMod.Logger.LogInfo($"[IntroSkip] Remote player {GetPlayerName(senderID)} skipped intro - skipping locally");
-            SkipIntro(broadcast: false);
+            var lobby = SteamLobbyManager.Instance;
+            if (lobby == null || !lobby.IsInLobby || !ArbiterReady())
+                return;
+
+            if (lobby.IsHost)
+            {
+                HostJudgeCommit(senderID);
+                return;
+            }
+
+            ClientSkipDecision decision = clientView.OnCommit(senderID.m_SteamID, lobby.GetLobbyOwner().m_SteamID);
+            if (decision.Action != ClientSkipAction.Skip)
+            {
+                LogRefusalOnce(decision.Fault);
+                return;
+            }
+
+            CoopMod.Logger.LogInfo($"[IntroSkip] Host announced the skip from {GetPlayerName(senderID)} - skipping locally");
+            SkipIntro();
         }
+
+        // ---- STORY-09 skip arbiters (Phase C, decision 57) ------------------------------------
+        // The host judges every skip: each request, cancel and progress frame, each release on timeout or
+        // departure, and each terminal commit. A machine's view decides its own request, hold, and commit.
+        // The shipped fields above keep the rendering state, and each decision gates the change to them.
+        // Nothing is skipped on a machine except on the host's re-broadcast. A fault turns the multiplayer
+        // skip off for this intro and leaves single-player play untouched.
+
+        private void ArbiterCreate()
+        {
+            try
+            {
+                hostArbiter = new HostSkipArbiter(SkipMode.SingleOwner);
+                hostArbiterRecords = new HostSkipArbiterPeerRecords(hostArbiter, ArbiterReleasedByHub);
+                if (!PeerSessionReleaseHub.Shared.Register(hostArbiterRecords))
+                    CoopMod.Logger.LogWarning("[IntroSkipArbiter] Host arbiter was not registered for peer release");
+            }
+            catch (Exception ex)
+            {
+                ArbiterFault(ex);
+            }
+        }
+
+        private void ArbiterDestroy()
+        {
+            if (hostArbiterRecords == null)
+                return;
+            try
+            {
+                PeerSessionReleaseHub.Shared.Unregister(hostArbiterRecords);
+            }
+            catch (Exception ex)
+            {
+                ArbiterFault(ex);
+            }
+            hostArbiterRecords = null;
+        }
+
+        private void ArbiterOpenIntro()
+        {
+            if (arbiterFaulted || hostArbiter == null)
+                return;
+            try
+            {
+                uint lastIssued = clientView != null ? clientView.LastIssuedAttempt : 0u;
+                clientView = new ClientSkipView(LocalSteamIdOrZero(), SkipMode.SingleOwner, lastIssued);
+                hostArbiter.Reset(SkipResetCause.IntroStarted);
+                clientView.Reset(SkipResetCause.IntroStarted);
+                arbiterOpen = true;
+            }
+            catch (Exception ex)
+            {
+                ArbiterFault(ex);
+            }
+        }
+
+        private void ArbiterCloseIntro()
+        {
+            if (!arbiterOpen)
+                return;
+            arbiterOpen = false;
+            // The intro ended without a skip: an open grant's cleanup ends with the intro.
+            SteamP2PManager.Instance?.DischargeIntroSkipCleanup(PresentationEndCause.Completed);
+            if (arbiterFaulted)
+                return;
+            try
+            {
+                hostArbiter.Reset(SkipResetCause.IntroEnded);
+                clientView.Reset(SkipResetCause.IntroEnded);
+            }
+            catch (Exception ex)
+            {
+                ArbiterFault(ex);
+            }
+        }
+
+        private bool ArbiterReady()
+        {
+            return arbiterOpen && !arbiterFaulted && hostArbiter != null && clientView != null;
+        }
+
+        private void ArbiterFault(Exception ex)
+        {
+            if (arbiterFaulted)
+                return;
+            arbiterFaulted = true;
+            arbiterOpen = false;
+            CoopMod.Logger.LogWarning("[IntroSkipArbiter] Arbiter stopped after " + ex.GetType().Name +
+                "; the multiplayer skip is off for this intro");
+        }
+
+        private static ulong LocalSteamIdOrZero()
+        {
+            try
+            {
+                return SteamUser.GetSteamID().m_SteamID;
+            }
+            catch (Exception)
+            {
+                return 0UL;
+            }
+        }
+
+        // A player is a participant when the lobby lists it. The presentation record holds only its owner,
+        // so the lobby roster is the participant set for the intro.
+        private static bool ArbiterIsParticipant(SteamLobbyManager lobby, CSteamID senderID)
+        {
+            CSteamID lobbyId = lobby.CurrentLobbyID;
+            if (senderID == CSteamID.Nil || lobbyId == CSteamID.Nil)
+                return false;
+            int count = SteamMatchmaking.GetNumLobbyMembers(lobbyId);
+            for (int i = 0; i < count; i++)
+            {
+                if (SteamMatchmaking.GetLobbyMemberByIndex(lobbyId, i) == senderID)
+                    return true;
+            }
+            return false;
+        }
+
+        // Once per frame in a lobby, before the shipped branches. The host ticks its timeout and gives up its
+        // own grant on release. A client's view withdraws a request or gives a grant back on release, and
+        // repeats an unanswered request.
+        private void ArbiterFrame(bool multiplayer, SteamLobbyManager lobby, bool inputHeld, float now)
+        {
+            if (!multiplayer || !ArbiterReady())
+                return;
+            try
+            {
+                if (lobby.IsHost)
+                {
+                    ApplyHostDecision(hostArbiter.Tick(now), "owner progress timed out");
+                    if (!inputHeld && isHolding && IsLocalActiveSkipper())
+                    {
+                        ulong local = SteamUser.GetSteamID().m_SteamID;
+                        ApplyHostDecision(hostArbiter.OnCancel(local, local, activeAttemptID), "host cancelled hold");
+                    }
+                }
+                else
+                {
+                    if (!inputHeld)
+                        ApplyClientDecision(clientView.ReleaseLocalInput());
+                    ApplyClientDecision(clientView.Tick(now));
+                }
+            }
+            catch (Exception ex)
+            {
+                ArbiterFault(ex);
+            }
+        }
+
+        // A client's decision: the request, its withdrawal, the give-back, or the end of a stale owner.
+        private void ApplyClientDecision(ClientSkipDecision decision)
+        {
+            switch (decision.Action)
+            {
+                case ClientSkipAction.SendRequest:
+                    if (!awaitingGrant)
+                        CoopMod.Logger.LogInfo($"[IntroSkip] Requested skip ownership (attempt {decision.AttemptId})");
+                    localAttemptID = decision.AttemptId;
+                    awaitingGrant = true;
+                    SteamP2PManager.Instance?.SendIntroSkipRequest(decision.AttemptId, cancel: false);
+                    break;
+
+                case ClientSkipAction.SendCancel:
+                    if (awaitingGrant)
+                        CoopMod.Logger.LogInfo("[IntroSkip] Skip request cancelled before host grant");
+                    SteamP2PManager.Instance?.SendIntroSkipRequest(decision.AttemptId, cancel: true);
+                    awaitingGrant = false;
+                    localAttemptID = 0;
+                    localInputBlockedUntilRelease = true;
+                    break;
+
+                case ClientSkipAction.ClearStaleOwner:
+                    ApplyRelease(new CSteamID(decision.OwnerSteamId), decision.AttemptId, PresentationEndCause.Cancelled);
+                    break;
+            }
+        }
+
+        // The local hold. The owner's progress is reported by the view and the host's own progress by the
+        // arbiter. At completion a host judges its own commit, and a client sends its commit to the host.
+        private void ArbiterHold(bool multiplayer, SteamLobbyManager lobby, float progress, float now)
+        {
+            if (!multiplayer || !ArbiterReady() || commitSent || !IsLocalActiveSkipper())
+                return;
+            try
+            {
+                if (lobby.IsHost)
+                {
+                    ulong local = SteamUser.GetSteamID().m_SteamID;
+                    hostArbiter.OnProgress(local, local, activeAttemptID, progress, now);
+                    if (progress >= 1f)
+                    {
+                        commitSent = true;
+                        HostJudgeCommit(SteamUser.GetSteamID());
+                    }
+                    return;
+                }
+
+                ClientSkipDecision report = clientView.ReportLocalProgress(progress, now);
+                if (report.Action == ClientSkipAction.SendProgress)
+                    SteamP2PManager.Instance?.BroadcastIntroSkipProgress(report.AttemptId, report.Progress);
+
+                if (progress >= 1f && clientView.CommitLocal().Action == ClientSkipAction.SendCommit)
+                {
+                    commitSent = true;
+                    SteamP2PManager.Instance?.SendSkipIntroToHost();
+                }
+            }
+            catch (Exception ex)
+            {
+                ArbiterFault(ex);
+            }
+        }
+
+        // The host judges a commit. Accepted: the skip is re-broadcast to every machine and applied here as well.
+        // Refused: nothing changes, with one log line for the intro.
+        private void HostJudgeCommit(CSteamID sender)
+        {
+            var lobby = SteamLobbyManager.Instance;
+            bool participant = sender == SteamUser.GetSteamID() || (lobby != null && ArbiterIsParticipant(lobby, sender));
+            HostSkipDecision decision = hostArbiter.OnCommit(sender.m_SteamID, participant, Time.realtimeSinceStartup);
+            if (decision.Action != HostSkipAction.AcceptAndRebroadcast)
+            {
+                LogRefusalOnce(decision.Fault);
+                return;
+            }
+
+            SteamP2PManager.Instance?.SendSkipIntro();
+            CoopMod.Logger.LogInfo($"[IntroSkip] Host accepted the skip from {GetPlayerName(sender)} and re-broadcast it");
+            SkipIntro();
+        }
+
+        // The hub reports a grant the arbiter has just ended (owner left, or session ended).
+        private void ArbiterReleasedByHub(HostSkipDecision decision, PeerRecordReleaseReason reason)
+        {
+            if (decision.Action != HostSkipAction.Release)
+                return;
+            ReleaseDecided(decision, "owner left or the session ended",
+                PresentationEndCauses.FromReleaseReason(reason));
+        }
+
+        private void LogRefusalOnce(SkipFault fault)
+        {
+            if (refusalLogged)
+                return;
+            refusalLogged = true;
+            CoopMod.Logger.LogInfo("[IntroSkip] Refused a skip announcement (" + fault + "); nothing changed");
+        }
+
     }
 }

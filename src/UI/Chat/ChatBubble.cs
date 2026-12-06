@@ -160,27 +160,33 @@ namespace GraveyardKeeperCoop.UI
         
         private void Update()
         {
-            if (_timeRemaining > 0)
+            long __hotSection = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            try
             {
-                _timeRemaining -= Time.deltaTime;
-                
-                // Start fading when time is almost up
-                if (_timeRemaining <= _fadeOutDuration && !_isFading)
+                if (_timeRemaining > 0)
                 {
-                    _isFading = true;
+                    _timeRemaining -= Time.deltaTime;
+                    
+                    // Start fading when time is almost up
+                    if (_timeRemaining <= _fadeOutDuration && !_isFading)
+                    {
+                        _isFading = true;
+                    }
+                    
+                    if (_isFading)
+                    {
+                        float alpha = _timeRemaining / _fadeOutDuration;
+                        SetAlpha(alpha);
+                    }
+                    
+                    if (_timeRemaining <= 0)
+                    {
+                        Hide();
+                    }
                 }
-                
-                if (_isFading)
-                {
-                    float alpha = _timeRemaining / _fadeOutDuration;
-                    SetAlpha(alpha);
-                }
-                
-                if (_timeRemaining <= 0)
-                {
-                    Hide();
-                }
+            
             }
+            finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("Hot.ChatBubble", __hotSection); }
         }
         
         private void SetAlpha(float alpha)

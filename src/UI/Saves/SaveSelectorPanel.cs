@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using UnityEngine;
 using GraveyardKeeperCoop.Network;
+using GraveyardKeeperCoop.Patches;
 
 namespace GraveyardKeeperCoop.UI
 {
@@ -23,16 +25,39 @@ namespace GraveyardKeeperCoop.UI
         private GameObject slotsContainer;
         private SimpleUITable slotsTable;
         private List<GameObject> slotItems = new List<GameObject>();
+        // The host rows' save data, as read from the save folder (host mode only).
+        private List<SaveSlotData> loadedHostSlots;
         private GameObject slotTemplate;
         private SaveSlotData selectedSlot;
         private bool hasSelection;
         private bool deleteInProgress;
         private bool deleteConfirmationOpen;
+        private object deleteConfirmationLifetime = new object();
         private bool readOnlyMirrorMode; // true = show host's saves (client view)
         private bool subscribedToHostSaveListUpdates;
+        private long userSelectionRevision;
+        private long slotsRevision;
+        private int managedSelectionDepth;
+        // Fingerprint of the host's save folder at the last disk read, so
+        // opening the lobby does not reread an unchanged slot list.
+        private string loadedSaveFingerprint;
+        // The rows on screen were read from this machine's save folder. A lobby joined
+        // as a member shows the host's mirrored rows instead; those are display-only and
+        // must be rebuilt when this machine later hosts, even if its folder is unchanged.
+        private bool slotRowsAreLocalSaves;
+
+        /// <summary>
+        /// Set by the main-menu warm-up while it builds the lobby: the panel is
+        /// built without reading the local saves (see Initialize).
+        /// </summary>
+        internal static bool DeferLocalSaveReadOnCreate;
         
         public System.Action<SaveSlotData> OnSlotSelected;
         public System.Action OnSlotsChanged;
+
+        internal long UserSelectionRevision => Interlocked.Read(
+            ref userSelectionRevision);
+        internal long SlotsRevision => Interlocked.Read(ref slotsRevision);
         
         /// <summary>
         /// Initialize the save selector panel with singleplayer-style dialog
@@ -42,6 +67,7 @@ namespace GraveyardKeeperCoop.UI
         /// <param name="saveSlotTemplate">Save slot template to clone from SaveSlotsMenuGUI</param>
         public void Initialize(Transform parent, Vector3 localPosition, GameObject saveSlotTemplate)
         {
+            deleteConfirmationLifetime = new object();
             transform.SetParent(parent, false);
             gameObject.name = "SaveSelectorPanel";
             gameObject.layer = 13;
@@ -150,8 +176,16 @@ namespace GraveyardKeeperCoop.UI
                 CreateFallbackDialog();
             }
             
-            // Load save slots
-            LoadSaveSlots();
+            // Load save slots. The main-menu warm-up builds this panel before
+            // anyone hosts: reading the local saves there opens and checks every
+            // campaign store on one frame (live 12-04: 3.7 s with 11 saves, the
+            // main-menu freeze after startup), and a joining player never needs
+            // them. The rows are read when the lobby opens as host instead
+            // (InitializeAsHost -> SetReadOnlyMirrorMode(false) -> LoadSaveSlots).
+            if (DeferLocalSaveReadOnCreate && !readOnlyMirrorMode)
+                CoopMod.Logger.LogInfo("[SaveSelectorPanel] Local save list deferred until the lobby opens as host");
+            else
+                LoadSaveSlots();
 
             // Client: keep panel in sync with host's list / selection changes.
             if (readOnlyMirrorMode)
@@ -164,7 +198,52 @@ namespace GraveyardKeeperCoop.UI
 
         private void OnDestroy()
         {
+            deleteConfirmationLifetime = null;
             UnsubscribeFromHostSaveListUpdates();
+            if (HostSaveListSync.LoadedHostSlots == (System.Func<IList<SaveSlotData>>)ProvideLoadedHostSlots)
+                HostSaveListSync.LoadedHostSlots = null;
+        }
+
+        /// <summary>
+        /// The host rows' save data while it still matches the save folder, so
+        /// the list sent to the lobby is not read from disk again.
+        /// </summary>
+        private IList<SaveSlotData> ProvideLoadedHostSlots()
+        {
+            if (this == null || readOnlyMirrorMode || loadedHostSlots == null ||
+                SaveListChangedSinceLoad())
+                return null;
+            return new List<SaveSlotData>(loadedHostSlots);
+        }
+
+        /// <summary>
+        /// Removes the row of a save that was just deleted and keeps the other
+        /// rows, which a full reload would rebuild by verifying every save
+        /// again. False when the row is not there; the caller then reloads.
+        /// </summary>
+        private bool TryRemoveDeletedSlotRow(string filename)
+        {
+            string rowName = "SaveSlot_" + filename;
+            int index = slotItems.FindIndex(row => row != null && row.name == rowName);
+            if (index < 0)
+                return false;
+            GameObject removed = slotItems[index];
+            slotItems.RemoveAt(index);
+            removed.SetActive(false);
+            Object.Destroy(removed);
+            loadedHostSlots?.RemoveAll(slot =>
+                slot != null && string.Equals(slot.filename_no_extension, filename,
+                    System.StringComparison.Ordinal));
+            UpdateSlotHighlights();
+            if (slotsTable != null)
+                slotsTable.Reposition();
+            if (scrollView != null)
+                scrollView.RestrictWithinBounds(true);
+            loadedSaveFingerprint = CurrentSaveFingerprint();
+            Interlocked.Increment(ref slotsRevision);
+            OnSlotsChanged?.Invoke();
+            CoopMod.Logger.LogInfo($"[SaveSelectorPanel] Removed the row of deleted save '{filename}'");
+            return true;
         }
 
         public void SetReadOnlyMirrorMode(bool enabled)
@@ -181,6 +260,8 @@ namespace GraveyardKeeperCoop.UI
                 }
 
                 CoopMod.Logger.LogInfo($"[SaveSelectorPanel] Refreshing {(enabled ? "client mirror" : "host local")} save list");
+                if (!enabled && slotRowsAreLocalSaves && !SaveListChangedSinceLoad())
+                    return;
                 LoadSaveSlots();
                 return;
             }
@@ -297,19 +378,93 @@ namespace GraveyardKeeperCoop.UI
         
         private void LoadSaveSlots()
         {
+            long timingStarted = MenuTiming.Begin();
+            // The lobby is reused across sessions. Rebuilding every slot row
+            // clones the native save menu for each row, which costs seconds;
+            // keep the rows when the host's save list itself is unchanged.
+            if (!readOnlyMirrorMode && slotRowsAreLocalSaves && slotItems.Count > 0 &&
+                !SaveListChangedSinceLoad())
+            {
+                MenuTiming.End("SaveSelectorPanel.LoadSaveSlots skipped", timingStarted);
+                return;
+            }
             // Clear existing slots
             ClearSlots();
-            
+
+            loadedSaveFingerprint = CurrentSaveFingerprint();
             if (readOnlyMirrorMode)
             {
                 // Client: build from mirrored host list; don't touch local disk.
+                loadedHostSlots = null;
                 BuildSlotsFromHostMirror();
             }
             else
             {
-                // Host: read local disk saves as normal.
-                PlatformSpecific.ReadSaveSlots(OnSaveSlotsLoaded);
+                // Host: read local disk saves as normal. With save diagnostics
+                // on, the co-op save check inside the read logs its time by
+                // stage (live 12-04: ~300 ms per co-op save, cause not known).
+                bool timeSaveCheck = timingStarted != 0L;
+                if (timeSaveCheck)
+                {
+                    GraveyardKeeperCoop.Multiplayer.Persistence.CheckpointNativeMaterializationStore.ResetDiscoveryTiming();
+                    GraveyardKeeperCoop.Multiplayer.Persistence.CheckpointNativeMaterializationStore.DiscoveryTimingEnabled = true;
+                }
+                try { PlatformSpecific.ReadSaveSlots(OnSaveSlotsLoaded); }
+                finally { GraveyardKeeperCoop.Multiplayer.Persistence.CheckpointNativeMaterializationStore.DiscoveryTimingEnabled = false; }
+                if (timeSaveCheck)
+                    CoopMod.Logger.LogInfo("[MenuTiming] co-op save check by stage: " +
+                        GraveyardKeeperCoop.Multiplayer.Persistence.CheckpointNativeMaterializationStore.DescribeDiscoveryTiming());
             }
+            slotRowsAreLocalSaves = !readOnlyMirrorMode;
+            loadedSaveFingerprint = CurrentSaveFingerprint();
+            MenuTiming.End("SaveSelectorPanel.LoadSaveSlots", timingStarted);
+        }
+
+        /// <summary>
+        /// True when the host save folder changed since its last disk read.
+        /// The fingerprint is names, lengths and write times only; it never
+        /// reads a save body. An unavailable fingerprint forces a reload.
+        /// </summary>
+        private bool SaveListChangedSinceLoad()
+        {
+            string current = CurrentSaveFingerprint();
+            return current == null || loadedSaveFingerprint == null ||
+                !string.Equals(current, loadedSaveFingerprint,
+                    System.StringComparison.Ordinal);
+        }
+
+        private static string CurrentSaveFingerprint()
+        {
+            try
+            {
+                string folder = PlatformSpecific.GetSaveFolder();
+                if (string.IsNullOrEmpty(folder) ||
+                    !System.IO.Directory.Exists(folder))
+                    return "missing";
+                string[] files = System.IO.Directory.GetFiles(folder);
+                System.Array.Sort(files, System.StringComparer.Ordinal);
+                var builder = new System.Text.StringBuilder(files.Length * 32);
+                builder.Append(folder).Append(';');
+                foreach (string path in files)
+                {
+                    string name = System.IO.Path.GetFileName(path);
+                    // Only the files that define the visible slot list. Runtime
+                    // sidecars such as <slot>.coop_identity.dat and
+                    // <slot>.coop_positions.json change during play, and an
+                    // autosave rewrites <slot>.info. None of those add or
+                    // remove a row, so only names take part: a content change
+                    // must not force a multi-second full rebuild when the
+                    // lobby reopens. A new or removed slot changes the name
+                    // set and reloads once, as it should.
+                    if (!(name.EndsWith(".info", System.StringComparison.OrdinalIgnoreCase) ||
+                          name.EndsWith(".gyk-coop-reservation",
+                              System.StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                    builder.Append(name).Append(';');
+                }
+                return builder.ToString();
+            }
+            catch (System.Exception) { return null; }
         }
 
         private void RemoveClonedMenuSaveSlots()
@@ -350,11 +505,11 @@ namespace GraveyardKeeperCoop.UI
             string selected = HostSaveListSync.HostSelectedFilename;
             bool hostHasSelection = selected != null;
 
-            // Reflect "waiting for host" state in the title.
+            // Reflect the pre-list state in the title.
             if (titleLabel != null)
             {
                 titleLabel.text = (entries == null || entries.Count == 0)
-                    ? "Waiting for host's save list..."
+                    ? "Receiving the host's save list..."
                     : "Host's save slot";
             }
 
@@ -370,7 +525,9 @@ namespace GraveyardKeeperCoop.UI
             }
 
             if (slotsTable != null) slotsTable.Reposition();
+            GuardRowLayouts();
             if (scrollView != null) scrollView.ResetPosition();
+            Interlocked.Increment(ref slotsRevision);
             OnSlotsChanged?.Invoke();
 
             CoopMod.Logger.LogInfo(
@@ -389,6 +546,7 @@ namespace GraveyardKeeperCoop.UI
                 }
             }
             slotItems.Clear();
+            slotRowsAreLocalSaves = false;
         }
         
         private void OnSaveSlotsLoaded(List<SaveSlotData> slots)
@@ -400,6 +558,8 @@ namespace GraveyardKeeperCoop.UI
                 .Where(GraveyardKeeperCoop.Patches.MainMenuPatches.IsMultiplayerSave)
                 .ToList();
             CoopMod.Logger.LogInfo($"Loaded {slots.Count} of {sourceCount} save slots for multiplayer lobby (coop saves only)");
+            loadedHostSlots = new List<SaveSlotData>(slots);
+            HostSaveListSync.LoadedHostSlots = ProvideLoadedHostSlots;
 
             // ReadSaveSlots returns fresh objects. Preserve selection by filename when a
             // different slot was deleted and the list is rebuilt.
@@ -412,8 +572,16 @@ namespace GraveyardKeeperCoop.UI
                         slot.filename_no_extension,
                         selectedFilename,
                         System.StringComparison.Ordinal));
-                if (selectedSlot == null)
+                if (selectedSlot == null ||
+                    (GraveyardKeeperCoop.Multiplayer.Persistence
+                        .CheckpointNativeMaterializationStore.MustUseMaterializationIndex(
+                            selectedSlot.filename_no_extension) &&
+                     GraveyardKeeperCoop.Patches.CheckpointNativeMaterializationPatches
+                        .IsDamagedSlot(selectedSlot)))
+                {
+                    selectedSlot = null;
                     hasSelection = false;
+                }
             }
             
             if (slotsContainer == null || slotTemplate == null)
@@ -428,8 +596,17 @@ namespace GraveyardKeeperCoop.UI
             // Add each save slot
             foreach (var slot in slots)
             {
-                // Skip empty slots (game_time = 0)
-                if (slot.game_time > 0.01f)
+                // Legacy empty metadata stays hidden. A current indexed native
+                // materialization is a real checkpoint even when its committed
+                // game time is zero or near zero.
+                if (slot != null && (slot.game_time > 0.01f ||
+                    (GraveyardKeeperCoop.Multiplayer.Persistence
+                        .CheckpointNativeMaterializationStore.MustUseMaterializationIndex(
+                            slot.filename_no_extension) &&
+                     GraveyardKeeperCoop.Patches.CheckpointNativeMaterializationPatches
+                        .IsDamagedSlot(slot)) ||
+                    GraveyardKeeperCoop.Patches.CheckpointNativeMaterializationPatches
+                        .IsCurrentMaterializedSlot(slot)))
                 {
                     CreateSlotItem(slot);
                 }
@@ -442,6 +619,8 @@ namespace GraveyardKeeperCoop.UI
             {
                 slotsTable.Reposition();
             }
+            LogRowLayout("built");
+            GuardRowLayouts();
             
             // Reset scroll view position
             if (scrollView != null)
@@ -449,6 +628,7 @@ namespace GraveyardKeeperCoop.UI
                 scrollView.ResetPosition();
             }
 
+            Interlocked.Increment(ref slotsRevision);
             OnSlotsChanged?.Invoke();
             
             CoopMod.Logger.LogInfo($"Created {slotItems.Count} save slot items");
@@ -474,6 +654,12 @@ namespace GraveyardKeeperCoop.UI
             
             // Get the SaveSlotGUI component and configure it
             var saveSlotGUI = slotObj.GetComponent<SaveSlotGUI>();
+            bool isDamaged = slotData != null &&
+                GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CheckpointNativeMaterializationStore.MustUseMaterializationIndex(
+                        slotData.filename_no_extension) &&
+                GraveyardKeeperCoop.Patches.CheckpointNativeMaterializationPatches
+                    .IsDamagedSlot(slotData);
             UIWidget selectionFrame = null;
             GameObject deleteButtonObject = null;
             if (saveSlotGUI != null)
@@ -481,6 +667,9 @@ namespace GraveyardKeeperCoop.UI
                 // Disable the SaveSlotGUI component to prevent auto-loading
                 // but keep it for now to use Show() method
                 saveSlotGUI.Show(slotData);
+                if (isDamaged)
+                    GraveyardKeeperCoop.Patches.SaveSlotsMenuPatches
+                        .PresentDamagedSlot(slotObj);
                 
                 // Hide the gamepad_frame initially (we use it for selection highlighting)
                 if (saveSlotGUI.gamepad_frame != null)
@@ -499,8 +688,8 @@ namespace GraveyardKeeperCoop.UI
                 // client slots never expose deletion.
                 if (deleteButtonObject != null)
                 {
-                    deleteButtonObject.SetActive(slotData != null && !readOnlyMirrorMode);
-                    if (slotData != null && !readOnlyMirrorMode)
+                    deleteButtonObject.SetActive(slotData != null && !readOnlyMirrorMode && !isDamaged);
+                    if (slotData != null && !readOnlyMirrorMode && !isDamaged)
                         ConfigureDeleteButton(deleteButtonObject, slotData);
                 }
                 
@@ -524,12 +713,15 @@ namespace GraveyardKeeperCoop.UI
                 CoopMod.Logger.LogWarning("SaveSlotGUI component not found on cloned slot");
                 // Fallback: manually update labels
                 UpdateSlotLabels(slotObj, slotData);
+                if (isDamaged)
+                    GraveyardKeeperCoop.Patches.SaveSlotsMenuPatches
+                        .PresentDamagedSlot(slotObj);
 
                 deleteButtonObject = FindDeleteButton(slotObj);
                 if (deleteButtonObject != null)
                 {
-                    deleteButtonObject.SetActive(slotData != null && !readOnlyMirrorMode);
-                    if (slotData != null && !readOnlyMirrorMode)
+                    deleteButtonObject.SetActive(slotData != null && !readOnlyMirrorMode && !isDamaged);
+                    if (slotData != null && !readOnlyMirrorMode && !isDamaged)
                         ConfigureDeleteButton(deleteButtonObject, slotData);
                 }
             }
@@ -556,7 +748,7 @@ namespace GraveyardKeeperCoop.UI
             navigationItem.SetCallbacks(
                 null,
                 UpdateSlotHighlights,
-                () => OnSlotClicked(slotData));
+                () => OnUserSlotClicked(slotData));
         }
 
         /// <summary>
@@ -578,6 +770,10 @@ namespace GraveyardKeeperCoop.UI
             slotObj.SetActive(true);
 
             var saveSlotGUI = slotObj.GetComponent<SaveSlotGUI>();
+            bool isDamaged = string.Equals(entry.RealTime,
+                GraveyardKeeperCoop.Patches.CheckpointNativeMaterializationPatches
+                    .DamagedSlotDisplayText,
+                System.StringComparison.Ordinal);
             if (saveSlotGUI != null)
             {
                 if (string.IsNullOrEmpty(entry.Filename))
@@ -598,6 +794,9 @@ namespace GraveyardKeeperCoop.UI
                     };
                     saveSlotGUI.Show(fakeSlot);
                 }
+                if (isDamaged)
+                    GraveyardKeeperCoop.Patches.SaveSlotsMenuPatches
+                        .PresentDamagedSlot(slotObj);
 
                 // Show the highlight frame only on the host's currently-selected slot.
                 if (saveSlotGUI.gamepad_frame != null)
@@ -632,6 +831,9 @@ namespace GraveyardKeeperCoop.UI
             {
                 // Fallback - manually fill labels if SaveSlotGUI isn't present.
                 UpdateMirrorSlotLabels(slotObj, entry);
+                if (isDamaged)
+                    GraveyardKeeperCoop.Patches.SaveSlotsMenuPatches
+                        .PresentDamagedSlot(slotObj);
             }
 
             // Mirrored client slots display the host's choice and are deliberately
@@ -707,7 +909,7 @@ namespace GraveyardKeeperCoop.UI
         {
             // Add a component to handle clicks
             var clickHandler = slotObj.AddComponent<SaveSlotClickHandler>();
-            clickHandler.Initialize(slotData, () => OnSlotClicked(slotData), deleteButton, selectionFrame);
+            clickHandler.Initialize(slotData, () => OnUserSlotClicked(slotData), deleteButton, selectionFrame);
         }
 
         private static GameObject FindDeleteButton(GameObject slotObj)
@@ -770,6 +972,8 @@ namespace GraveyardKeeperCoop.UI
                 CoopMod.Logger.LogWarning("[SaveSelectorPanel] Refused deletion of a non-co-op save");
                 return;
             }
+            if (RefuseDeletionOfSaveInUse(slotData, "request"))
+                return;
 
             var dialog = GUIElements.me?.dialog;
             if (dialog == null)
@@ -778,25 +982,77 @@ namespace GraveyardKeeperCoop.UI
                 return;
             }
 
+            SaveSlotDeletionConfirmationContext captured = CaptureDeleteConfirmationContext(slotData);
+            if (captured == null || !captured.CanConfirm)
+            {
+                CoopMod.Logger.LogWarning("[SaveSelectorPanel] Cannot confirm deletion because the save or UI lifetime is unavailable");
+                GraveyardKeeperCoop.Utils.ChatManager.AddMessage(
+                    "[System] This save could not be identified, so it was not deleted.");
+                return;
+            }
+            var confirmation = new SaveSlotDeletionConfirmation(captured);
+
             deleteConfirmationOpen = true;
-            GJCommons.VoidDelegate clearConfirmation = () => deleteConfirmationOpen = false;
+            System.Action clearConfirmation = () => deleteConfirmationOpen = false;
+            System.Action reportStaleConfirmation = () =>
+            {
+                CoopMod.Logger.LogWarning(
+                    $"[SaveSelectorPanel] Refused stale delete confirmation for '{slotData.filename_no_extension}'");
+                GraveyardKeeperCoop.Utils.ChatManager.AddMessage(
+                    "[System] The save or lobby changed while deletion was being confirmed. Please try again.");
+            };
+            SaveSlotDeletionConfirmationCallbacks callbacks = confirmation.CreateDialogCallbacks(
+                () => CaptureDeleteConfirmationContext(slotData),
+                () => DeleteSlot(slotData), clearConfirmation, reportStaleConfirmation);
             try
             {
                 dialog.OpenYesNo(
                     GJL.L("delete_slot"),
-                    new GJCommons.VoidDelegate(() =>
-                    {
-                        deleteConfirmationOpen = false;
-                        DeleteSlot(slotData);
-                    }),
-                    clearConfirmation,
-                    clearConfirmation);
+                    new GJCommons.VoidDelegate(callbacks.Yes),
+                    new GJCommons.VoidDelegate(callbacks.No),
+                    new GJCommons.VoidDelegate(callbacks.Hide));
             }
             catch (System.Exception ex)
             {
                 deleteConfirmationOpen = false;
+                confirmation.Invalidate();
                 CoopMod.Logger.LogError($"[SaveSelectorPanel] Failed to open delete confirmation: {ex}");
             }
+        }
+
+        private SaveSlotDeletionConfirmationContext CaptureDeleteConfirmationContext(
+            SaveSlotData slotData)
+        {
+            GUIElements gui = GUIElements.me;
+            MainGame game = MainGame.me;
+            return new SaveSlotDeletionConfirmationContext(this,
+                deleteConfirmationLifetime, gameObject, slotData, slotData?.linked_save,
+                slotData?.filename_no_extension, selectedSlot, hasSelection,
+                LobbyGUI.Instance, gui, gui?.dialog, gui?.saves, game,
+                game?.world_root, game?.save, game?.save_slot, MainGame.game_started);
+        }
+
+        /// <summary>
+        /// True, after telling the host in chat and once in the log, when the
+        /// slot is in use and must not be deleted. Called when the confirmation
+        /// is requested and again right before the native delete.
+        /// </summary>
+        private static bool RefuseDeletionOfSaveInUse(SaveSlotData slotData, string stage)
+        {
+            string filename = slotData?.filename_no_extension;
+            SaveSlotDeletionDecision decision = SaveSlotDeletionPolicy.Decide(filename,
+                LobbyGUI.IsSaveSlotHeldByHostStart(filename),
+                GraveyardKeeperCoop.Multiplayer.CampaignNewcomerHostEnrollment.IsActive,
+                MainGame.game_started,
+                MainGame.me?.save_slot?.filename_no_extension);
+            if (decision == SaveSlotDeletionDecision.Allowed)
+                return false;
+
+            CoopMod.Logger.LogWarning(
+                $"[SaveSelectorPanel] Refused deletion of '{filename}' at {stage}: {decision}");
+            GraveyardKeeperCoop.Utils.ChatManager.AddMessage(
+                SaveSlotDeletionPolicy.RefusalMessage(decision));
+            return true;
         }
 
         private void DeleteSlot(SaveSlotData slotData)
@@ -808,6 +1064,12 @@ namespace GraveyardKeeperCoop.UI
                 CoopMod.Logger.LogWarning("[SaveSelectorPanel] Save no longer qualifies as co-op; deletion cancelled");
                 return;
             }
+            // The rows match the save folder: after the delete only this row goes.
+            // Read before the last ask, so nothing runs between it and the delete.
+            bool rowsMatchFolder = slotItems.Count > 0 && !SaveListChangedSinceLoad();
+            // A start or an enrollment can begin while the confirmation is open.
+            if (RefuseDeletionOfSaveInUse(slotData, "delete"))
+                return;
 
             deleteInProgress = true;
             string filename = slotData.filename_no_extension ?? string.Empty;
@@ -819,6 +1081,9 @@ namespace GraveyardKeeperCoop.UI
                     try
                     {
                         GraveyardKeeperCoop.Multiplayer.MultiplayerSavePositions.DeleteSidecar(filename);
+                        GraveyardKeeperCoop.Multiplayer.PlayerIdentificationColorSync
+                            .DeleteCampaignRecord(filename);
+                        GraveyardKeeperCoop.Patches.CoopSaveKinds.ForgetDeleted(filename);
 
                         bool deletedSelectedSlot =
                             hasSelection && selectedSlot != null &&
@@ -827,10 +1092,11 @@ namespace GraveyardKeeperCoop.UI
                                 filename,
                                 System.StringComparison.Ordinal);
                         if (deletedSelectedSlot)
-                            OnSlotClicked(null);
+                            OnUserSlotClicked(null);
 
                         CoopMod.Logger.LogInfo($"[SaveSelectorPanel] Deleted multiplayer save '{filename}'");
-                        LoadSaveSlots();
+                        if (!rowsMatchFolder || !TryRemoveDeletedSlotRow(filename))
+                            LoadSaveSlots();
                         HostSaveListSync.HostBroadcastCurrentList();
                     }
                     finally
@@ -882,6 +1148,19 @@ namespace GraveyardKeeperCoop.UI
         
         private void OnSlotClicked(SaveSlotData slotData)
         {
+            if (slotData != null &&
+                GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CheckpointNativeMaterializationStore.MustUseMaterializationIndex(
+                        slotData.filename_no_extension) &&
+                GraveyardKeeperCoop.Patches.CheckpointNativeMaterializationPatches
+                    .IsDamagedSlot(slotData))
+            {
+                CoopMod.Logger.LogWarning(
+                    "[SaveSelectorPanel] Refused selection of a half-deleted indexed save");
+                GraveyardKeeperCoop.Utils.ChatManager.AddMessage(
+                    "[System] This save is damaged and unavailable. Select a healthy save.");
+                return;
+            }
             selectedSlot = slotData;
             hasSelection = true;
             UpdateSlotHighlights();
@@ -891,6 +1170,13 @@ namespace GraveyardKeeperCoop.UI
 
             string slotName = slotData != null ? slotData.real_time : "New Game";
             CoopMod.Logger.LogInfo($"Save slot selected: {slotName}");
+        }
+
+        private void OnUserSlotClicked(SaveSlotData slotData)
+        {
+            if (Volatile.Read(ref managedSelectionDepth) == 0)
+                Interlocked.Increment(ref userSelectionRevision);
+            OnSlotClicked(slotData);
         }
 
         private void UpdateSlotHighlights()
@@ -909,6 +1195,19 @@ namespace GraveyardKeeperCoop.UI
         public SaveSlotData GetSelectedSlot()
         {
             return selectedSlot;
+        }
+
+        /// <summary>
+        /// A new host lobby starts with no selected save. The rows are reused
+        /// when the save list is unchanged, so the old highlight must be
+        /// cleared explicitly instead of relying on a rebuild.
+        /// </summary>
+        internal void ClearSelection()
+        {
+            selectedSlot = null;
+            hasSelection = false;
+            UpdateSlotHighlights();
+            LogRowLayout("lobby opened");
         }
 
         public bool HasSelection()
@@ -953,11 +1252,97 @@ namespace GraveyardKeeperCoop.UI
                 gameObject.SetActive(active);
             }
             
-            // Refresh save slots when becoming active (in case saves were deleted/added)
-            if (active)
+            // Refresh save slots when becoming active only when the list
+            // changed; client mirror data is rebuilt from the in-memory host
+            // list and stays cheap.
+            if (active && (readOnlyMirrorMode || SaveListChangedSinceLoad()))
             {
                 RefreshSaveSlots();
             }
+            if (active)
+                LogRowLayout("shown");
+        }
+
+        /// <summary>
+        /// One line per row and per active widget in it: size, place, pivot and anchor targets. The rows are
+        /// reused across lobby openings, and a host saw the New Game row drawn narrower and further left than
+        /// the save rows; this records which part of the row moved. Diagnostic only, it changes nothing.
+        /// </summary>
+        private void LogRowLayout(string when)
+        {
+            try
+            {
+                var text = new System.Text.StringBuilder();
+                text.Append("[SaveSelectorPanel] Row layout (").Append(when).Append("): ").Append(slotItems.Count).Append(" rows");
+                // Every object in the row table, ours or not: a leftover row from the cloned native menu would
+                // show here as a name that is not one of the rows below.
+                if (slotsContainer != null)
+                {
+                    text.Append("; table children:");
+                    foreach (Transform child in slotsContainer.transform)
+                        if (child != null)
+                            text.Append(" ").Append(child.name).Append(child.gameObject.activeInHierarchy ? "" : "(hidden)")
+                                .Append("@").Append(child.localPosition);
+                }
+                foreach (GameObject row in slotItems)
+                {
+                    if (row == null) continue;
+                    Transform rowTransform = row.transform;
+                    text.Append("\n  ").Append(row.name).Append(" active=").Append(row.activeInHierarchy)
+                        .Append(" pos=").Append(rowTransform.localPosition).Append(" scale=").Append(rowTransform.localScale);
+                    foreach (UIWidget widget in row.GetComponentsInChildren<UIWidget>(false))
+                    {
+                        if (widget == null) continue;
+                        text.Append("\n    ").Append(WidgetPath(widget.transform, rowTransform))
+                            .Append(" ").Append(widget.width).Append("x").Append(widget.height)
+                            .Append(" pos=").Append(widget.transform.localPosition)
+                            .Append(" pivot=").Append(widget.pivot);
+                        if (widget.isAnchored)
+                            text.Append(" anchors=").Append(widget.updateAnchors)
+                                .Append(" L=").Append(AnchorName(widget.leftAnchor, rowTransform))
+                                .Append(" R=").Append(AnchorName(widget.rightAnchor, rowTransform))
+                                .Append(" T=").Append(AnchorName(widget.topAnchor, rowTransform))
+                                .Append(" B=").Append(AnchorName(widget.bottomAnchor, rowTransform));
+                    }
+                }
+                CoopMod.Logger.LogInfo(text.ToString());
+            }
+            catch (System.Exception ex)
+            {
+                CoopMod.Logger.LogWarning("[SaveSelectorPanel] Row layout log failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Every row is built with the same layout (the row-layout log proves it), but a host saw the New
+        /// Game row narrower and further left in a later lobby. Each row now keeps its built layout and puts
+        /// it back if anything changes it, logging what moved.
+        /// </summary>
+        private void GuardRowLayouts()
+        {
+            foreach (GameObject row in slotItems)
+            {
+                if (row == null) continue;
+                var guard = row.GetComponent<SaveSlotRowLayoutGuard>() ?? row.AddComponent<SaveSlotRowLayoutGuard>();
+                guard.Capture();
+            }
+        }
+
+        internal static string WidgetPath(Transform widget, Transform row)
+        {
+            if (widget == row) return ".";
+            string path = widget.name;
+            for (Transform parent = widget.parent; parent != null && parent != row; parent = parent.parent)
+                path = parent.name + "/" + path;
+            return path;
+        }
+
+        private static string AnchorName(UIRect.AnchorPoint anchor, Transform row)
+        {
+            if (anchor == null || anchor.target == null) return "-";
+            Transform target = anchor.target;
+            string where = target == row || target.IsChildOf(row) ? "row:" + WidgetPath(target, row) : "outside:" + target.name;
+            return where + "(" + anchor.relative.ToString("0.##") + "," + anchor.absolute + ")";
         }
         
         /// <summary>
@@ -966,6 +1351,63 @@ namespace GraveyardKeeperCoop.UI
         public void RefreshSaveSlots()
         {
             LoadSaveSlots();
+        }
+
+        /// <summary>
+        /// Selects a typed slot only when the current native file is backed by
+        /// its exact healthy materialization receipt. Used after a private
+        /// conversion read returns to the normal lobby Ready flow.
+        /// </summary>
+        internal bool TrySelectCurrentManagedSlotByFilename(
+            string basename, out SaveSlotData selected)
+        {
+            selected = null;
+            if (string.IsNullOrEmpty(basename) ||
+                !GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CheckpointNativeMaterializationStore.MustUseMaterializationIndex(basename))
+                return false;
+
+            string folder;
+            try
+            {
+                folder = GraveyardKeeperCoop.Patches.SaveSystemPatches
+                    .NormalizeLoadFolder(PlatformSpecific.GetSaveFolder());
+            }
+            catch (System.Exception) { return false; }
+            if (string.IsNullOrEmpty(folder)) return false;
+
+            SaveSlotData target = null;
+            foreach (GameObject item in slotItems)
+            {
+                SaveSlotClickHandler handler = item == null
+                    ? null : item.GetComponent<SaveSlotClickHandler>();
+                SaveSlotData candidate = handler?.SlotData;
+                if (candidate != null && string.Equals(
+                        candidate.filename_no_extension, basename,
+                        System.StringComparison.Ordinal))
+                {
+                    target = candidate;
+                    break;
+                }
+            }
+            if (target == null ||
+                GraveyardKeeperCoop.Patches.CheckpointNativeMaterializationPatches
+                    .IsDamagedSlot(target) ||
+                !GraveyardKeeperCoop.Patches.CheckpointNativeMaterializationPatches
+                    .TryGetCurrentReceipt(target, folder,
+                        out GraveyardKeeperCoop.Multiplayer.Persistence
+                            .CheckpointNativeMaterializationReadReceipt receipt) ||
+                receipt == null || !receipt.IsCurrent() ||
+                !string.Equals(receipt.Basename, basename,
+                    System.StringComparison.Ordinal))
+                return false;
+
+            Interlocked.Increment(ref managedSelectionDepth);
+            try { OnSlotClicked(target); }
+            finally { Interlocked.Decrement(ref managedSelectionDepth); }
+            if (!ReferenceEquals(GetSelectedSlot(), target)) return false;
+            selected = target;
+            return true;
         }
     }
     
@@ -1013,6 +1455,10 @@ namespace GraveyardKeeperCoop.UI
         
         private void Update()
         {
+            // Hidden under the loading screen during a party reload: the
+            // chosen save must not change under it.
+            if (GraveyardKeeperCoop.Network.PartyReload.VeilsLobby)
+                return;
             // Check for mouse clicks
             if (Input.GetMouseButtonDown(0) && uiCamera != null && backgroundWidget != null)
             {
@@ -1049,6 +1495,104 @@ namespace GraveyardKeeperCoop.UI
 
             return screenPosition.x >= minX && screenPosition.x <= maxX &&
                    screenPosition.y >= minY && screenPosition.y <= maxY;
+        }
+    }
+
+    /// <summary>
+    /// Keeps one lobby save row at the layout it was built with. The table owns the row's height position
+    /// (it moves rows when one is deleted), so only the row's sideways position, scale and size, and its
+    /// widgets' own positions and sizes are kept. Widgets that were hidden when the row was built (the
+    /// selection frame, sized every frame by its driver) are left alone.
+    /// </summary>
+    internal sealed class SaveSlotRowLayoutGuard : MonoBehaviour
+    {
+        private const float CheckSeconds = 0.25f;
+        private const int MaxReports = 5;
+
+        private UIWidget root;
+        private float rootX;
+        private Vector3 rootScale;
+        private int rootWidth, rootHeight;
+        private UIWidget[] widgets = new UIWidget[0];
+        private Vector3[] positions = new Vector3[0];
+        private int[] widths = new int[0], heights = new int[0];
+        private float nextCheckAt;
+        private int reports;
+
+        internal void Capture()
+        {
+            root = GetComponent<UIWidget>();
+            rootX = transform.localPosition.x;
+            rootScale = transform.localScale;
+            rootWidth = root != null ? root.width : 0;
+            rootHeight = root != null ? root.height : 0;
+            var list = new List<UIWidget>();
+            foreach (UIWidget widget in GetComponentsInChildren<UIWidget>(false))
+                if (widget != null && widget != root) list.Add(widget);
+            widgets = list.ToArray();
+            positions = new Vector3[widgets.Length];
+            widths = new int[widgets.Length];
+            heights = new int[widgets.Length];
+            for (int i = 0; i < widgets.Length; i++)
+            {
+                positions[i] = widgets[i].transform.localPosition;
+                widths[i] = widgets[i].width;
+                heights[i] = widgets[i].height;
+            }
+            nextCheckAt = 0f;
+        }
+
+        private void LateUpdate()
+        {
+            float now = Time.unscaledTime;
+            if (now < nextCheckAt) return;
+            nextCheckAt = now + CheckSeconds;
+            System.Text.StringBuilder moved = null;
+            Vector3 rowPosition = transform.localPosition;
+            // Sub-pixel float noise from the table is not a move.
+            if (Mathf.Abs(rowPosition.x - rootX) > 0.5f || transform.localScale != rootScale)
+            {
+                Note(ref moved, ". pos.x=" + rowPosition.x + " scale=" + transform.localScale +
+                    " (built " + rootX + ", " + rootScale + ")");
+                rowPosition.x = rootX;
+                transform.localPosition = rowPosition;
+                transform.localScale = rootScale;
+            }
+            if (root != null && (root.width != rootWidth || root.height != rootHeight))
+            {
+                Note(ref moved, ". " + root.width + "x" + root.height + " (built " + rootWidth + "x" + rootHeight + ")");
+                root.width = rootWidth;
+                root.height = rootHeight;
+            }
+            for (int i = 0; i < widgets.Length; i++)
+            {
+                UIWidget widget = widgets[i];
+                if (widget == null) continue;
+                Transform widgetTransform = widget.transform;
+                // A label sizes itself to its text; only its place is kept.
+                bool keepSize = !(widget is UILabel);
+                if (widgetTransform.localPosition == positions[i] &&
+                    (!keepSize || (widget.width == widths[i] && widget.height == heights[i]))) continue;
+                Note(ref moved, SaveSelectorPanel.WidgetPath(widgetTransform, transform) + " " + widget.width + "x" +
+                    widget.height + " pos=" + widgetTransform.localPosition + " (built " + widths[i] + "x" +
+                    heights[i] + " pos=" + positions[i] + ")");
+                widgetTransform.localPosition = positions[i];
+                if (!keepSize) continue;
+                widget.width = widths[i];
+                widget.height = heights[i];
+            }
+            if (moved != null && reports < MaxReports)
+            {
+                reports++;
+                CoopMod.Logger.LogInfo("[SaveSelectorPanel] Row " + name + " layout changed and was put back: " + moved);
+            }
+        }
+
+        private static void Note(ref System.Text.StringBuilder moved, string part)
+        {
+            if (moved == null) moved = new System.Text.StringBuilder();
+            else moved.Append("; ");
+            moved.Append(part);
         }
     }
 }

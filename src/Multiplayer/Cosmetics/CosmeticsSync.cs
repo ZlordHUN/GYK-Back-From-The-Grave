@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Steamworks;
 using GraveyardKeeperCoop.Network;
+using GraveyardKeeperCoop.Multiplayer.Characters;
 
 namespace GraveyardKeeperCoop.Multiplayer
 {
@@ -10,20 +11,14 @@ namespace GraveyardKeeperCoop.Multiplayer
     /// Manages player cosmetics synchronization between players.
     /// Stores local player cosmetics and applies remote player cosmetics.
     /// </summary>
-    public class CosmeticsSync : SyncBehaviour
+    public partial class CosmeticsSync : SyncBehaviour
     {
         public const int SavedPresetSlotCount = 6;
 
         public static CosmeticsSync Instance => GetInstance<CosmeticsSync>();
 
         private PlayerCosmetics _localCosmetics;
-        private PlayerCosmetics _remoteCosmetics;
         private PlayerCosmeticsDriver _localDriver;
-        private PlayerCosmeticsDriver _remoteDriver;
-        private readonly Dictionary<ulong, PlayerCosmetics> remoteCosmeticsByPeer =
-            new Dictionary<ulong, PlayerCosmetics>();
-        private readonly Dictionary<ulong, PlayerCosmeticsDriver> remoteDriversByPeer =
-            new Dictionary<ulong, PlayerCosmeticsDriver>();
         private readonly HashSet<ulong> loadingExpectedPeers = new HashSet<ulong>();
         private readonly List<int>[] recentColors =
         {
@@ -38,11 +33,25 @@ namespace GraveyardKeeperCoop.Multiplayer
         private float _nextLocalDriverCheck;
         private float nextLoadingSynchronizationRetryAt;
         private bool loadingSynchronizationActive;
+        private readonly CharacterCosmeticsScope characterScope = new CharacterCosmeticsScope();
+        private GameSave installedSave;
+        private Item installedPlayerData;
+        private WorldGameObject playerBeforeInstall;
+        private ulong defaultAccount;
+        private ulong defaultLobby;
+        private CharacterHandleContinuation defaultAdmission;
+        private bool defaultContextInitialized;
 
         private const float LoadingSynchronizationRetrySeconds = 1f;
 
-        public PlayerCosmetics LocalCosmetics => _localCosmetics;
-        public PlayerCosmetics RemoteCosmetics => _remoteCosmetics;
+        public PlayerCosmetics LocalCosmetics
+        {
+            get
+            {
+                RefreshLocalContext();
+                return (_localCosmetics ?? PlayerCosmetics.Default).Clone();
+            }
+        }
 
         protected override string LogPrefix => "[CosmeticsSync]";
 
@@ -73,10 +82,20 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private void LoadLocalCosmetics()
         {
+            _localCosmetics = ReadLocalDefaultCosmetics();
+            CaptureDefaultContext();
+            LoadRecentColors();
+            LoadSavedPresets();
+        }
+
+        // Reading the machine default must not migrate presets or write config.
+        private static PlayerCosmetics ReadLocalDefaultCosmetics()
+        {
+            PlayerCosmetics cosmetics;
             var config = ModConfig.Instance;
             if (config != null)
             {
-                _localCosmetics = new PlayerCosmetics
+                cosmetics = new PlayerCosmetics
                 {
                     PantsColor = config.PlayerPantsColor.Value,
                     ShirtColor = config.PlayerShirtColor.Value,
@@ -89,50 +108,47 @@ namespace GraveyardKeeperCoop.Multiplayer
                     SkinShade = config.PlayerSkinShade.Value,
                     EyeTone = config.PlayerEyeTone.Value,
                 };
-                CoopMod.Logger.LogInfo($"{LogPrefix} Loaded cosmetics from config: {_localCosmetics}");
             }
             else
             {
                 if (SteamManager.Initialized)
                 {
                     ulong steamId = SteamUser.GetSteamID().m_SteamID;
-                    _localCosmetics = PlayerCosmetics.FromSteamID(steamId);
-                    CoopMod.Logger.LogInfo($"{LogPrefix} Generated cosmetics from Steam ID: {_localCosmetics}");
+                    cosmetics = PlayerCosmetics.FromSteamID(steamId);
                 }
                 else
                 {
-                    _localCosmetics = PlayerCosmetics.Default;
+                    cosmetics = PlayerCosmetics.Default;
                 }
             }
 
-            _localCosmetics = (_localCosmetics ?? PlayerCosmetics.Default).Clamped();
-            LoadRecentColors();
-            LoadSavedPresets();
+            return (cosmetics ?? PlayerCosmetics.Default).Clamped();
         }
 
         public void SetLocalCosmetics(PlayerCosmetics cosmetics)
         {
-            CommitLocalCosmetics(cosmetics, false);
+            if (!TryBeginLocalCosmeticsEdit(out ulong token))
+                return;
+            if (MainGame.game_started && !PreviewLocalCosmetics(cosmetics, token))
+                return;
+            CommitPreviewedLocalCosmetics(cosmetics, token);
         }
 
         /// <summary>
         /// Persists and broadcasts a wardrobe preview that was successfully applied
         /// immediately before this call, without forcing the same atlas work twice.
         /// </summary>
-        public void CommitPreviewedLocalCosmetics(PlayerCosmetics cosmetics)
+        internal bool CommitPreviewedLocalCosmetics(PlayerCosmetics cosmetics, ulong token)
         {
-            CommitLocalCosmetics(cosmetics, true);
-        }
-
-        private void CommitLocalCosmetics(PlayerCosmetics cosmetics, bool alreadyApplied)
-        {
-            _localCosmetics = (cosmetics ?? PlayerCosmetics.Default).Clamped();
-            EnsureLocalPlayerDriver();
-            if (!alreadyApplied)
-                _localDriver?.SetCosmetics(_localCosmetics);
+            if (!TrySnapshot(cosmetics, out CharacterCosmeticsState state) ||
+                !IsCurrentLocalCosmeticsEdit(token) ||
+                !characterScope.TryCommit(token, state, ValidateInstalledContinuation))
+                return false;
+            bool scoped = characterScope.HasScope;
+            _localCosmetics = ToPlayerCosmetics(state);
 
             var config = ModConfig.Instance;
-            if (config != null)
+            if (!scoped && config != null)
             {
                 config.PlayerPantsColor.Value = _localCosmetics.PantsColor;
                 config.PlayerShirtColor.Value = _localCosmetics.ShirtColor;
@@ -150,6 +166,186 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             BroadcastLocalCosmetics();
             CoopMod.Logger.LogInfo($"{LogPrefix} Set local cosmetics: {_localCosmetics}");
+            return true;
+        }
+
+        internal bool TryBeginLocalCosmeticsEdit(out ulong token)
+        {
+            RefreshLocalContext();
+            // A new lobby editor may explicitly edit the machine default after
+            // a cancelled load. This does not revive any previous editor token
+            // or permit a default to be applied to an active joiner character.
+            if (!characterScope.HasScope && characterScope.IsBlocked &&
+                !MainGame.game_started && SteamLobbyManager.Instance?.IsInLobby == true)
+                characterScope.UseLocalDefault();
+            return characterScope.TryBeginEdit(ValidateInstalledContinuation, out token);
+        }
+
+        internal bool IsCurrentLocalCosmeticsEdit(ulong token)
+        {
+            RefreshLocalContext();
+            return characterScope.IsCurrentEdit(token, ValidateInstalledContinuation);
+        }
+
+        internal bool TryCaptureLocalCharacterCosmetics(
+            SteamIdCharacterHandle handle, out CharacterCosmeticsState state, out string error)
+        {
+            state = null;
+            error = null;
+            if (!IsCurrentLocalHandle(handle))
+            {
+                error = "Appearance capture requires the current admitted local character.";
+                return false;
+            }
+            if (!characterScope.TryGetState(ValidateInstalledContinuation, out state))
+            {
+                if (!characterScope.HasScope && characterScope.IsBlocked)
+                    ClearInstalledCharacterCosmetics();
+                error = "The committed appearance is not bound to the current character admission.";
+                return false;
+            }
+            return true;
+        }
+
+        // Only verified fresh enrollment / legacy migration may seed a profile
+        // from this account's local default. Live capture never falls back here.
+        internal bool TryCaptureLocalDefaultCosmetics(
+            SteamIdCharacterHandle handle, out CharacterCosmeticsState state, out string error)
+        {
+            return TryCaptureLocalDefaultCosmetics(handle, null, out state, out error);
+        }
+
+        internal bool TryCaptureLocalDefaultCosmetics(
+            SteamIdCharacterHandle handle, Func<bool> isCurrent,
+            out CharacterCosmeticsState state, out string error)
+        {
+            state = null;
+            error = null;
+            bool Current() => isCurrent == null || isCurrent();
+            if (!Current() || !IsCurrentLocalHandle(handle) || !Current())
+            {
+                error = "The local appearance seed requires the current admitted character.";
+                return false;
+            }
+            ClearInstalledCharacterCosmetics();
+            if (!Current())
+            {
+                error = "The local appearance seed changed while clearing its prior scope.";
+                return false;
+            }
+            if (!characterScope.UseLocalDefault() || !TrySnapshot(_localCosmetics, out state))
+            {
+                error = "The local appearance default could not be captured.";
+                return false;
+            }
+            ulong capturedGeneration = characterScope.Generation;
+            CaptureDefaultContext();
+            if (!Current() || capturedGeneration != characterScope.Generation)
+            {
+                state = null;
+                error = "The local appearance seed changed during default capture.";
+                return false;
+            }
+            return true;
+        }
+
+        internal void ClearInstalledCharacterCosmetics()
+        {
+            characterScope.Invalidate();
+            installedSave = null;
+            installedPlayerData = null;
+            playerBeforeInstall = null;
+            _localDriver = null;
+            _localCosmetics = ReadLocalDefaultCosmetics();
+            CaptureDefaultContext();
+        }
+
+        // Only the independently verified host/offline pre-spawn branch may
+        // restore default mode without opening a new editor. Late joiner load
+        // cleanup can otherwise leave this mode blocked after co-op teardown.
+        internal bool RestoreLocalDefaultForTrustedLoad()
+        {
+            ClearInstalledCharacterCosmetics();
+            return characterScope.UseLocalDefault();
+        }
+
+        private static bool IsCurrentLocalHandle(SteamIdCharacterHandle handle)
+        {
+            return handle != null && SteamIdCharacterResolver.TryResolveLocal(
+                out SteamIdCharacterHandle current, out CharacterHandleFailure failure) &&
+                object.ReferenceEquals(handle, current);
+        }
+
+        private bool ValidateInstalledContinuation(CharacterHandleContinuation continuation)
+        {
+            var save = installedSave;
+            var player = installedPlayerData;
+            return save != null && object.ReferenceEquals(save, MainGame.me?.save) &&
+                SteamIdCharacterResolver.TryResume(continuation, out SteamIdCharacterHandle handle,
+                    out CharacterHandleFailure failure) && IsCurrentLocalHandle(handle) &&
+                ReferenceEquals(save, installedSave) && ReferenceEquals(save, MainGame.me?.save) &&
+                ReferenceEquals(player, installedPlayerData) &&
+                SteamIdCharacterResolver.TryResume(continuation, out var current, out _) && ReferenceEquals(current, handle) &&
+                CharacterCosmeticsState.EnsureCoverage();
+        }
+
+        private static bool SameAdmission(CharacterHandleContinuation first,
+            CharacterHandleContinuation second)
+        {
+            return object.ReferenceEquals(first, second) || first != null && second != null &&
+                first.SteamId == second.SteamId && first.RegistryId == second.RegistryId &&
+                first.SessionGeneration == second.SessionGeneration &&
+                first.AdmissionGeneration == second.AdmissionGeneration;
+        }
+
+        private static void ReadDefaultContext(out ulong account, out ulong lobby,
+            out CharacterHandleContinuation admission)
+        {
+            account = SteamManager.Initialized ? SteamUser.GetSteamID().m_SteamID : 0UL;
+            lobby = SteamLobbyManager.Instance?.CurrentLobbyID.m_SteamID ?? 0UL;
+            admission = null;
+            if (SteamIdCharacterResolver.TryResolveLocal(out SteamIdCharacterHandle handle,
+                    out CharacterHandleFailure failure))
+                SteamIdCharacterResolver.TryCapture(handle, out admission, out failure);
+        }
+
+        private void CaptureDefaultContext()
+        {
+            ReadDefaultContext(out defaultAccount, out defaultLobby, out defaultAdmission);
+            defaultContextInitialized = true;
+        }
+
+        private void RefreshLocalContext()
+        {
+            if (characterScope.HasScope)
+            {
+                if (!characterScope.TryGetState(ValidateInstalledContinuation,
+                        out CharacterCosmeticsState ignored) &&
+                    !characterScope.HasScope && characterScope.IsBlocked)
+                    ClearInstalledCharacterCosmetics();
+                return;
+            }
+            ReadDefaultContext(out ulong account, out ulong lobby,
+                out CharacterHandleContinuation admission);
+            if (!defaultContextInitialized || account != defaultAccount || lobby != defaultLobby ||
+                !SameAdmission(admission, defaultAdmission))
+            {
+                bool wasBlocked = characterScope.IsBlocked;
+                ClearInstalledCharacterCosmetics();
+                if (!wasBlocked)
+                    characterScope.UseLocalDefault();
+            }
+        }
+
+        private static bool TrySnapshot(PlayerCosmetics cosmetics, out CharacterCosmeticsState state)
+        {
+            state = null;
+            return cosmetics != null && CharacterCosmeticsState.TryCreate(new[]
+            {
+                cosmetics.PantsColor, cosmetics.ShirtColor, cosmetics.HairColor,
+                cosmetics.SkinTone, cosmetics.EyeColor, cosmetics.PantsTone,
+                cosmetics.ShirtTone, cosmetics.HairTone, cosmetics.SkinShade, cosmetics.EyeTone
+            }, out state);
         }
 
         public int[] GetRecentColors(CosmeticCategory category)
@@ -317,22 +513,28 @@ namespace GraveyardKeeperCoop.Multiplayer
         /// Applies an uncommitted wardrobe selection to this machine only. It does
         /// not write config or notify peers; SetLocalCosmetics is the commit path.
         /// </summary>
-        public bool PreviewLocalCosmetics(PlayerCosmetics cosmetics)
+        internal bool PreviewLocalCosmetics(PlayerCosmetics cosmetics, ulong token)
         {
+            if (!IsCurrentLocalCosmeticsEdit(token) ||
+                !TrySnapshot(cosmetics, out CharacterCosmeticsState state))
+                return false;
             EnsureLocalPlayerDriver();
             if (_localDriver == null)
                 return false;
 
-            _localDriver.SetCosmetics(
-                (cosmetics ?? _localCosmetics ?? PlayerCosmetics.Default).Clamped());
-            return _localDriver.LastApplySucceeded;
+            PlayerCosmeticsDriver driver = _localDriver;
+            driver.SetCosmetics(ToPlayerCosmetics(state));
+            return driver.LastApplySucceeded && IsCurrentLocalCosmeticsEdit(token);
         }
 
         public void EnsureLocalPlayerDriver()
         {
-            WorldGameObject player = MainGame.me?.player;
-            if (player == null || player.gameObject == null)
+            RefreshLocalContext();
+            if (!TryGetPresentationPlayer(out WorldGameObject player))
+            {
+                _localDriver = null;
                 return;
+            }
 
             if (_localDriver != null && _localDriver.gameObject == player.gameObject)
                 return;
@@ -343,6 +545,51 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             _localDriver.SetCosmetics(_localCosmetics ?? PlayerCosmetics.Default);
             CoopMod.Logger.LogInfo($"{LogPrefix} Bound cosmetics driver to the local player");
+        }
+
+        private bool TryGetPresentationPlayer(out WorldGameObject player, bool requireGameStarted = true)
+        {
+            player = null;
+            if (characterScope.IsBlocked || requireGameStarted && !MainGame.game_started)
+                return false;
+            if (characterScope.HasScope)
+            {
+                if (!characterScope.TryGetState(ValidateInstalledContinuation,
+                        out CharacterCosmeticsState ignored) ||
+                    !SteamIdCharacterResolver.TryResume(characterScope.Continuation,
+                        out SteamIdCharacterHandle handle, out CharacterHandleFailure failure) ||
+                    !SteamIdCharacterResolver.TryResolveLocalWorldObject(handle, out player, out failure) ||
+                    object.ReferenceEquals(player, playerBeforeInstall) ||
+                    !object.ReferenceEquals(player.data, installedPlayerData))
+                {
+                    player = null;
+                    return false;
+                }
+            }
+            else
+            {
+                // Host/offline keep the machine default. An online joiner must
+                // have a verified character install, never a downloaded host look.
+                if (IsOnline && !IsHost)
+                    return false;
+                player = MainGame.me?.player;
+            }
+            return player != null && player.gameObject != null;
+        }
+
+        private bool TryGetBroadcastState(out CharacterCosmeticsState state)
+        {
+            state = null;
+            RefreshLocalContext();
+            if (characterScope.IsBlocked || !IsOnline)
+                return false;
+            if (characterScope.HasScope)
+                // Loading waits for this exchange before game_started is final.
+                // The new actor / prepared Item identity is sufficient here;
+                // renderer binding continues to wait for normal game readiness.
+                return TryGetPresentationPlayer(out WorldGameObject ignored, false) &&
+                    characterScope.TryGetState(ValidateInstalledContinuation, out state);
+            return IsHost && TrySnapshot(_localCosmetics, out state);
         }
 
         private void Update()
@@ -367,7 +614,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         public void BeginLoadingSynchronization()
         {
             loadingExpectedPeers.Clear();
-            remoteCosmeticsByPeer.Clear();
+            ClearRemoteAppearanceReceipts();
             loadingSynchronizationActive = true;
             nextLoadingSynchronizationRetryAt = 0f;
             RefreshLoadingExpectedPeers();
@@ -388,7 +635,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             receivedCount = 0;
             foreach (ulong peerID in loadingExpectedPeers)
             {
-                if (remoteCosmeticsByPeer.ContainsKey(peerID))
+                if (HasCurrentRemoteCosmetics(new CSteamID(peerID)))
                     receivedCount++;
             }
 
@@ -397,6 +644,27 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             return loadingExpectedPeers.Count >= expectedRemotePlayers &&
                    receivedCount >= expectedRemotePlayers;
+        }
+
+        public bool IsLoadingSynchronizationReady(
+            IEnumerable<CSteamID> requiredRemotePlayers,
+            out int receivedCount)
+        {
+            RefreshLoadingExpectedPeers();
+            receivedCount = 0;
+            if (requiredRemotePlayers == null)
+                return false;
+
+            var required = new HashSet<ulong>();
+            foreach (CSteamID peer in requiredRemotePlayers)
+            {
+                if (peer == CSteamID.Nil || peer == SteamUser.GetSteamID() ||
+                    !required.Add(peer.m_SteamID))
+                    return false;
+                if (HasCurrentRemoteCosmetics(peer))
+                    receivedCount++;
+            }
+            return receivedCount == required.Count;
         }
 
         public void CompleteLoadingSynchronization()
@@ -443,16 +711,24 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         public void BroadcastLocalCosmetics()
         {
-            if (!IsOnline) return;
-
-            byte[] data = _localCosmetics.ToBytes();
-            SteamP2PManager.Instance?.BroadcastCosmetics(data);
+            var manager = SteamP2PManager.Instance;
+            ulong generation = characterScope.Generation;
+            var local = _localCosmetics;
+            if (TryGetBroadcastState(out CharacterCosmeticsState state))
+                manager?.BroadcastCosmetics(state.ToBytes(), () =>
+                    ReferenceEquals(manager, SteamP2PManager.Instance) && generation == characterScope.Generation &&
+                    ReferenceEquals(local, _localCosmetics) && CharacterCosmeticsState.EnsureCoverage());
         }
 
         public void SendCosmeticsTo(CSteamID targetID)
         {
-            byte[] data = _localCosmetics.ToBytes();
-            SteamP2PManager.Instance?.SendCosmetics(targetID, data);
+            var manager = SteamP2PManager.Instance;
+            ulong generation = characterScope.Generation;
+            var local = _localCosmetics;
+            if (TryGetBroadcastState(out CharacterCosmeticsState state))
+                manager?.SendCosmetics(targetID, state.ToBytes(), () =>
+                    ReferenceEquals(manager, SteamP2PManager.Instance) && generation == characterScope.Generation &&
+                    ReferenceEquals(local, _localCosmetics) && CharacterCosmeticsState.EnsureCoverage());
         }
 
         public void RequestCosmeticsFrom(CSteamID targetID)
@@ -460,72 +736,11 @@ namespace GraveyardKeeperCoop.Multiplayer
             SteamP2PManager.Instance?.RequestCosmetics(targetID);
         }
 
-        public void SetRemotePlayerDriver(PlayerCosmeticsDriver driver)
-        {
-            _remoteDriver = driver;
-
-            if (_remoteCosmetics != null && _remoteDriver != null)
-            {
-                _remoteDriver.SetCosmetics(_remoteCosmetics);
-            }
-        }
-
-        public void SetRemotePlayerDriver(
-            CSteamID peer,
-            PlayerCosmeticsDriver driver)
-        {
-            if (peer == CSteamID.Nil)
-            {
-                SetRemotePlayerDriver(driver);
-                return;
-            }
-
-            if (driver == null)
-            {
-                remoteDriversByPeer.Remove(peer.m_SteamID);
-                return;
-            }
-
-            remoteDriversByPeer[peer.m_SteamID] = driver;
-            if (remoteCosmeticsByPeer.TryGetValue(
-                    peer.m_SteamID,
-                    out PlayerCosmetics cosmetics))
-            {
-                driver.SetCosmetics(cosmetics);
-            }
-
-            if (OnlineCoopManager.Instance?.RemotePlayerSteamID == peer)
-            {
-                _remoteDriver = driver;
-                if (_remoteCosmetics != null)
-                    driver.SetCosmetics(_remoteCosmetics);
-            }
-        }
-
-        public void RemoveRemotePlayerDriver(CSteamID peer)
-        {
-            if (peer == CSteamID.Nil)
-                return;
-
-            remoteDriversByPeer.Remove(peer.m_SteamID);
-            remoteCosmeticsByPeer.Remove(peer.m_SteamID);
-            if (OnlineCoopManager.Instance?.RemotePlayerSteamID == peer)
-            {
-                _remoteDriver = null;
-                _remoteCosmetics = null;
-            }
-        }
-
         public void OnCoopStarted()
         {
             CSteamID primaryPeer =
                 OnlineCoopManager.Instance?.RemotePlayerSteamID ?? CSteamID.Nil;
-            _remoteCosmetics = primaryPeer != CSteamID.Nil &&
-                remoteCosmeticsByPeer.TryGetValue(
-                    primaryPeer.m_SteamID,
-                    out PlayerCosmetics receivedCosmetics)
-                    ? receivedCosmetics
-                    : PlayerCosmetics.Player2Default;
+            RefreshPrimaryRemoteCosmetics(primaryPeer);
 
             StartCoroutine(SendCosmeticsAfterDelay(0.5f));
         }
@@ -538,51 +753,12 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         public void OnCoopEnded()
         {
+            ClearInstalledCharacterCosmetics();
+            characterScope.UseLocalDefault();
             CompleteLoadingSynchronization();
-            _remoteCosmetics = null;
+            ClearRemoteAppearanceReceipts();
             _remoteDriver = null;
-            remoteCosmeticsByPeer.Clear();
             remoteDriversByPeer.Clear();
-        }
-
-        private void OnCosmeticsReceived(CSteamID senderID, byte[] cosmeticsData)
-        {
-            try
-            {
-                _remoteCosmetics = PlayerCosmetics.FromBytes(cosmeticsData);
-                remoteCosmeticsByPeer[senderID.m_SteamID] = _remoteCosmetics;
-                string senderName = SteamFriends.GetFriendPersonaName(senderID);
-
-                CoopMod.Logger.LogInfo($"{LogPrefix} Received cosmetics from {senderName}: {_remoteCosmetics}");
-
-                if (remoteDriversByPeer.TryGetValue(
-                        senderID.m_SteamID,
-                        out PlayerCosmeticsDriver driver) &&
-                    driver != null)
-                {
-                    driver.SetCosmetics(_remoteCosmetics);
-                }
-                else if (_remoteDriver != null &&
-                         OnlineCoopManager.Instance?.RemotePlayerSteamID == senderID)
-                {
-                    _remoteDriver.SetCosmetics(_remoteCosmetics);
-                }
-
-                if (loadingSynchronizationActive &&
-                    IsLoadingSynchronizationReady(
-                        loadingExpectedPeers.Count,
-                        out int receivedCount))
-                {
-                    CoopMod.Logger.LogInfo(
-                        $"{LogPrefix} Loading synchronization complete " +
-                        $"({receivedCount}/{loadingExpectedPeers.Count})");
-                    loadingSynchronizationActive = false;
-                }
-            }
-            catch (Exception ex)
-            {
-                CoopMod.Logger.LogError($"{LogPrefix} Error processing cosmetics: {ex.Message}");
-            }
         }
 
         private void OnCosmeticsRequested(CSteamID senderID)
@@ -595,27 +771,27 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         public void CyclePantsColor(int direction = 1)
         {
-            PlayerCosmetics cosmetics = _localCosmetics.Clone();
+            PlayerCosmetics cosmetics = LocalCosmetics;
             cosmetics.PantsColor =
-                (_localCosmetics.PantsColor + direction + PlayerCosmetics.MAX_PANTS_OPTIONS) %
+                (cosmetics.PantsColor + direction + PlayerCosmetics.MAX_PANTS_OPTIONS) %
                 PlayerCosmetics.MAX_PANTS_OPTIONS;
             SetLocalCosmetics(cosmetics);
         }
 
         public void CycleShirtColor(int direction = 1)
         {
-            PlayerCosmetics cosmetics = _localCosmetics.Clone();
+            PlayerCosmetics cosmetics = LocalCosmetics;
             cosmetics.ShirtColor =
-                (_localCosmetics.ShirtColor + direction + PlayerCosmetics.MAX_SHIRT_OPTIONS) %
+                (cosmetics.ShirtColor + direction + PlayerCosmetics.MAX_SHIRT_OPTIONS) %
                 PlayerCosmetics.MAX_SHIRT_OPTIONS;
             SetLocalCosmetics(cosmetics);
         }
 
         public void CycleHairColor(int direction = 1)
         {
-            PlayerCosmetics cosmetics = _localCosmetics.Clone();
+            PlayerCosmetics cosmetics = LocalCosmetics;
             cosmetics.HairColor =
-                (_localCosmetics.HairColor + direction + PlayerCosmetics.MAX_HAIR_OPTIONS) %
+                (cosmetics.HairColor + direction + PlayerCosmetics.MAX_HAIR_OPTIONS) %
                 PlayerCosmetics.MAX_HAIR_OPTIONS;
             SetLocalCosmetics(cosmetics);
         }

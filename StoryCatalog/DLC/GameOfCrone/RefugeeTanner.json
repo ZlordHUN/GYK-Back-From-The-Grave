@@ -1,8 +1,13 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.refugee-tanner",
   "campaign": "GameOfCrone",
   "chapter": "RefugeeTannerWorkplaceFarmAnimalsAndFinalVendor",
+  "playerParameters": [
+    {"key": "refugee_cows_live", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "refugee_farm_active", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "refugee_farm_live", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_tanner",
@@ -230,7 +235,6 @@
       "cutsceneId": "game_of_crone_initialize_refugee_tanner",
       "linkedQuestIds": ["dlc_refugees_tanner"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_tanner_initialize",
         "npc_refugee_tanner:initialize"
       ],
       "actors": ["npc_refugee_tanner"],
@@ -248,13 +252,44 @@
         "add-event_tanner_1-exactly-once-when-the-authoritative-delay-expires_rearm-only-if-consumed-without-an-entered-receipt_and-never-after-opening-or-downstream-evidence",
         "keep-the-Tanners-movement-roll-and-home-schedule-support-edges-outside-story-phase-accounting",
         "when-gykmp_story_phase_game_of_crone_refugee_camp_deactivated-or-gykmp_story_phase_game_of_crone_s54_complete-is-durable_keep-prior-Tanner-receipts-historical-and-never-reinitialize-rearm-or-respawn-deactivated-camp-state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_tanner:initialize", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_tanner"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_meet_refugee_tanner",
       "linkedQuestIds": ["dlc_refugees_tanner"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_tanner_1",
         "npc_refugee_tanner:event_tanner_1"
       ],
       "actors": ["initiating_player", "npc_refugee_tanner"],
@@ -270,13 +305,44 @@
         "present-refugee_tanner_1_1-through-1_15-once_with-player-lines-owned-by-the-actual-initiator",
         "unlock-only-refugee_builddesk-colon-p-colon-refugee_tanner_workplace_place_then-show-task-tanner-1-in-source-order",
         "normalize-the-Unlock-helpers-doubled-player-enable-to-refugee_unrollable-reset-edge_then-restore-control-and-NPC-state-on-success-disconnect-timeout-or-recovery"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_tanner:event_tanner_1", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_tanner"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_build_refugee_tanner_workplace",
       "linkedQuestIds": ["dlc_refugees_tanner"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_tanner_workplace",
         "place_tanner_workplace"
       ],
       "actors": ["initiating_player", "npc_refugee_tanner", "refugee_tanner_workplace_place", "refugee_tanner_workplace"],
@@ -298,13 +364,32 @@
         "if-the-strict-npc_refugee_tanner-WGO-is-absent_defer-the-selected-personal-slot-write_and-never-write-it-to-the-workplace",
         "restore-the-building-players-camera-control-and-BuildMode-state_after-shared-world-task-and-phrase-receipts-are-durable",
         "after-the-durable-refugee-camp-deactivation-or-s54-terminal_never-recreate-the-workplace-reunlock-its-build-craft-or-rearm-Tanner-from-historical-receipts"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "place_tanner_workplace", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_DisableGDPoint",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "place_tanner_workplace"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_advance_refugee_tanner_two",
       "linkedQuestIds": ["dlc_refugees_tanner"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_tanner_2",
         "npc_refugee_tanner:@refugee_tanner_2"
       ],
       "actors": ["initiating_player", "npc_refugee_tanner", "vendor_refugee_tanner"],
@@ -322,13 +407,44 @@
         "unlock-refugee_builddesk-colon-colon-refugee_camp_farm_fence_place_then-show-task-tanner-2",
         "restore-participant-control-and-interaction-state_only-after-relation-dialogue-vendor-craft-and-task-receipts-are-durable",
         "after-the-durable-refugee-camp-deactivation-or-s54-terminal_never-respawn-the-Tanner-vendor-or-reunlock-the-farm-craft-from-historical-receipts"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_tanner:@refugee_tanner_2", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_tanner"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_build_refugee_tanner_farm",
       "linkedQuestIds": ["dlc_refugees_tanner"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_tanner_farm",
         "place_refugees_camp_farm_fence",
         "on_refugee_camp_farm_fence_build"
       ],
@@ -351,13 +467,38 @@
         "do-not-import-the-disconnected-camp_chicken_stock-and-five-chicken-source-island_from-on_refugee_camp_farm_fence_build",
         "complete-task-tanner-2_then-unlock-refugee_tanner_3-in-source-order_and-restore-camera-control-and-BuildMode-state",
         "after-the-durable-refugee-camp-deactivation-or-s54-terminal_never-reenable-farm-subzones-reunlock-the-farm-craft-or-recreate-farm-objects-from-historical-receipts"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_build_refugee_tanner_farm",
+        "triggers": [
+          {"trigger": "place_refugees_camp_farm_fence", "route": "named"},
+          {"trigger": "on_refugee_camp_farm_fence_build", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_refugee_camp_farm_fence_build",
+          "place_refugees_camp_farm_fence"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_advance_refugee_tanner_three",
       "linkedQuestIds": ["dlc_refugees_tanner"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_tanner_3",
         "npc_refugee_tanner:@refugee_tanner_3"
       ],
       "actors": ["initiating_player", "npc_refugee_tanner", "npc_shepherds_wife", "egg_seller", "vendor_refugee_tanner"],
@@ -377,13 +518,44 @@
         "collapse-the-vendor-two-spawn-points-tripled-binding_and-deduplicate-all-vendor_refugee_tanner-tagged-objects",
         "restore-participant-state-after-dialogue-tasks-topics-and-one-level-two-vendor-are-durable",
         "after-the-durable-refugee-camp-deactivation-or-s54-terminal_never-respawn-vendor-two-or-Tanner-from-historical-task-topic-or-vendor-receipts"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_tanner:@refugee_tanner_3", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_tanner"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_purchase_refugee_tanner_animals",
       "linkedQuestIds": ["dlc_refugees_tanner"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_tanner_animals",
         "npc_shepherds_wife:@refugee_tanner_4_2",
         "egg_seller:@refugee_tanner_4_3",
         "spawn_refugee_chickens",
@@ -413,13 +585,86 @@
         "unlock-refugee_tanner_4_1_then-complete-central-task-3_1-only-after-both-distinct-contributions_but-do-not-call-the-animal-step-terminal-until-both-independent-world-suffixes-are-also-durable",
         "restore-only-the-selecting-players-control-after-each-external-interaction_while-observers-retain-their-own-state",
         "after-the-durable-refugee-camp-deactivation-or-s54-terminal_keep-animal-receipts-historical-and-never-set-cow-or-farm-live-back-to-one_reenable-cow-or-hen-GD-points_or-respawn-stock-or-chickens"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_purchase_refugee_tanner_animals",
+        "triggers": [
+          {"trigger": "npc_shepherds_wife:@refugee_tanner_4_2", "route": "open"},
+          {"trigger": "egg_seller:@refugee_tanner_4_3", "route": "open"},
+          {"trigger": "spawn_refugee_chickens", "route": "named"},
+          {"trigger": "check_and_set_refugee_tanner_4_1_start", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_ChangeWGO",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "egg_seller",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_shepherds_wife",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "spawn_refugee_chickens",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_complete_refugee_tanner",
       "linkedQuestIds": ["dlc_refugees_tanner"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_tanner_4",
         "npc_refugee_tanner:@refugee_tanner_4_1"
       ],
       "actors": ["initiating_player", "npc_refugee_tanner", "vendor_refugee_tanner"],
@@ -442,13 +687,44 @@
         "keep-shared-achievement-eligibility-separate-from-per-profile-platform-delivery_and-never-block-the-shared-terminal-on-offline-platform-state",
         "only-for-LateSaveFixer-saves-with-rounded-game-version-at-most-1301_use-an-existing-tech_bag_alchemy-phrase-as-a-personal-platform-migration-witness_never-as-shared-finale-proof",
         "after-the-durable-refugee-camp-deactivation-or-s54-terminal_keep-finale-and-achievement-receipts-but-never-respawn-vendor-three-or-Tanner"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_tanner:@refugee_tanner_4_1", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_tanner"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_unlock_refugee_tanner_technologies",
       "linkedQuestIds": ["dlc_refugees_tanner"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_tanner_tech",
         "npc_refugee_tanner:@tech_bag_alchemy",
         "npc_refugee_tanner:@tech_bag_farming",
         "npc_refugee_tanner:@tech_bag_fishing",
@@ -471,7 +747,42 @@
         "do-not-invent-tech_bag_tools-topic-availability_the-final-source-never-unlocks-it",
         "if-the-orphan-tools-topic-is-somehow-invoked_do-not-translate-the-malformed-at-tech_bag_tools-lookup-or-grant-or-blacklist-anything_release-the-presentation-callback-safely-and-leave-real-tech_bag_tools-to-its-canonical-recipe-route",
         "apply-each-exact-technology-and-craft-as-shared-durable-state_then-restore-only-the-selecting-players-interaction-state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_tanner:@tech_bag_alchemy", "route": "open"},
+          {"trigger": "npc_refugee_tanner:@tech_bag_farming", "route": "open"},
+          {"trigger": "npc_refugee_tanner:@tech_bag_fishing", "route": "open"},
+          {"trigger": "npc_refugee_tanner:@tech_bag_tools", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_tanner"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -481,7 +792,7 @@
       "linkedQuestIds": ["dlc_refugees_tanner"],
       "linkedTaskMilestoneIds": ["game_of_crone_tanner_workplace_requested"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_tanner_initialize",
+        "npc_refugee_tanner:initialize",
         "gykmp_story_dispatch_game_of_crone_refugee_tanner_1"
       ],
       "triggerKeys": [
@@ -562,7 +873,7 @@
         "game_of_crone_tanner_workplace_requested",
         "game_of_crone_tanner_workplace_completed"
       ],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_refugee_tanner_workplace"],
+      "triggerScripts": ["place_tanner_workplace"],
       "triggerKeys": [
         "wooden_plank:10",
         "nails:16",
@@ -668,7 +979,7 @@
       "title": "Hear the tanner's farm request and open her first vendor tier",
       "linkedQuestIds": ["dlc_refugees_tanner"],
       "linkedTaskMilestoneIds": ["game_of_crone_tanner_farm_requested"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_refugee_tanner_2"],
+      "triggerScripts": ["npc_refugee_tanner:@refugee_tanner_2"],
       "triggerKeys": [
         "@refugee_tanner_2",
         "refugee_tanner_2_1",
@@ -766,7 +1077,7 @@
         "game_of_crone_tanner_farm_requested",
         "game_of_crone_tanner_farm_completed"
       ],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_refugee_tanner_farm"],
+      "triggerScripts": ["place_refugees_camp_farm_fence"],
       "triggerKeys": [
         "flitch:24",
         "wood1:12",
@@ -904,7 +1215,7 @@
         "game_of_crone_tanner_cows_requested",
         "game_of_crone_tanner_chickens_requested"
       ],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_refugee_tanner_3"],
+      "triggerScripts": ["npc_refugee_tanner:@refugee_tanner_3"],
       "triggerKeys": [
         "@refugee_tanner_3",
         "refugee_tanner_3_1",
@@ -999,7 +1310,7 @@
         "game_of_crone_tanner_chickens_purchased",
         "game_of_crone_tanner_animal_contributions_completed"
       ],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_refugee_tanner_animals"],
+      "triggerScripts": ["spawn_refugee_chickens"],
       "triggerKeys": [
         "@refugee_tanner_4_2",
         "money:100",
@@ -1138,7 +1449,7 @@
       "title": "Complete the refugee tanner's vendor and achievement progression",
       "linkedQuestIds": ["dlc_refugees_tanner"],
       "linkedTaskMilestoneIds": ["game_of_crone_tanner_animal_contributions_completed"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_refugee_tanner_4"],
+      "triggerScripts": ["npc_refugee_tanner:@refugee_tanner_4_1"],
       "triggerKeys": [
         "@refugee_tanner_4_1",
         "refugee_tanner_4_1_1",

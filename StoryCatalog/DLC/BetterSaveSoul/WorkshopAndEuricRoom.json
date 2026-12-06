@@ -1,8 +1,27 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.better-save-soul.workshop-and-euric-room",
   "campaign": "BetterSaveSoul",
   "chapter": "EuricQuestionsThroughBishopS15Ritual",
+  "playerParameters": [
+    {"key": "euric_ready_to_deliver_window", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "euric_room_opened", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "euric_room_repaired", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_euric_bed", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_euric_carpet", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_euric_side_rack", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_euric_table", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_euric_woodbox", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_s_s15_done", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "npc_smiler_respect", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "repaired_s_5_1", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "repaired_s_5_2", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "repaired_s_5_3", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "soul_container_placed", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "soul_max", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "soul_min", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "souls_ev_11_vagner_asked", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_souls_s_s_4_3",
@@ -197,8 +216,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 1.0 },
-        { "key": "soul_max", "value": 1.0 }
+        { "key": "soul_min", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_euric", "taskId": "dlc_souls_s3", "state": "Complete" },
@@ -223,8 +242,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "soul_min", "value": 1.0 },
-        { "key": "soul_max", "value": 1.0 }
+        { "key": "soul_min", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_smiler", "taskId": "dlc_souls_s4_3", "state": "Visible" }
@@ -248,9 +267,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "npc_smiler_respect", "value": 1.0 },
-        { "key": "soul_min", "value": 1.0 },
-        { "key": "soul_max", "value": 1.0 }
+        { "key": "npc_smiler_respect", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "soul_min", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_smiler", "taskId": "dlc_souls_s4_3", "state": "Visible" }
@@ -274,9 +293,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "npc_smiler_respect", "value": 1.0 },
-        { "key": "soul_min", "value": 1.0 },
-        { "key": "soul_max", "value": 1.0 }
+        { "key": "npc_smiler_respect", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "soul_min", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "soul_max", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_smiler", "taskId": "dlc_souls_s4_4", "state": "Complete" },
@@ -306,9 +325,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "repaired_s_5_1", "value": 1.0 },
-        { "key": "repaired_s_5_2", "value": 1.0 },
-        { "key": "repaired_s_5_3", "value": 1.0 }
+        { "key": "repaired_s_5_1", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "repaired_s_5_2", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "repaired_s_5_3", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_euric", "taskId": "dlc_souls_s3", "state": "Complete" }
@@ -368,7 +387,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "euric_room_opened", "value": 1.0 }
+        { "key": "euric_room_opened", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_euric", "taskId": "dlc_souls_s6", "state": "Complete" }
@@ -388,8 +407,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "fixed_euric_bed", "value": 1.0 },
-        { "key": "euric_room_opened", "value": 1.0 }
+        { "key": "fixed_euric_bed", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "euric_room_opened", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_euric", "taskId": "dlc_souls_s6_a_1", "state": "Visible" }
@@ -409,8 +428,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "fixed_euric_bed", "value": 1.0 },
-        { "key": "euric_room_opened", "value": 1.0 }
+        { "key": "fixed_euric_bed", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "euric_room_opened", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_euric", "taskId": "dlc_souls_s6_a_1", "state": "Visible" }
@@ -430,13 +449,13 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "euric_room_opened", "value": 1.0 },
-        { "key": "fixed_euric_bed", "value": 1.0 },
-        { "key": "fixed_euric_table", "value": 1.0 },
-        { "key": "fixed_euric_carpet", "value": 1.0 },
-        { "key": "fixed_euric_woodbox", "value": 1.0 },
-        { "key": "fixed_euric_side_rack", "value": 1.0 },
-        { "key": "euric_room_repaired", "value": 1.0 }
+        { "key": "euric_room_opened", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "fixed_euric_bed", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "fixed_euric_table", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "fixed_euric_carpet", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "fixed_euric_woodbox", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "fixed_euric_side_rack", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "euric_room_repaired", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_euric", "taskId": "dlc_souls_s6", "state": "Complete" }
@@ -460,11 +479,11 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [],
@@ -498,11 +517,11 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -544,11 +563,11 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -601,11 +620,11 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -663,11 +682,11 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -734,11 +753,11 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -811,11 +830,11 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -894,11 +913,11 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -977,11 +996,11 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1059,15 +1078,15 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "souls_ev_11_vagner_asked",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1152,15 +1171,15 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "souls_ev_11_vagner_asked",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1245,15 +1264,15 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "souls_ev_11_vagner_asked",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1337,15 +1356,15 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "souls_ev_11_vagner_asked",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1429,15 +1448,15 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "souls_ev_11_vagner_asked",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1526,15 +1545,15 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "souls_ev_11_vagner_asked",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1624,15 +1643,15 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "souls_ev_11_vagner_asked",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1717,19 +1736,19 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "souls_ev_11_vagner_asked",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1813,19 +1832,19 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "souls_ev_11_vagner_asked",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1943,13 +1962,54 @@
         "preserve-the-real-three-way-join-of-box-replacement-player-line-seven-and-Euric-arrival-before-S4_3-line-eight",
         "deliver-dlc_souls_s_s_4_3-from-line-nine-eligibility-once-per-party-profile_without-using-it-as-terminal-state",
         "commit-only-after-Smiler-task-phrase-tech-Euric-route-room-interaction-registration-and-the-initiators-control-state-converge"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_better_save_soul_s4_questions", "route": "placeholder"},
+          {"trigger": "npc_euric:@souls_s_s4_ask_1", "route": "open"},
+          {"trigger": "npc_euric:@souls_s_s4_ask_2", "route": "open"},
+          {"trigger": "npc_euric:@souls_s_s4_ask_3", "route": "open"},
+          {"trigger": "npc_euric:@souls_s_s4_ask_4", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_ask_smiler_first_questions",
       "linkedQuestIds": ["dlc_souls_s_s_4_3"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s4_smiler_questions",
         "npc_smiler:@souls_s_s4_4_ask"
       ],
       "actors": ["initiating_player", "npc_smiler"],
@@ -1965,13 +2025,40 @@
         "show-npc_smiler-dlc_souls_s4_4-and-unlock-souls_s_s4_4_ask_2-in-source-order",
         "resume-a-blacklisted-prefix-forward_without-replaying-completed-lines-or-duplicating-the-task",
         "return-to-one-Smiler-menu-and-restore-only-the-actual-initiators-interaction-state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_smiler:@souls_s_s4_4_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_smiler"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_give_smiler_berry_pie",
       "linkedQuestIds": ["dlc_souls_s_s_4_3"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s4_smiler_pie",
         "npc_smiler:@souls_s_s4_4_ask_2"
       ],
       "actors": ["initiating_player", "npc_smiler"],
@@ -1988,7 +2075,35 @@
         "treat-task-Complete-as-an-early-post-debit-prefix_because-it-precedes-the-cake-wait-blacklist-dialogue-and-next-topic",
         "record-the-payment-and-entered-receipts-before-any-shared-mutation_so-recovery-never-recharges-or-guesses-a-payer",
         "return-to-one-Smiler-menu_after-unlocking-souls_s_s4_4_ask_3-and-restoring-the-initiator"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_smiler:@souls_s_s4_4_ask_2", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_smiler"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_learn_smilers_background",
@@ -2011,14 +2126,42 @@
         "preserve-souls_s_s4_4_ask_4_1-through-4_then-complete-npc_smiler-dlc_souls_s4_3",
         "a-blacklisted-topic-is-entry-only_resume-the-missing-dialogue-unlock-task-or-menu-tail-from-durable-receipts",
         "restore-only-the-initiator-and-return-to-one-menu-on-success-abort-timeout-or-disconnect"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_better_save_soul_s4_smiler_background", "route": "placeholder"},
+          {"trigger": "npc_smiler:@souls_s_s4_4_ask_3", "route": "open"},
+          {"trigger": "npc_smiler:@souls_s_s4_4_ask_4", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_smiler"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_repair_soul_extractor",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s5_extractor",
-        "fix_soul_extractor_broken",
         "event_s_s5_1"
       ],
       "actors": ["initiating_player", "npc_euric", "npc_smiler", "soul_extractor_broken", "soul_extractor"],
@@ -2035,14 +2178,32 @@
         "preserve-souls_s_s5_1_1-through-11_Eurics-read-book-Smilers-come_back_to_box-and-Eurics-try_send_to_room",
         "collapse-the-source-duplicate-craft-flag-read-wait-line-and-WGO-bindings_without-removing-real-parallel-joins",
         "restore-the-initiator-and-fire-one-Euric-try_send_to_room-on-every-completed-or-recovered-tail"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "event_s_s5_1", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_GoTo",
+          "Flow_SetTaskState",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "event_s_s5_1"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_repair_soul_healer",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s5_healer",
-        "fix_soul_healer_broken",
         "event_s_s5_2"
       ],
       "actors": ["initiating_player", "npc_euric", "npc_smiler", "soul_healer_broken", "soul_healer"],
@@ -2059,14 +2220,33 @@
         "preserve-souls_s_s5_2_1-through-18_Eurics-read-book-Smilers-come_back_to_box-and-Eurics-try_send_to_room",
         "collapse-only-the-six-duplicate-Smiler-dialogue-WGO-bindings",
         "restore-the-initiator-and-fire-one-Euric-try_send_to_room-on-every-completed-or-recovered-tail"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "event_s_s5_2", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_GoTo",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "event_s_s5_2"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_repair_soul_portal",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s5_portal",
-        "fix_soul_portal_broken",
         "event_s_s5_3"
       ],
       "actors": ["initiating_player", "npc_euric", "soul_portal_broken", "soul_portal"],
@@ -2083,13 +2263,32 @@
         "complete-npc_euric-dlc_souls_s4-immediately-after-the-three-distinct-canonical-repair-receipts-and-before-the-S5_3-camera-fade_or-adopt-that-early-prefix_without-using-one-players-three-flags",
         "preserve-Eurics-final-route-on_came_to_destination-try_send_to_room-and-on_the_way_now-one-write",
         "restore-the-actual-initiator-on-success-abort-timeout-or-disconnect"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "event_s_s5_3", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_GoTo",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_TeleportWGOToGDPoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "event_s_s5_3"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_open_eurics_room",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s6_room",
         "npc_euric:euric_room_repair",
         "npc_euric:@souls_s_s6_a_ask"
       ],
@@ -2109,7 +2308,46 @@
         "set-euric_room_opened-shared_show-the-room-furniture-task_and-fire-first_use_window-on-the-canonical-stained_glass_window",
         "carry-the-same-initiator-control-and-shared-actor-scene-lease-directly-into-first_use_window_instead-of-restoring-between-the-chained-events",
         "on-the-unrepaired-window-branch_preserve-Eurics-euric_room_exit-before-restoring-only-the-actual-initiator"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:euric_room_repair", "route": "open"},
+          {"trigger": "npc_euric:@souls_s_s6_a_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_restore_eurics_furniture",
@@ -2152,13 +2390,85 @@
         "hold-the-report-topic-behind-the-shared-scene-lease-until-the-last-repairs-own-tooth-poster-wardrobe-or-cleanup-tail-finishes",
         "collapse-the-woodboxs-two-source-check_euric_room_complete-calls-to-one-idempotent-five-way-join",
         "restore-the-builder-after-every-fade-dialogue-success-abort-timeout-or-disconnect"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_better_save_soul_s6_furniture", "route": "placeholder"},
+          {"trigger": "on_fix_euric_bed", "route": "open"},
+          {"trigger": "on_fix_euric_table", "route": "open"},
+          {"trigger": "on_fix_euric_woodbox", "route": "open"},
+          {"trigger": "on_fix_euric_side_rack", "route": "open"},
+          {"trigger": "on_fix_euric_carpet", "route": "open"},
+          {"trigger": "check_euric_room_complete", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_RemoveInteractionEvent",
+          "Flow_SetTaskState",
+          "Flow_SetVariationByIndex",
+          "Flow_SetWGOParam",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "on_fix_euric_bed",
+          "on_fix_euric_carpet",
+          "on_fix_euric_side_rack",
+          "on_fix_euric_table",
+          "on_fix_euric_woodbox",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_return_gerrys_tooth",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s6_gerry_tooth",
         "crafting_skull_3:@souls_s_s6_b_1_ask"
       ],
       "actors": ["initiating_player", "crafting_skull_3"],
@@ -2175,13 +2485,45 @@
         "never-charge-the-host-an-observer-or-every-peer_and-never-mint-a-personal-copy-from-task-state",
         "on-legacy-prefix-recovery-search-world-loaded-and-offline-inventories-and-transfer-receipts_before-deciding-whether-a-token-is-absent",
         "restore-one-Gerry-menu-and-only-the-actual-initiators-interaction-state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:@souls_s_s6_b_1_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddLocalWeatherState",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DisableGDPoint",
+          "Flow_DisablePlayerAnimation",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "crafting_skull_3"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_report_eurics_room_restored",
       "linkedQuestIds": ["dlc_souls_s_s_6a"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s6_room_report",
         "npc_euric:@souls_s_s6_a_repaired_ask"
       ],
       "actors": ["initiating_player", "npc_euric"],
@@ -2200,15 +2542,51 @@
         "complete-the-room-task-idempotently_then-award-one-hundred-money-exactly-once-to-the-actual-reporting-profile",
         "if-euric_ready_to_deliver_window-is-zero_restore-control_after-the-money-receipt_without-starting-the-installation",
         "if-the-window-is-ready_continue-the-same-initiators-serialized-window-scene_without-paying-or-achieving-twice"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:@souls_s_s6_a_repaired_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_restore_stained_glass_window",
       "linkedQuestIds": ["dlc_souls_s_s_6b_2"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s6_window",
-        "stained_glass_window:first_use_window",
-        "npc_euric:@souls_s_s6_a_repaired_ask:window_continuation"
+        "stained_glass_window:first_use_window"
       ],
       "actors": ["initiating_player", "npc_euric", "stained_glass_window", "tile_church_semicircle_2floors"],
       "observerPolicy": "all_loaded_party_members",
@@ -2227,14 +2605,35 @@
         "normalize-the-triple-read-wait-doubled-zero-branch-and-doubled-Euric-teleport-binding_without-removing-fade-Middle-versus-Finished-splits",
         "deliver-dlc_souls_s_s_6b_2-from-repaired-line-six-once-per-profile_but-commit-terminal-only-after-world-Euric-thought-and-control-tails",
         "preserve-the-is_s_s15_done-dependent-souls_s_s17_1-thought-tail_and-destroy-the-old-window-only-on-the-canonical-install-receipt"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "stained_glass_window:first_use_window", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_GoTo",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "stained_glass_window"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_place_first_soul_container",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s7_container",
-        "soul_container_st_2",
         "place_soul_container"
       ],
       "actors": ["initiating_player", "npc_smiler", "npc_euric", "soul_container"],
@@ -2252,13 +2651,32 @@
         "treat-soul_container_placed-one-as-an-entered-prefix_and-resume-the-missing-dialogue-route-or-cleanup-without-replaying-construction",
         "do-not-confuse-soul_container_st_2-with-soul_container_2_st_2_or-attach-this-first-container-scene-to-later-upgrades",
         "restore-the-initiator-and-send-Euric-home-on-every-terminal-or-recovered-tail"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "better_save_soul_place_first_soul_container",
+        "triggers": [
+          {"trigger": "place_soul_container", "route": "mixed"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_GoTo",
+          "Flow_TeleportWGOToGDPoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "place_soul_container"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_purchase_sins_two",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s8_tech",
         "tech_soul_sins_2"
       ],
       "actors": [
@@ -2280,13 +2698,30 @@
         "for-legacy-unlocked-soul_sins_2-without-receipts-adopt-an-unknown-payer-and-never-recharge-refund-or-guess",
         "repair-each-current-or-joining-profile-to-soul_min-at-least-one-and-soul_max-at-least-two_without-debiting-the-tech-again",
         "commit-only-after-the-two-thoughts-Smiler-task-topic-crafts-parameter-minima-and-initiator-control-state-converge"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "tech_soul_sins_2", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "tech_soul_sins_2"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_ask_smiler_about_human_healing",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s8_smiler",
         "npc_smiler:@souls_s_s8_ask"
       ],
       "actors": [
@@ -2308,13 +2743,40 @@
         "show-npc_euric-dlc_souls_s8_2-then-unlock-souls_s_s8_ask_2-before-restoring-the-initiator",
         "resume-a-blacklisted-prefix-forward-without-replaying-lines-or-rearming-the-consumed-topic",
         "restore-only-the-actual-initiators-interaction-state-on-success-abort-timeout-or-disconnect"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_smiler:@souls_s_s8_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_smiler"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_ask_euric_about_human_healing",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s8_euric",
         "npc_euric:@souls_s_s8_ask_2"
       ],
       "actors": [
@@ -2337,13 +2799,50 @@
         "show-npc_smiler-dlc_souls_s8_3-then-npc_euric-dlc_souls_s8_4-then-unlock-souls_s_s8_ask_3-in-source-order",
         "keep-npc_euric-dlc_souls_s8_4-Visible-through-this-entire-catalogue_and-never-use-it-to-gate-the-Smiler-return-S9-or-S10",
         "resume-a-blacklisted-prefix-forward-and-restore-only-the-actual-initiator"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:@souls_s_s8_ask_2", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_return_to_smiler_for_human_healing",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s8_smiler_return",
         "npc_smiler:@souls_s_s8_ask_3"
       ],
       "actors": [
@@ -2365,14 +2864,40 @@
         "show-player-dlc_souls_s8_5-only-after-line-twenty-three_then-restore-the-initiator",
         "if-the-topic-is-blacklisted-resume-the-missing-dialogue-craft-task-or-control-suffix_without-rearming-it",
         "do-not-require-the-optional-pride-extension-or-Eurics-long-lived-S8_4-task-to-unlock-this-chair"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_smiler:@souls_s_s8_ask_3", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_smiler"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_build_human_healing_station",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s8_human_healing_build",
-        "souls_builddesk::soul_healing_for_human",
         "place_soul_healing_for_human"
       ],
       "actors": [
@@ -2399,14 +2924,31 @@
         "for-legacy-completed-craft-chair-object-task-or-S9-evidence-without-receipts-adopt-an-unknown-builder-and-converge-forward_without-recharging-refunding-or-guessing",
         "collapse-source-duplicate-edges-2-Once-to-4-In-times-three-8-OnFinished-to-10-In-times-three-10-Done-to-13-In-times-three-30-OnFinished-to-32-In-times-three-32-Done-to-35-In-times-three-37-Value-to-22-Target-GO-times-three-and-22-OnFinished-to-24-In-times-two",
         "do-not-treat-the-S9-topic-unlock-or-player-task-Complete-as-terminal-proof_until-camera-control-and-Smiler-S9-task-tails-converge"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "place_soul_healing_for_human", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_SpawnWGO",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "place_soul_healing_for_human"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_build_optional_pride_extension",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_pride_extension",
-        "souls_builddesk::pride_healing_extension",
         "unlock_pride_healing",
         "unlock_sin"
       ],
@@ -2435,13 +2977,74 @@
         "for-legacy-completed-craft-extension-object-or-is_pride_unlocked-evidence-without-receipts-adopt-an-unknown-builder-and-converge-forward_without-recharging-refunding-or-guessing",
         "never-require-pride-build-object-parameter-or-receipt-for-the-chair-Smiler-S9-Horadric-S10-or-S11-handoff",
         "late-joiners-adopt-only-the-durable-object-and-is_pride_unlocked-minimum_without-replaying-the-camera-sequence-or-debit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "unlock_pride_healing", "route": "named"},
+          {"trigger": "unlock_sin", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_RemoveInteractionEvent",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_pride_healing",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_question_smiler_at_human_healing_station",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s9_smiler",
         "npc_smiler:@souls_s_s9_ask"
       ],
       "actors": [
@@ -2467,13 +3070,40 @@
         "complete-npc_smiler-dlc_souls_s9-before-player-thoughts-souls_s_s9_13-and-14_as-an-early-prefix_and-turn-player-Down-during-thirteen",
         "show-player-dlc_souls_s9_2-then-unlock-souls_s_s10_ask-before-restoring-the-initiator",
         "resume-any-blacklisted-or-Complete-prefix-forward_without-replaying-the-chair-build-or-rearming-the-topic"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_smiler:@souls_s_s9_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_smiler"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_ask_horadric_about_euric",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s10_horadric",
         "npc_tavern owner:@souls_s_s10_ask"
       ],
       "actors": [
@@ -2497,13 +3127,45 @@
         "show-npc_euric-dlc_souls_s10-then-unlock-souls_s_s11_ask-in-source-order_and-return-one-Horadric-menu",
         "if-task-Complete-or-topic-blacklist-exists-without-the-terminal-handoff_resume-the-missing-dialogue-task-phrase-or-control-suffix_without-replaying-entry",
         "stop-this-catalogue-after-the-S10-terminal-receipt_and-leave-the-S11-npc_actor-stock-branch-entirely-to-the-next-batch"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@souls_s_s10_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_BlackListPhrase",
+          "Flow_CheckKeyQuest",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherGlobalState",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "ev_s_s27_krezvold",
+          "npc_tavern owner"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_ask_euric_for_an_ode",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s11_euric",
         "npc_euric:@souls_s_s11_ask"
       ],
       "actors": [
@@ -2534,13 +3196,50 @@
         "only-the-cross-catalog-archaeological_excavations-owner-may-live-convert-an-unconsumed-actor-route-to-mailbox_fallback-this-catalog-may-adopt-that-receipt-for-pre-catalogue-evidence-but-never-runs-or-duplicates-its-world-mutation",
         "collapse-npc_eurics-common-interaction-N2-Received-to-N7-times-two-and-N7-equals-zero-to-N9-times-two-to-one-admission_without-collapsing-real-handler-fan-out",
         "commit-terminal-only-after-dialogue-parameter-route-task-phrase-and-initiator-control-tail-converge"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:@souls_s_s11_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_have_actor_write_the_ode",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s12_actor",
         "npc_actor:@souls_s_s12_1_ask"
       ],
       "actors": [
@@ -2568,13 +3267,36 @@
         "after-line-seventeen-show-npc_bishop-dlc_souls_s12_1-unlock-souls_s_s15_ask-and-restore-the-initiator",
         "if-the-archaeological-fallback-wins-reject-any-stale-actor-menu-selection_without-blacklist-dialogue-task-item-or-control-side-effects",
         "task-Complete-topic-blacklist-and-ode-issuance-are-prefixes_not-proof-of-the-writing-dialogue-Bishop-task-phrase-or-control-tail"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_actor:@souls_s_s12_1_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_SetTaskState",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_actor"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_commission_the_ode_by_mail",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s12_mailbox",
         "npc_royal_box:@souls_s_s12_2_ask"
       ],
       "actors": [
@@ -2599,13 +3321,32 @@
         "never-charge-the-host-observers-or-every-peer_and-never-restart-the-timer-after-reload-host-migration-reconnect-or-late-join",
         "for-legacy-blacklisted-completed-task-or-armed-timer-evidence-without-payment-receipts-adopt-an-unknown-payer-and-converge-forward_without-recharging-refunding-or-guessing",
         "commit-the-mail-submission-terminal-only-after-payment-dialogue-task-registered-timer-receipt-and-initiator-control-tail"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_royal_box:@souls_s_s12_2_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DropItem",
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_royal_box"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_wait_for_vagners_ode",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s12_ode_timer",
         "npc_royal_box:wait_vagners_oda"
       ],
       "actors": [
@@ -2625,13 +3366,32 @@
         "on-expiry-unlock-souls_s_s14_ask-once_then-record-the-delivered-receipt",
         "an-already-unlocked-or-blacklisted-S14-topic_npc_royal_box-dlc_souls_s12_2-Complete_or-S14-entered-complete-choice-evidence-is-mail-specific-legacy-proof-of-delivery_generic-Bishop-S15-downstream-evidence-counts-only-when-an-independent-mailbox-initial-or-fallback-route-proves-provenance_and-S12_2-Visible-registration_pending-or-an-old-armed-receipt-alone-is-not",
         "this-timer-has-no-dialogue-camera-animation-item-or-player-control-side-effects"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_royal_box:wait_vagners_oda", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DropItem",
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_royal_box"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_receive_the_ode_by_mail",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s14_mailbox",
         "npc_royal_box:@souls_s_s14_ask"
       ],
       "actors": [
@@ -2659,7 +3419,27 @@
         "both-choice-branches-converge-on-souls_s_s14_13-player_then-show-npc_bishop-dlc_souls_s12_1-unlock-souls_s_s15_ask-and-restore-the-initiator",
         "for-legacy-paid-or-free-choice-suffixes-without-payer-metadata-adopt-the-observed-branch-and-unknown-payer_without-recharging-refunding-or-guessing",
         "task-Complete-ode-issued-and-choice-receipts-are-prefixes_not-proof-of-line-thirteen-Bishop-task-phrase-or-control-tail"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_royal_box:@souls_s_s14_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DropItem",
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_royal_box"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_charge_the_pride_shard_with_bishop",
@@ -2667,7 +3447,6 @@
         "dlc_souls_s_s_15"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s15_bishop",
         "npc_bishop:@souls_s_s15_ask"
       ],
       "actors": [
@@ -2705,7 +3484,59 @@
         "during-that-final-legacy-short-circuit-never-recreate-a-missing-pride_charged_shard_S16-only-locks-without-consuming-it_but-the-later-optional-pride_charged_shard_insert-may-have-transferred-it-into-the-stained-glass-WGO_only-settle-an-eligible-missing-personal-platform-achievement",
         "stop-before-Euric-S16_do-not-enter-or-complete-npc_euric-dlc_souls_s15-and-do-not-check-dlc_souls_s_s_16_1",
         "blacklist-is_s_s15_done-Bishop-task-Complete-pride-token-and-achievement-are-prefixes_resume-the-missing-join-dialogue-task-phrase-or-control-suffix"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_bishop:@souls_s_s15_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddForcedWeatherState",
+          "Flow_AddInteractionEvent",
+          "Flow_AddLocalWeatherState",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_ChangeEnvironment",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DisablePlayerAnimation",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveItemFromInventory",
+          "Flow_RemoveLocalWeatherState",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetDurabilityFoItems",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherGlobalState",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StartQuest",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryRemoveStackedChurchVisitors",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "final_ceremony",
+          "lightning_storm_on_graveyard",
+          "npc_bishop",
+          "on_enter_graveyard_zone"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -2817,8 +3648,8 @@
         "better_save_soul_smiler_background_learned"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s4_smiler_questions",
-        "gykmp_story_dispatch_better_save_soul_s4_smiler_pie",
+        "npc_smiler:@souls_s_s4_4_ask",
+        "npc_smiler:@souls_s_s4_4_ask_2",
         "gykmp_story_dispatch_better_save_soul_s4_smiler_background"
       ],
       "triggerKeys": [
@@ -2950,7 +3781,6 @@
         "better_save_soul_euric_room_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s6_room",
         "npc_euric:euric_room_repair",
         "npc_euric:@souls_s_s6_a_ask"
       ],
@@ -3098,7 +3928,7 @@
       "title": "Return Gerry's lost tooth",
       "linkedQuestIds": [],
       "linkedTaskMilestoneIds": ["better_save_soul_gerry_tooth_returned"],
-      "triggerScripts": ["gykmp_story_dispatch_better_save_soul_s6_gerry_tooth"],
+      "triggerScripts": ["crafting_skull_3:@souls_s_s6_b_1_ask"],
       "triggerKeys": [
         "crafting_skull_3:@souls_s_s6_b_1_ask",
         "gerry_tooth",
@@ -3130,7 +3960,7 @@
       "title": "Report the restored room to Euric",
       "linkedQuestIds": ["dlc_souls_s_s_6a"],
       "linkedTaskMilestoneIds": ["better_save_soul_euric_room_restored"],
-      "triggerScripts": ["gykmp_story_dispatch_better_save_soul_s6_room_report"],
+      "triggerScripts": ["npc_euric:@souls_s_s6_a_repaired_ask"],
       "triggerKeys": [
         "npc_euric:@souls_s_s6_a_repaired_ask",
         "souls_s_s6_a_repaired_1",
@@ -3176,9 +4006,7 @@
       "linkedQuestIds": ["dlc_souls_s_s_6b_2"],
       "linkedTaskMilestoneIds": ["better_save_soul_euric_room_restored"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s6_window",
-        "stained_glass_window:first_use_window",
-        "npc_euric:@souls_s_s6_a_repaired_ask:window_continuation"
+        "stained_glass_window:first_use_window"
       ],
       "triggerKeys": [
         "souls_s_s6_b_2_1",
@@ -3241,7 +4069,6 @@
       "linkedQuestIds": [],
       "linkedTaskMilestoneIds": ["better_save_soul_smiler_pie_accepted"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s7_container",
         "place_soul_container"
       ],
       "triggerKeys": [
@@ -3298,7 +4125,6 @@
         "better_save_soul_sins_two_purchased"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s8_tech",
         "tech_soul_sins_2"
       ],
       "triggerKeys": [
@@ -3419,7 +4245,7 @@
         "better_save_soul_smiler_s8_answered"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s8_smiler"
+        "npc_smiler:@souls_s_s8_ask"
       ],
       "triggerKeys": [
         "gykmp_story_phase_better_save_soul_s8_tech_complete",
@@ -3507,7 +4333,7 @@
         "better_save_soul_euric_s8_answered"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s8_euric"
+        "npc_euric:@souls_s_s8_ask_2"
       ],
       "triggerKeys": [
         "gykmp_story_phase_better_save_soul_s8_smiler_complete",
@@ -3603,7 +4429,7 @@
         "better_save_soul_human_healing_requested"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s8_smiler_return"
+        "npc_smiler:@souls_s_s8_ask_3"
       ],
       "triggerKeys": [
         "gykmp_story_phase_better_save_soul_s8_euric_complete",
@@ -3691,7 +4517,6 @@
         "better_save_soul_human_healing_station_built"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s8_human_healing_build",
         "place_soul_healing_for_human"
       ],
       "triggerKeys": [
@@ -3801,7 +4626,6 @@
         "better_save_soul_sins_two_purchased"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_pride_extension",
         "unlock_pride_healing",
         "unlock_sin"
       ],
@@ -3901,7 +4725,7 @@
         "better_save_soul_smiler_s9_questioned"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s9_smiler"
+        "npc_smiler:@souls_s_s9_ask"
       ],
       "triggerKeys": [
         "gykmp_story_phase_better_save_soul_s8_human_healing_built",
@@ -4003,7 +4827,7 @@
         "better_save_soul_euric_s10_lead_ready"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s10_horadric"
+        "npc_tavern owner:@souls_s_s10_ask"
       ],
       "triggerKeys": [
         "gykmp_story_phase_better_save_soul_s9_smiler_complete",
@@ -4103,7 +4927,7 @@
         "better_save_soul_mailbox_ode_requested"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s11_euric"
+        "npc_euric:@souls_s_s11_ask"
       ],
       "triggerKeys": [
         "gykmp_story_phase_better_save_soul_s10_horadric_complete",
@@ -4287,7 +5111,7 @@
         "better_save_soul_actor_ode_scene_entered"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s12_actor"
+        "npc_actor:@souls_s_s12_1_ask"
       ],
       "triggerKeys": [
         "gykmp_story_phase_better_save_soul_s11_euric_complete",
@@ -4421,7 +5245,7 @@
         "better_save_soul_mailbox_ode_commission_entered"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s12_mailbox"
+        "npc_royal_box:@souls_s_s12_2_ask"
       ],
       "triggerKeys": [
         "gykmp_story_phase_better_save_soul_s11_euric_complete",
@@ -4546,7 +5370,6 @@
         "better_save_soul_mailbox_waiting_for_ode"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s12_ode_timer",
         "npc_royal_box:wait_vagners_oda"
       ],
       "triggerKeys": [
@@ -4617,7 +5440,7 @@
         "better_save_soul_mailbox_ode_reply_entered"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s14_mailbox"
+        "npc_royal_box:@souls_s_s14_ask"
       ],
       "triggerKeys": [
         "gykmp_story_timer_better_save_soul_vagners_ode_delivered",
@@ -4767,7 +5590,7 @@
         "better_save_soul_euric_s16_lead_ready"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s15_bishop"
+        "npc_bishop:@souls_s_s15_ask"
       ],
       "triggerKeys": [
         "gykmp_story_phase_better_save_soul_s12_actor_complete",

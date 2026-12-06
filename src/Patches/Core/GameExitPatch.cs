@@ -17,7 +17,7 @@ namespace GraveyardKeeperCoop.Patches
         {
             try
             {
-                CoopMod.Logger.LogInfo("Host confirmed exit to main menu - disconnecting clients");
+                CoopMod.Logger.LogInfo("[GameExit] Local player confirmed exit to main menu - ending online participation");
 
                 // Clear the multiplayer-session flag FIRST so the auto-enable loop in
                 // OnlineCoopManager.Update() doesn't immediately re-enable coop while
@@ -51,7 +51,16 @@ namespace GraveyardKeeperCoop.Patches
                 try
                 {
                     var lobbyMgr = GraveyardKeeperCoop.Network.SteamLobbyManager.Instance;
-                    if (lobbyMgr != null && lobbyMgr.IsInLobby)
+                    if (GraveyardKeeperCoop.Network.PartyReload.HostKeepsLobbyOnExit)
+                    {
+                        // The host is loading another save for its party; the
+                        // members come back to this lobby. The session ends
+                        // here, as LeaveLobby would end it, while the world
+                        // it releases still exists.
+                        CoopMod.Logger.LogInfo("[GameExit] Keeping the Steam lobby for the party reload");
+                        lobbyMgr?.EndHostedSessionForPartyReload();
+                    }
+                    else if (lobbyMgr != null && lobbyMgr.IsInLobby)
                     {
                         CoopMod.Logger.LogInfo("[GameExit] Leaving Steam lobby so remote player gets disconnect notification");
                         lobbyMgr.LeaveLobby();

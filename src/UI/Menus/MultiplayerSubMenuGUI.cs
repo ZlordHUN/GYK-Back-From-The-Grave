@@ -1,5 +1,6 @@
 using UnityEngine;
 using GraveyardKeeperCoop.Network;
+using GraveyardKeeperCoop.Patches;
 
 namespace GraveyardKeeperCoop.UI
 {
@@ -169,6 +170,7 @@ namespace GraveyardKeeperCoop.UI
 
         public new void Open()
         {
+            long timingStarted = MenuTiming.Begin();
             CoopMod.Logger.LogInfo("Opening MultiplayerSubMenuGUI");
 
             // Hide main menu
@@ -205,6 +207,7 @@ namespace GraveyardKeeperCoop.UI
             // Repositioning would reset all our manual localPosition values
 
             CoopMod.Logger.LogInfo("MultiplayerSubMenuGUI opened");
+            MenuTiming.End("MultiplayerSubMenuGUI.Open", timingStarted);
         }
 
         private void FixButtonText(MenuItemGUI button, string text)

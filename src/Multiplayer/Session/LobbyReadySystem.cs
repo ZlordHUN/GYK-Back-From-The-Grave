@@ -110,6 +110,22 @@ namespace GraveyardKeeperCoop.Multiplayer
                 CheckAllPlayersReady();
             }
         }
+
+        /// <summary>
+        /// Re-announces the current ready state without repeating UI/chat
+        /// notifications. Running-world join requests use this immediately
+        /// before their request on READY_CHANNEL, so an earlier Ready sent
+        /// while the host was still finalizing its frozen cohort cannot leave
+        /// the later request permanently stuck as NotReady.
+        /// </summary>
+        public static void ReannounceLocalReadyState()
+        {
+            if (!IsLocalPlayerReady())
+                return;
+            SteamLobbyManager lobby = SteamLobbyManager.Instance;
+            if (lobby?.IsInLobby == true)
+                BroadcastReadyState(true);
+        }
         
         /// <summary>
         /// Broadcast ready state to all players in the lobby

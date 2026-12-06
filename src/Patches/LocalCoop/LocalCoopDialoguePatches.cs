@@ -10,7 +10,7 @@ namespace GraveyardKeeperCoop.Patches
     /// Ensures dialogue bubbles appear above the player who initiated the conversation,
     /// and prevents dialogue bugs when Player 2 interacts with NPCs.
     /// </summary>
-    public class LocalCoopDialoguePatches
+    public partial class LocalCoopDialoguePatches
     {
         /// <summary>
         /// Tracks which player initiated the current interaction/dialogue.
@@ -41,7 +41,7 @@ namespace GraveyardKeeperCoop.Patches
             CurrentInteractingPlayer = player;
             _interactionStartTime = Time.time;
         }
-        
+
         /// <summary>
         /// Clears the current interacting player AND last dialogue input player.
         /// </summary>
@@ -74,7 +74,54 @@ namespace GraveyardKeeperCoop.Patches
         /// Flag to track when we're evaluating SmartExpression (dialogue/quest conditions).
         /// Only redirect overhead checks during this context to avoid interfering with normal gameplay.
         /// </summary>
-        public static bool IsEvaluatingSmartExpression { get; set; } = false;
+        private static int _smartExpressionEvaluationDepth;
+
+        internal struct SmartExpressionEvaluationState
+        {
+            public SmartExpressionEvaluationState(int previousDepth)
+            {
+                PreviousDepth = previousDepth;
+                Entered = true;
+            }
+
+            public int PreviousDepth { get; }
+            public bool Entered { get; }
+        }
+
+        public static bool IsEvaluatingSmartExpression
+        {
+            get => _smartExpressionEvaluationDepth > 0;
+            set => _smartExpressionEvaluationDepth = value ? 1 : 0;
+        }
+
+        /// <summary>
+        /// Enter a SmartExpression evaluation while retaining the exact prior
+        /// nesting depth for Harmony's per-invocation state.
+        /// </summary>
+        internal static SmartExpressionEvaluationState
+            BeginSmartExpressionEvaluation()
+        {
+            int previousDepth = _smartExpressionEvaluationDepth;
+            if (_smartExpressionEvaluationDepth < int.MaxValue)
+                _smartExpressionEvaluationDepth++;
+            return new SmartExpressionEvaluationState(previousDepth);
+        }
+
+        /// <summary>
+        /// Restore the state captured by the matching Harmony prefix. A finalizer
+        /// calls this on both normal return and exceptional exit.
+        /// </summary>
+        internal static void EndSmartExpressionEvaluation(
+            SmartExpressionEvaluationState state)
+        {
+            if (!state.Entered)
+                return;
+
+            int previousDepth = state.PreviousDepth;
+            _smartExpressionEvaluationDepth = previousDepth < 0
+                ? 0
+                : previousDepth;
+        }
 
         /// <summary>
         /// Gets the "effective" player for dialogue/quest purposes.
@@ -162,125 +209,6 @@ namespace GraveyardKeeperCoop.Patches
         {
             var player = GetDialoguePlayer();
             return player?.bubble_pos_tf;
-        }
-    }
-
-    /// <summary>
-    /// CRITICAL: Block Player 2 from interacting when Player 1 is in dialogue (and vice versa)
-    /// This prevents the "What" bug where pressing A during dialogue triggers another interaction
-    /// </summary>
-    [HarmonyPatch(typeof(BaseCharacterComponent), "ProcessInteraction")]
-    public class ProcessInteraction_Patch
-    {
-        private static float lastBlockedLogTime = 0f;
-        private const float LOG_DEBOUNCE_SECONDS = 5f; // Only log every 5 seconds
-        
-        [HarmonyPrefix]
-        public static bool Prefix(BaseCharacterComponent __instance, ref bool __result)
-        {
-            var manager = LocalCoopManager.Instance;
-            if (manager == null || !manager.IsLocalCoopEnabled)
-                return true; // Run original
-
-            // Check for timeout to prevent permanent blocking
-            LocalCoopDialoguePatches.CheckInteractionTimeout();
-
-            // Check if ANY dialogue/GUI is active using our comprehensive check
-            if (LocalCoopDialoguePatches.IsAnyPlayerInDialogue())
-            {
-                // If someone is in dialogue/cutscene, block the OTHER player from triggering new interactions
-                if (LocalCoopDialoguePatches.CurrentInteractingPlayer != null)
-                {
-                    // There's an active interacting player - only allow that one to continue
-                    if (__instance.wgo != LocalCoopDialoguePatches.CurrentInteractingPlayer)
-                    {
-                        // Debounce logging to avoid spam
-                        if (UnityEngine.Time.time - lastBlockedLogTime > LOG_DEBOUNCE_SECONDS)
-                        {
-                            CoopMod.Logger.LogInfo($"[LocalCoopDialogue] ProcessInteraction blocked for {__instance.wgo?.obj_id} - another player is in dialogue");
-                            lastBlockedLogTime = UnityEngine.Time.time;
-                        }
-                        __result = false;
-                        return false; // Skip original
-                    }
-                }
-                else
-                {
-                    // No tracked interacting player yet, but dialogue/cutscene is active
-                    // Block Player 2 as a fallback (P1 likely started the cutscene)
-                    if (__instance.wgo == manager.Player2?.wgo)
-                    {
-                        if (UnityEngine.Time.time - lastBlockedLogTime > LOG_DEBOUNCE_SECONDS)
-                        {
-                            CoopMod.Logger.LogInfo("[LocalCoopDialogue] ProcessInteraction blocked for Player 2 - dialogue/cutscene active");
-                            lastBlockedLogTime = UnityEngine.Time.time;
-                        }
-                        __result = false;
-                        return false; // Skip original
-                    }
-                }
-            }
-
-            return true; // Run original
-        }
-    }
-
-    /// <summary>
-    /// Patch InteractionComponent.Interact to track which player initiated the interaction
-    /// </summary>
-    [HarmonyPatch(typeof(InteractionComponent), "Interact")]
-    public class InteractionComponent_Interact_Patch
-    {
-        // Ownership: online interaction filtering runs first and may suppress remote
-        // proxy players. This prefix only handles local co-op player routing after that.
-        [HarmonyPrefix]
-        [HarmonyPriority(Priority.Normal)]
-        public static bool Prefix(InteractionComponent __instance, ref bool __result)
-        {
-            var manager = LocalCoopManager.Instance;
-            if (manager == null || !manager.IsLocalCoopEnabled)
-            {
-                LocalCoopDialoguePatches.ClearCurrentInteractingPlayer();
-                return true; // Run original
-            }
-
-            // CRITICAL: Block ALL interactions during cutscenes/dialogue
-            // Check speech bubbles first (this is what indicates a cutscene is active)
-            if (SpeechBubbleGUI.all != null && SpeechBubbleGUI.all.Count > 0)
-            {
-                CoopMod.Logger.LogInfo("[LocalCoopDialogue] Blocked interaction - speech bubble active (cutscene)");
-                __result = false;
-                return false; // Skip original - no interactions during cutscenes!
-            }
-
-            // Block interaction if another player is already in dialogue
-            if (LocalCoopDialoguePatches.IsAnyPlayerInDialogue())
-            {
-                // Allow the current interacting player to continue, block others
-                if (LocalCoopDialoguePatches.CurrentInteractingPlayer != null &&
-                    LocalCoopDialoguePatches.CurrentInteractingPlayer != __instance.wgo)
-                {
-                    CoopMod.Logger.LogInfo("[LocalCoopDialogue] Blocked interaction - another player is in dialogue");
-                    __result = false;
-                    return false; // Skip original
-                }
-            }
-
-            // Track which player is initiating this interaction
-            WorldGameObject interactingWgo = __instance.wgo;
-            
-            if (interactingWgo == manager.Player1?.wgo)
-            {
-                LocalCoopDialoguePatches.SetCurrentInteractingPlayer(manager.Player1.wgo);
-                CoopMod.Logger.LogInfo("[LocalCoopDialogue] Player 1 initiated interaction");
-            }
-            else if (interactingWgo == manager.Player2?.wgo)
-            {
-                LocalCoopDialoguePatches.SetCurrentInteractingPlayer(manager.Player2.wgo);
-                CoopMod.Logger.LogInfo("[LocalCoopDialogue] Player 2 initiated interaction");
-            }
-
-            return true; // Run original
         }
     }
 
@@ -651,31 +579,6 @@ namespace GraveyardKeeperCoop.Patches
     }
 
     /// <summary>
-    /// Track which player's InteractionComponent is updating
-    /// </summary>
-    [HarmonyPatch(typeof(InteractionComponent), "UpdateComponent")]
-    public class InteractionComponent_UpdateComponent_Tracker
-    {
-        [HarmonyPrefix]
-        public static void Prefix(InteractionComponent __instance)
-        {
-            if (__instance.wgo != null && __instance.wgo.is_player)
-            {
-                DropInteractionFix.CurrentUpdatingPlayer = __instance.wgo;
-            }
-        }
-        
-        [HarmonyPostfix]
-        public static void Postfix(InteractionComponent __instance)
-        {
-            if (__instance.wgo != null && __instance.wgo.is_player)
-            {
-                DropInteractionFix.CurrentUpdatingPlayer = null;
-            }
-        }
-    }
-
-    /// <summary>
     /// Patch DropsList.SetHighlighted to track per-player drop highlights
     /// and maintain visual highlighting if EITHER player is near a drop
     /// </summary>
@@ -810,15 +713,20 @@ namespace GraveyardKeeperCoop.Patches
     public class SmartExpression_EvaluateBoolean_Patch
     {
         [HarmonyPrefix]
-        public static void Prefix()
+        internal static void Prefix(
+            out LocalCoopDialoguePatches.SmartExpressionEvaluationState
+                __state)
         {
-            LocalCoopDialoguePatches.IsEvaluatingSmartExpression = true;
+            __state = LocalCoopDialoguePatches.BeginSmartExpressionEvaluation();
         }
 
-        [HarmonyPostfix]
-        public static void Postfix()
+        [HarmonyFinalizer]
+        internal static System.Exception Finalizer(
+            System.Exception __exception,
+            LocalCoopDialoguePatches.SmartExpressionEvaluationState __state)
         {
-            LocalCoopDialoguePatches.IsEvaluatingSmartExpression = false;
+            LocalCoopDialoguePatches.EndSmartExpressionEvaluation(__state);
+            return __exception;
         }
     }
 
@@ -829,15 +737,20 @@ namespace GraveyardKeeperCoop.Patches
     public class SmartExpression_EvaluateFloat_Patch
     {
         [HarmonyPrefix]
-        public static void Prefix()
+        internal static void Prefix(
+            out LocalCoopDialoguePatches.SmartExpressionEvaluationState
+                __state)
         {
-            LocalCoopDialoguePatches.IsEvaluatingSmartExpression = true;
+            __state = LocalCoopDialoguePatches.BeginSmartExpressionEvaluation();
         }
 
-        [HarmonyPostfix]
-        public static void Postfix()
+        [HarmonyFinalizer]
+        internal static System.Exception Finalizer(
+            System.Exception __exception,
+            LocalCoopDialoguePatches.SmartExpressionEvaluationState __state)
         {
-            LocalCoopDialoguePatches.IsEvaluatingSmartExpression = false;
+            LocalCoopDialoguePatches.EndSmartExpressionEvaluation(__state);
+            return __exception;
         }
     }
 
@@ -848,15 +761,20 @@ namespace GraveyardKeeperCoop.Patches
     public class SmartExpression_EvaluateChance_Patch
     {
         [HarmonyPrefix]
-        public static void Prefix()
+        internal static void Prefix(
+            out LocalCoopDialoguePatches.SmartExpressionEvaluationState
+                __state)
         {
-            LocalCoopDialoguePatches.IsEvaluatingSmartExpression = true;
+            __state = LocalCoopDialoguePatches.BeginSmartExpressionEvaluation();
         }
 
-        [HarmonyPostfix]
-        public static void Postfix()
+        [HarmonyFinalizer]
+        internal static System.Exception Finalizer(
+            System.Exception __exception,
+            LocalCoopDialoguePatches.SmartExpressionEvaluationState __state)
         {
-            LocalCoopDialoguePatches.IsEvaluatingSmartExpression = false;
+            LocalCoopDialoguePatches.EndSmartExpressionEvaluation(__state);
+            return __exception;
         }
     }
 
@@ -867,15 +785,20 @@ namespace GraveyardKeeperCoop.Patches
     public class SmartExpression_Evaluate_Patch
     {
         [HarmonyPrefix]
-        public static void Prefix()
+        internal static void Prefix(
+            out LocalCoopDialoguePatches.SmartExpressionEvaluationState
+                __state)
         {
-            LocalCoopDialoguePatches.IsEvaluatingSmartExpression = true;
+            __state = LocalCoopDialoguePatches.BeginSmartExpressionEvaluation();
         }
 
-        [HarmonyPostfix]
-        public static void Postfix()
+        [HarmonyFinalizer]
+        internal static System.Exception Finalizer(
+            System.Exception __exception,
+            LocalCoopDialoguePatches.SmartExpressionEvaluationState __state)
         {
-            LocalCoopDialoguePatches.IsEvaluatingSmartExpression = false;
+            LocalCoopDialoguePatches.EndSmartExpressionEvaluation(__state);
+            return __exception;
         }
     }
 
@@ -1063,48 +986,4 @@ namespace GraveyardKeeperCoop.Patches
         }
     }
 
-    /// <summary>
-    /// CRITICAL FIX: Patch GDZone.OnTriggerEnter2D to track which player entered the zone.
-    /// This is essential for the Gerry corpse check - when P2 with the corpse enters the morgue zone,
-    /// we need to set CurrentInteractingPlayer to P2 BEFORE the FlowScript runs and checks has_overhead.
-    /// 
-    /// The problem: GDZone triggers a FlowScript (on_enter_mortuary_gd_zone) which checks
-    /// MainGame.me.player.has_overhead. Without this patch, it always checks P1 even if P2 entered.
-    /// </summary>
-    [HarmonyPatch(typeof(GDZone), "OnTriggerEnter2D")]
-    public class GDZone_OnTriggerEnter2D_Patch
-    {
-        // Ownership: OnlineZonePatches filters remote online proxy players first.
-        // This observer only records local co-op zone ownership for local players.
-        [HarmonyPrefix]
-        [HarmonyPriority(Priority.Normal)]
-        public static void Prefix(UnityEngine.Collider2D collision)
-        {
-            var manager = LocalCoopManager.Instance;
-            if (manager == null || !manager.IsLocalCoopEnabled)
-                return;
-
-            if (collision == null)
-                return;
-
-            // Get the WorldGameObject that entered the zone
-            WorldGameObject wgo = collision.gameObject.GetComponentInParent<WorldGameObject>();
-            if (wgo == null || !wgo.is_player)
-                return;
-
-            // Track which player entered the zone
-            if (wgo == manager.Player1?.wgo)
-            {
-                LocalCoopDialoguePatches.SetCurrentInteractingPlayer(manager.Player1.wgo);
-                Player2InputPatches.LastDialogueInputPlayer = manager.Player1.wgo;
-                CoopMod.Logger.LogInfo("[LocalCoopDialogue] GDZone: Player 1 entered zone - tracking as interacting player");
-            }
-            else if (wgo == manager.Player2?.wgo)
-            {
-                LocalCoopDialoguePatches.SetCurrentInteractingPlayer(manager.Player2.wgo);
-                Player2InputPatches.LastDialogueInputPlayer = manager.Player2.wgo;
-                CoopMod.Logger.LogInfo("[LocalCoopDialogue] GDZone: Player 2 entered zone - tracking as interacting player");
-            }
-        }
-    }
 }

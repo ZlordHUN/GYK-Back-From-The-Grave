@@ -1,8 +1,33 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.better-save-soul.village-rampage-and-repairs",
   "campaign": "BetterSaveSoul",
   "chapter": "VillageRampageThroughTressRepairGift",
+  "playerParameters": [
+    {"key": "beehouses_fixed_count", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "cleaned_cow", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "done_sauce_for_meal", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "euric_ready_to_destroy", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ev_s_s17_ready_start", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ev_s_s27_ready_start", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_beehouses_broken", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_drying_rack_broken", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_egg_seller_broken", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_lantern_broken", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_potters_wheel", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_tavern_bottles", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_tavern_table_broken", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_toilet_broken", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "fixed_warehouse_barrels", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "found_krezvold_toilet_door", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_s_s15_done", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "need_complete_dlc_souls_s40_1", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "need_complete_dlc_souls_s40_2", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "soul_max", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "soul_min", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "tress_paints_unlocked", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "warehouse_barrel_fixed_count", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000}
+  ],
   "quests": [
     {
       "questId": "dlc_souls_s_s_35",
@@ -103,31 +128,31 @@
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "euric_ready_to_destroy",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -249,33 +274,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -378,33 +403,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -508,33 +533,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -643,33 +668,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -785,33 +810,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -934,37 +959,37 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1075,37 +1100,37 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1223,41 +1248,41 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1386,41 +1411,41 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1568,41 +1593,41 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1737,41 +1762,41 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1901,45 +1926,45 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -2057,45 +2082,45 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -2220,49 +2245,49 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -2387,57 +2412,57 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -2605,57 +2630,57 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -2836,57 +2861,57 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -3074,57 +3099,57 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -3308,61 +3333,61 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_lantern_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -3538,65 +3563,65 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_lantern_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "cleaned_cow",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -3791,69 +3816,69 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_lantern_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "cleaned_cow",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "need_complete_dlc_souls_s40_1",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -3984,69 +4009,69 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_lantern_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "cleaned_cow",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "need_complete_dlc_souls_s40_2",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -4177,65 +4202,65 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_lantern_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "cleaned_cow",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -4367,81 +4392,81 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_lantern_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "cleaned_cow",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "need_complete_dlc_souls_s40_1",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_bottles",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "warehouse_barrel_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_warehouse_barrels",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -4573,73 +4598,73 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_lantern_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "cleaned_cow",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "need_complete_dlc_souls_s40_2",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_drying_rack_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -4771,69 +4796,69 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_lantern_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "cleaned_cow",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "found_krezvold_toilet_door",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -4965,85 +4990,85 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_lantern_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "cleaned_cow",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_bottles",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "warehouse_barrel_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_warehouse_barrels",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_drying_rack_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "found_krezvold_toilet_door",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -5251,85 +5276,85 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_lantern_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "cleaned_cow",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_bottles",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "warehouse_barrel_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_warehouse_barrels",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_drying_rack_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "found_krezvold_toilet_door",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -5543,85 +5568,85 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_lantern_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "cleaned_cow",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_bottles",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "warehouse_barrel_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_warehouse_barrels",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_drying_rack_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "found_krezvold_toilet_door",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -5836,89 +5861,89 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_table_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_toilet_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_egg_seller_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_potters_wheel",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "beehouses_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_beehouses_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_lantern_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "cleaned_cow",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_tavern_bottles",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "warehouse_barrel_fixed_count",
-          "value": 2
+          "value": 2, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_warehouse_barrels",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "fixed_drying_rack_broken",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "found_krezvold_toilet_door",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "tress_paints_unlocked",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -6138,7 +6163,6 @@
       "cutsceneId": "better_save_soul_arm_village_rampage",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s34_ask",
         "npc_euric:@souls_s_s34_ask"
       ],
       "actors": [
@@ -6155,7 +6179,45 @@
         "bind-Eurics-menu-selector-and-revalidate-the-topic-before-blacklisting-it",
         "treat-S34-wait-Complete-as-an-early-prefix-before-eight-dialogue-lines_and-euric_ready_to_destroy-one-as-a-later-prefix-before-control-return",
         "restore-only-the-initiators-acquired-selector-control-and-face-Euric-Down-on-the-caller-tail"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_euric:@souls_s_s34_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_BlackListPhrase",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetGameResToWGO",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech",
+          "Flow_UnlockTechBranch"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_euric"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_village_rampage",
@@ -6163,7 +6225,6 @@
         "dlc_souls_s_s_35"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s35_sleep",
         "sleep:After save",
         "ev_s_s35",
         "ReplaceVillageObjects",
@@ -6200,13 +6261,115 @@
         "treat-achievement-S35_task-Visible_topic-unlock_and-control-restore-as-prefixes_not-terminal-proof",
         "finish-or-adopt-Chain-arrival_fade_completion_all-temporary-prop-and-copy-cleanup_and-both-delayed-citizen-home-event-deliveries-before-releasing-the-wake-barrier",
         "restore-only-acquired-player-camera-HUD-control-and-cinematic-state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "sleep:After save", "route": "unknown"},
+          {"trigger": "ev_s_s35", "route": "named"},
+          {"trigger": "ReplaceVillageObjects", "route": "unknown"},
+          {"trigger": "PrepareTavern", "route": "unknown"},
+          {"trigger": "ClearTavern", "route": "unknown"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "unresolved",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_ChangeEnvironment",
+          "Flow_ChangeWGO",
+          "Flow_CharSleep",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetVariationByIndex",
+          "Flow_SetWGOParam",
+          "Flow_SetWGOScale",
+          "Flow_SetWeatherGlobalState",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StartCampLive",
+          "Flow_StopAnyMovement",
+          "Flow_TavernEngineAddGDPoint",
+          "Flow_TavernWGOsClear",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockPhrase",
+          "Refugees.Flow_SpawnNextRefugee"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [
+          "expression ':refugee_activities' is not a graph"
+        ],
+        "reachGraphs": [
+          "activate_refugee_camp",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "ev_s_s35",
+          "ghost_comes_after_players_sleep",
+          "ghost_comes_after_river",
+          "on_refugee_tent_build",
+          "place_farmer_near_pl_house",
+          "refugee_ev_s1",
+          "refugee_ev_s15_1",
+          "refugee_ev_s2",
+          "refugee_ev_s3",
+          "refugee_ev_s4_2",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "sleep",
+          "snake_come_after_player_sleep",
+          "spawn_init_refugees_in_camp",
+          "tavern_build",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_request_first_repairs",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s36",
         "npc_tavern owner:@souls_s_s36_ask"
       ],
       "actors": [
@@ -6223,13 +6386,45 @@
         "bind-menu-index-twenty-one-and-blacklist-once",
         "present-souls_s_s36-lines-one-through-fourteen_including-the-line-ten-early-S35-Complete-prefix",
         "recover-the-blacksmith-task_table-task_table-craft_and-S37-topic-suffix-before-returning-control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@souls_s_s36_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_BlackListPhrase",
+          "Flow_CheckKeyQuest",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherGlobalState",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "ev_s_s27_krezvold",
+          "npc_tavern owner"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_request_toilet_repair",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s37",
         "npc_blacksmith:@souls_s_s37_ask"
       ],
       "actors": [
@@ -6246,14 +6441,38 @@
         "bind-menu-index-ten-and-blacklist-once",
         "present-three-lines_then-set-S37-Visible_complete-S36_1_and-unlock-the-toilet-repair",
         "return-only-the-bound-selectors-control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_blacksmith:@souls_s_s37_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_ActivateSpawners",
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_blacksmith"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_repair_tavern_table",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_table_repair",
-        "fix_tavern_table_broken",
         "on_fix_tavern_table_broken"
       ],
       "actors": [
@@ -6270,14 +6489,30 @@
         "lease-the-exact-broken-table-before-reserving-materials_or-running-the-four-second-twelve-energy-craft",
         "commit-the-debit-and-world-replacement-once_then-suppress-replicated-end-script-callbacks",
         "publish-S38-only-under-the-shared-table-and-toilet-convergence-lock"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "on_fix_tavern_table_broken", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_fix_tavern_table_broken"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_repair_village_toilet",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_toilet_repair",
-        "fix_toilet_broken",
         "on_fix_toilet_broken"
       ],
       "actors": [
@@ -6294,13 +6529,30 @@
         "lease-the-exact-broken-toilet-before-reserving-materials_or-running-the-four-second-fifteen-energy-craft",
         "commit-the-debit-and-world-replacement-once_then-suppress-replicated-end-script-callbacks",
         "publish-S38-only-under-the-shared-table-and-toilet-convergence-lock"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "on_fix_toilet_broken", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_fix_toilet_broken"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_request_second_repairs",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s38_1",
         "npc_tavern owner:@souls_s_s38_ask_1"
       ],
       "actors": [
@@ -6317,13 +6569,45 @@
         "bind-menu-index-twenty-two-and-blacklist-once",
         "present-lines-one-through-eight_and-publish-Potter-egg-and-beehive-tasks-in-source-order",
         "unlock-both-NPC-topics-and-the-egg-stall-repair-before-restoring-control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@souls_s_s38_ask_1", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_BlackListPhrase",
+          "Flow_CheckKeyQuest",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherGlobalState",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "ev_s_s27_krezvold",
+          "npc_tavern owner"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_request_potter_wheel_repair",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s38_2",
         "npc_potter:@souls_s_s38_ask_2"
       ],
       "actors": [
@@ -6340,13 +6624,40 @@
         "bind-menu-index-seven-and-blacklist-once",
         "present-lines-nine-through-twelve_then-complete-the-lead-and-open-the-wheel-repair",
         "collapse-the-source-dialogue-continuation-to-one"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_potter:@souls_s_s38_ask_2", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_potter"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_request_beehive_repairs",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s38_3",
         "npc_beekeeper:@souls_s_s38_ask_3"
       ],
       "actors": [
@@ -6363,14 +6674,41 @@
         "bind-menu-index-three-and-blacklist-once",
         "present-lines-thirteen-through-sixteen_then-open-the-two-hive-repair",
         "collapse-the-duplicated-line-fifteen-to-sixteen-OnFinished-edge-once"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_beekeeper:@souls_s_s38_ask_3", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddItemToWGO",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_beekeeper"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_repair_egg_stall",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_egg_repair",
-        "fix_egg_seller_broken",
         "on_fix_egg_seller_broken"
       ],
       "actors": [
@@ -6387,14 +6725,30 @@
         "lease-the-exact-stall-before-the-two-second-five-energy-material transaction",
         "replace-it-once-and-complete-only-the-egg-task-and-flag",
         "publish-S39-only-after-egg_wheel_and-both-hive-receipts-converge"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "on_fix_egg_seller_broken", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_fix_egg_seller_broken"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_repair_potter_wheel",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_wheel_repair",
-        "fix_mf_potter_wheel_1_decor_broken",
         "on_fix_mf_potter_wheel_1_decor_broken"
       ],
       "actors": [
@@ -6411,14 +6765,30 @@
         "lease-the-exact-wheel-before-the-three-second-five-energy-material transaction",
         "replace-it-once_and-complete-the-Potter-task-and-fixed_potters_wheel-flag",
         "publish-S39-only-after-egg_wheel_and-both-hive-receipts-converge"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "on_fix_mf_potter_wheel_1_decor_broken", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_fix_mf_potter_wheel_1_decor_broken"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_repair_two_beehives",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_hive_repair",
-        "fix_beehouse_decor_broken",
         "on_fix_beehouse_decor_broken"
       ],
       "actors": [
@@ -6436,13 +6806,30 @@
         "lease-and-receipt-each-physical-hive-separately_with-one-legitimate-material-and-energy-debit-per-hive",
         "derive-beehouses_fixed_count-from-the-two-distinct-tombstones_and-never-blindly-reincrement-on-replay",
         "complete-both-hive-tasks-at-count-at-least-two_and-publish-S39-only-after-the-three-branch-convergence"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "on_fix_beehouse_decor_broken", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_fix_beehouse_decor_broken"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_request_third_repairs",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s39_1",
         "npc_tavern owner:@souls_s_s39_ask_1"
       ],
       "actors": [
@@ -6459,13 +6846,45 @@
         "bind-menu-index-twenty-three-and-blacklist-once",
         "present-lines-one-through-six_and-publish-Farmer-and-Shepherds-Wife-tasks",
         "unlock-the-wife-topic-and-lantern-repair_before-restoring-control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@souls_s_s39_ask_1", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_BlackListPhrase",
+          "Flow_CheckKeyQuest",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherGlobalState",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "ev_s_s27_krezvold",
+          "npc_tavern owner"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_request_cow_cleanup",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s39_2",
         "npc_shepherds_wife:@souls_s_s39_ask_2"
       ],
       "actors": [
@@ -6483,15 +6902,78 @@
         "bind-menu-index-two-and-blacklist-once",
         "present-lines-seven-through-eleven_around-the-three-second-camera-tour",
         "open-the-cow-cleanup-topic-and-task_before-restoring-camera-and-control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_shepherds_wife:@souls_s_s39_ask_2", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_ChangeWGO",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_shepherds_wife",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_clean_painted_cow",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s39_3",
-        "npc_shepherds_wife:@souls_s_s39_ask_3",
-        "cow_clean"
+        "npc_shepherds_wife:@souls_s_s39_ask_3"
       ],
       "actors": [
         "initiating_player",
@@ -6509,14 +6991,77 @@
         "run-the-camera_fades_painted-cow-to-cow replacement_animation_and-lines-twelve-through-fifteen-once",
         "treat-S39_4-Complete-as-an-early-prefix_and-set-cleaned_cow-only-after-the-dialogue",
         "publish-S40-only-under-the-cow-and-lantern-convergence-lock"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_shepherds_wife:@souls_s_s39_ask_3", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_ChangeWGO",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_shepherds_wife",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_repair_village_lantern",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_lantern_repair",
-        "fix_lantern_broken",
         "on_fix_lantern_broken"
       ],
       "actors": [
@@ -6533,13 +7078,30 @@
         "lease-the-exact-lantern-before-the-three-second-eight-energy-material transaction",
         "replace-it-once_complete-the-Farmer-task_and-set-the-lantern-flag",
         "publish-S40-only-under-the-cow-and-lantern-convergence-lock"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "on_fix_lantern_broken", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_fix_lantern_broken"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_request_final_repairs",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s40",
         "npc_tavern owner:@souls_s_s40_ask"
       ],
       "actors": [
@@ -6559,13 +7121,45 @@
         "set-each-need_complete-latch-only-when-its-corresponding-task-is-published",
         "always-unlock-the-zero-cost-door-gate_publish-S40_3_and-attach-first_use_door-once",
         "complete-S39_5-only-after-lines-six-through-eight-and-the-door-interaction suffix"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@souls_s_s40_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_BlackListPhrase",
+          "Flow_CheckKeyQuest",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherGlobalState",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "ev_s_s27_krezvold",
+          "npc_tavern owner"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_clear_tavern_bottles",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_bottles",
         "tavern_broken_bottles:g:fix_tavern_broken_bottles",
         "fix_tavern_broken_bottles"
       ],
@@ -6583,13 +7177,31 @@
         "lease-the-exact-ten-HP-bottle-pile-and-the-initiators-Hammer-use",
         "journal-one-destruction_callback_and-source-glass_broken-two-to-five-plus-one-red-point-drop-custody",
         "complete-S40_1-only-if-its-need-latch-is-one-and-both-barrels-are-already-fixed_then-enter-the-four-way-convergence"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "tavern_broken_bottles:g:fix_tavern_broken_bottles", "route": "named"},
+          {"trigger": "fix_tavern_broken_bottles", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "fix_tavern_broken_bottles"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_clear_two_warehouse_barrels",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_barrels",
         "warehouse_broken_barrels:g:fix_warehouse_broken_barrels",
         "fix_warehouse_broken_barrels"
       ],
@@ -6608,14 +7220,31 @@
         "lease-receipt-and-replace-each-ten-HP-barrel-occurrence-separately_with-one-real-Hammer-hit-and-one-drop-roll-each",
         "derive-warehouse_barrel_fixed_count-from-two-distinct-tombstones_clamp-source-success-at-at-least-two_and-never-double-increment",
         "complete-S40_1-only-on-the-latched-bottles-plus-barrels-branch_then-enter-the-four-way-convergence"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "warehouse_broken_barrels:g:fix_warehouse_broken_barrels", "route": "named"},
+          {"trigger": "fix_warehouse_broken_barrels", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "fix_warehouse_broken_barrels"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_repair_drying_rack",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_rack_repair",
-        "fix_drying_rack_broken",
         "on_fix_drying_rack_broken"
       ],
       "actors": [
@@ -6632,13 +7261,30 @@
         "allow-this-needs_unlock-false-craft-before-the-S40-briefing_but-lease-the-exact-rack-before-debit",
         "run-the-two-second-five-energy-craft-and-replace-the-rack-once",
         "complete-S40_2-only-if-its-need-latch-is-one_then-enter-the-four-way-convergence"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "on_fix_drying_rack_broken", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_fix_drying_rack_broken"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_find_broken_toilet_door",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_door_discovery",
         "fix_toilet_door_broken",
         "toilet_door_broken:first_use_door"
       ],
@@ -6657,13 +7303,33 @@
         "treat-fix_toilet_door_broken-as-a-zero-cost-unlocked-gate_not-the-real-repair-or-a-one-time craft",
         "bind-the-first-use-interactor_disable-only-that-player_and-present-lines-nine-through-sixteen-plus-the-info-box",
         "spawn-or-adopt-one-toilet_door_broken_for_fix_before-destroying-the-old-door_then-restore-control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "fix_toilet_door_broken", "route": "unknown"},
+          {"trigger": "toilet_door_broken:first_use_door", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "unresolved",
+        "sharedWriteKinds": [
+          "Flow_DestroyWGO",
+          "Flow_SpawnWGO"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [
+          "'fix_toilet_door_broken' names no graph"
+        ],
+        "reachGraphs": [
+          "toilet_door_broken"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_break_broken_toilet_door",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_door_repair",
         "toilet_door_broken_for_fix:g:fix_krezvold_toilet_door",
         "fix_krezvold_toilet_door"
       ],
@@ -6681,7 +7347,26 @@
         "lease-the-exact-ten-HP-door-occurrence-and-one-real-Hammer-use",
         "journal-destruction_callback_and-source-flitch-one-to-three-plus-one-red-point-drop-custody_without-inventing-material-costs",
         "complete-S40_3_set-found_krezvold_toilet_door_and-enter-the-four-way-convergence-once"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "toilet_door_broken_for_fix:g:fix_krezvold_toilet_door", "route": "named"},
+          {"trigger": "fix_krezvold_toilet_door", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "fix_krezvold_toilet_door"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_celebrate_village_repairs",
@@ -6689,7 +7374,6 @@
         "dlc_souls_s_s_41"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s41",
         "npc_tavern owner:@souls_s_s41_ask"
       ],
       "actors": [
@@ -6706,7 +7390,40 @@
         "bind-menu-index-twenty-five-and-blacklist-once",
         "present-lines-one-through-seven_and-treat-S40_4-Complete-after-line-one-plus-achievement-S41-after-line-two-as-early-prefixes",
         "publish-the-player-Tress-reward-task-and-topic_before-restoring-control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@souls_s_s41_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_BlackListPhrase",
+          "Flow_CheckKeyQuest",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherGlobalState",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "ev_s_s27_krezvold",
+          "npc_tavern owner"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_receive_tress_repair_gift",
@@ -6733,7 +7450,38 @@
         "add-paints-to-the-canonical-carpenter-inventory_not-to-each-player_and-never-use-current-stock-count-as-injection-proof",
         "collapse-the-duplicated-bed-diamond-edge-once",
         "resume-the-walls-spice-RevealCrafth-modal-without-reinjecting-paints_then-unlock-cupboard-End-complete-the-player-task-and-restore-control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "better_save_soul_receive_tress_repair_gift",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_better_save_soul_s41_2", "route": "placeholder"},
+          {"trigger": "npc_carpenter:@souls_s_s41_ask_2", "route": "open"},
+          {"trigger": "tress_giht_after_repair_village", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddItemToWGO",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_carpenter",
+          "tress_giht_after_repair_village"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -6745,7 +7493,6 @@
         "better_save_soul_village_rampage_armed"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s34_ask",
         "npc_euric:@souls_s_s34_ask"
       ],
       "triggerKeys": [
@@ -6807,7 +7554,6 @@
         "better_save_soul_village_damaged"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s35_sleep",
         "sleep:After save",
         "ev_s_s35",
         "ReplaceVillageObjects",
@@ -6917,7 +7663,6 @@
         "better_save_soul_tavern_table_repair_visible"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s36",
         "npc_tavern owner:@souls_s_s36_ask"
       ],
       "triggerKeys": [
@@ -6995,7 +7740,6 @@
         "better_save_soul_toilet_repair_visible"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s37",
         "npc_blacksmith:@souls_s_s37_ask"
       ],
       "triggerKeys": [
@@ -7058,8 +7802,6 @@
         "better_save_soul_second_repair_wave_ready"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_table_repair",
-        "fix_tavern_table_broken",
         "on_fix_tavern_table_broken"
       ],
       "triggerKeys": [
@@ -7131,8 +7873,6 @@
         "better_save_soul_second_repair_wave_ready"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_toilet_repair",
-        "fix_toilet_broken",
         "on_fix_toilet_broken"
       ],
       "triggerKeys": [
@@ -7203,7 +7943,6 @@
         "better_save_soul_second_repair_briefing_complete"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s38_1",
         "npc_tavern owner:@souls_s_s38_ask_1"
       ],
       "triggerKeys": [
@@ -7274,7 +8013,6 @@
         "better_save_soul_potter_wheel_repair_visible"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s38_2",
         "npc_potter:@souls_s_s38_ask_2"
       ],
       "triggerKeys": [
@@ -7328,7 +8066,6 @@
         "better_save_soul_beehive_repairs_visible"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s38_3",
         "npc_beekeeper:@souls_s_s38_ask_3"
       ],
       "triggerKeys": [
@@ -7375,8 +8112,6 @@
         "better_save_soul_third_repair_wave_ready"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_egg_repair",
-        "fix_egg_seller_broken",
         "on_fix_egg_seller_broken"
       ],
       "triggerKeys": [
@@ -7446,8 +8181,6 @@
         "better_save_soul_third_repair_wave_ready"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_wheel_repair",
-        "fix_mf_potter_wheel_1_decor_broken",
         "on_fix_mf_potter_wheel_1_decor_broken"
       ],
       "triggerKeys": [
@@ -7518,8 +8251,6 @@
         "better_save_soul_third_repair_wave_ready"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_hive_repair",
-        "fix_beehouse_decor_broken",
         "on_fix_beehouse_decor_broken"
       ],
       "triggerKeys": [
@@ -7606,7 +8337,6 @@
         "better_save_soul_third_repair_briefing_complete"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s39_1",
         "npc_tavern owner:@souls_s_s39_ask_1"
       ],
       "triggerKeys": [
@@ -7675,7 +8405,6 @@
         "better_save_soul_painted_cow_cleanup_visible"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s39_2",
         "npc_shepherds_wife:@souls_s_s39_ask_2"
       ],
       "triggerKeys": [
@@ -7731,9 +8460,7 @@
         "better_save_soul_final_repairs_ready"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s39_3",
-        "npc_shepherds_wife:@souls_s_s39_ask_3",
-        "cow_clean"
+        "npc_shepherds_wife:@souls_s_s39_ask_3"
       ],
       "triggerKeys": [
         "@souls_s_s39_ask_3",
@@ -7813,8 +8540,6 @@
         "better_save_soul_final_repairs_ready"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_lantern_repair",
-        "fix_lantern_broken",
         "on_fix_lantern_broken"
       ],
       "triggerKeys": [
@@ -7886,7 +8611,6 @@
         "better_save_soul_toilet_door_search_visible"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s40",
         "npc_tavern owner:@souls_s_s40_ask"
       ],
       "triggerKeys": [
@@ -7967,7 +8691,6 @@
         "better_save_soul_village_repairs_complete"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_bottles",
         "fix_tavern_broken_bottles"
       ],
       "triggerKeys": [
@@ -8030,7 +8753,6 @@
         "better_save_soul_village_repairs_complete"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_barrels",
         "fix_warehouse_broken_barrels"
       ],
       "triggerKeys": [
@@ -8118,8 +8840,6 @@
         "better_save_soul_village_repairs_complete"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_rack_repair",
-        "fix_drying_rack_broken",
         "on_fix_drying_rack_broken"
       ],
       "triggerKeys": [
@@ -8190,7 +8910,6 @@
         "better_save_soul_toilet_door_search_visible"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_door_discovery",
         "fix_toilet_door_broken",
         "toilet_door_broken:first_use_door"
       ],
@@ -8241,7 +8960,6 @@
         "better_save_soul_village_repairs_complete"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_door_repair",
         "fix_krezvold_toilet_door"
       ],
       "triggerKeys": [
@@ -8305,7 +9023,6 @@
         "better_save_soul_tress_reward_visible"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s41",
         "npc_tavern owner:@souls_s_s41_ask"
       ],
       "triggerKeys": [

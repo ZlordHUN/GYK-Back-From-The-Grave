@@ -8,6 +8,7 @@ using Steamworks;
 using UnityEngine;
 using GraveyardKeeperCoop.Network;
 using GraveyardKeeperCoop.Utils;
+using GraveyardKeeperCoop.Multiplayer.Operations;
 
 namespace GraveyardKeeperCoop.Multiplayer
 {
@@ -17,7 +18,7 @@ namespace GraveyardKeeperCoop.Multiplayer
     /// cutscene actors so every peer can observe the same performance without running
     /// a second player-bound FlowScript.
     /// </summary>
-    public class NpcVisualSync : SyncBehaviour
+    public partial class NpcVisualSync : SyncBehaviour
     {
         public static NpcVisualSync Instance => GetInstance<NpcVisualSync>();
 
@@ -50,6 +51,8 @@ namespace GraveyardKeeperCoop.Multiplayer
         private sealed class TargetState
         {
             public WorldGameObject Wgo;
+            public NativeWgoIdResolver.Binding NativeIdentity;
+            public Func<bool> NativeTargetCurrent;
             public VisualSyncHelpers.VisualHierarchyMap Map;
             public readonly Dictionary<uint, string> LatestSpriteSnapshot =
                 new Dictionary<uint, string>();
@@ -70,7 +73,9 @@ namespace GraveyardKeeperCoop.Multiplayer
             public uint PuppetEpoch;
         }
 
-        private const byte PayloadVersion = 7;
+        // Version 8 adds the owner kind after the puppet epoch (protocol revision 66).
+        // See NpcVisualPoseOwnerKind for the values the gate admits.
+        private const byte PayloadVersion = 8;
         private const float BroadcastIntervalSeconds = 0.08f;
         private const float FullResendIntervalSeconds = 5f;
         private const float PositionThreshold = 0.25f;
@@ -95,6 +100,10 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private readonly Dictionary<long, SourceState> sourceStates = new Dictionary<long, SourceState>();
         private readonly Dictionary<long, TargetState> targetStates = new Dictionary<long, TargetState>();
+        // The NPC visual wire lane has no per-object incarnation. Once a bound
+        // native reference is replaced during one source/puppet epoch, refuse
+        // that ID until the existing epoch/session fence advances.
+        private readonly HashSet<long> retiredNativeTargetIds = new HashSet<long>();
         private readonly Dictionary<int, WorldGameObject> localCutsceneActors =
             new Dictionary<int, WorldGameObject>();
         private readonly HashSet<long> hostEpochActors = new HashSet<long>();
@@ -111,6 +120,8 @@ namespace GraveyardKeeperCoop.Multiplayer
         private uint lastEpochSequence;
         private bool hasEpochSequence;
         private CSteamID receivedVisualSource = CSteamID.Nil;
+        private bool receivedVisualSourceWasCutscene;
+        private bool receivedVisualSourceWasNpc;
         private float nextDiagnosticReportAt;
         private long diagnosticCaptureTicks;
         private long diagnosticPackSerializeTicks;
@@ -128,6 +139,8 @@ namespace GraveyardKeeperCoop.Multiplayer
         private double diagnosticMaxCaptureMilliseconds;
         private bool ghostDepthCaptureLogged;
         private bool ghostDepthApplyLogged;
+        private bool nilOwnerRefusalLogged;
+        private bool nonOwnerRefusalLogged;
 
         protected override string LogPrefix => "[NpcVisualSync]";
 
@@ -170,11 +183,13 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             foreach (TargetState state in targetStates.Values)
             {
-                if (state?.PuppetEpoch != 0U)
-                    RestoreLocalDepthSorting(state.Wgo);
+                if (state?.PuppetEpoch != 0U &&
+                    EnsureCurrentNativeTarget(state, state.Wgo))
+                    RestoreLocalDepthSorting(state);
             }
             sourceStates.Clear();
             targetStates.Clear();
+            retiredNativeTargetIds.Clear();
             sourceScanIndex = 0;
             nextPuppetEpoch = 0U;
             activePuppetEpoch = 0U;
@@ -183,144 +198,216 @@ namespace GraveyardKeeperCoop.Multiplayer
             lastEpochSequence = 0U;
             hasEpochSequence = false;
             receivedVisualSource = CSteamID.Nil;
+            receivedVisualSourceWasCutscene = false;
+            receivedVisualSourceWasNpc = false;
+            ResetReceivedCacheOwnership();
             localCutsceneActors.Clear();
             hostEpochActors.Clear();
             pendingFinalPoseActors.Clear();
             ghostDepthCaptureLogged = false;
             ghostDepthApplyLogged = false;
+            nilOwnerRefusalLogged = false;
+            nonOwnerRefusalLogged = false;
             ResetDiagnostics();
         }
 
         private void Update()
         {
-            if (!IsSyncEnabled || !IsSessionActive()) return;
-
-            bool remoteCutsceneSourceActive =
-                HasRemoteNpcVisualAuthority();
-            bool localCutsceneSourceActive =
-                !IsHost &&
-                HasLocalNpcVisualAuthority();
-            bool mustCloseLocalCutsceneEpoch =
-                !IsHost && hostPuppetWindowActive;
-            bool shouldBroadcast =
-                (IsHost && !remoteCutsceneSourceActive) ||
-                localCutsceneSourceActive ||
-                mustCloseLocalCutsceneEpoch;
-
-            if (shouldBroadcast &&
-                Time.realtimeSinceStartup >= nextBroadcastAt)
+            long __hotSection = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            try
             {
-                bool epochChanged = RefreshHostPuppetEpoch();
-                nextBroadcastAt = Time.realtimeSinceStartup + BroadcastIntervalSeconds;
-                BroadcastHostNpcState(
-                    epochChanged,
-                    cutsceneActorsOnly: !IsHost || hostPuppetWindowActive);
+                if (!IsSyncEnabled) return;
+                object sequenceOperation = CaptureSyncSequenceOperation();
+                if (sequenceOperation == null || !IsSessionActive() ||
+                    !IsSyncSequenceOperationCurrent(sequenceOperation)) return;
+    
+                bool remoteCutsceneSourceActive =
+                    HasRemoteNpcVisualAuthority();
+                if (!IsSyncSequenceOperationCurrent(sequenceOperation)) return;
+                bool localCutsceneSourceActive = HasLocalNpcVisualAuthority();
+                if (!IsSyncSequenceOperationCurrent(sequenceOperation)) return;
+                bool mustCloseLocalCutsceneEpoch =
+                    hostPuppetWindowActive;
+                bool shouldBroadcast =
+                    (IsHost && !remoteCutsceneSourceActive) ||
+                    localCutsceneSourceActive ||
+                    mustCloseLocalCutsceneEpoch;
+    
+                if (shouldBroadcast &&
+                    Time.realtimeSinceStartup >= nextBroadcastAt)
+                {
+                    bool epochChanged = RefreshHostPuppetEpoch();
+                    if (!IsSyncSequenceOperationCurrent(sequenceOperation)) return;
+                    nextBroadcastAt = Time.realtimeSinceStartup + BroadcastIntervalSeconds;
+                    BroadcastHostNpcState(
+                        epochChanged,
+                        cutsceneActorsOnly: !IsHost || hostPuppetWindowActive || remoteCutsceneSourceActive,
+                        sequenceOperation);
+                }
+            
             }
+            finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("Hot.NpcVisual", __hotSection); }
         }
 
         private void LateUpdate()
         {
-            bool canReceiveRemoteSource =
-                !IsHost ||
-                HasRemoteNpcVisualAuthority();
-            if (!IsSyncEnabled || !IsSessionActive() ||
-                !canReceiveRemoteSource || targetStates.Count == 0)
+            long __hotSection = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            try
             {
-                return;
-            }
-
-            bool puppetWindowActive = IsClientPuppetWindowActive();
-            bool localCutsceneSimulationOwnsMovement =
-                GameLoadSync.Instance?.IsInIntroPhase == true ||
-                HasLocalNpcVisualAuthority() ||
-                Patches.CutsceneSyncPatches.HasActiveMirroredLocalCutscene() ||
-                Patches.NpcInteractionSyncPatches.HasActiveMirroredLocalInteraction();
-            if (!puppetWindowActive && HasNetworkPuppets())
-            {
-                ReleaseNetworkPuppets(
-                    "observed cutscene ended",
-                    clearReceivedEpoch: false);
-            }
-
-            float snapSqr = SnapDistance * SnapDistance;
-            var stale = new List<long>();
-
-            foreach (var pair in targetStates)
-            {
-                TargetState state = pair.Value;
-                if (state == null || state.Wgo == null || state.Wgo.transform == null)
+                bool canReceiveRemoteSource =
+                    !IsHost ||
+                    HasRemoteNpcVisualAuthority();
+                if (IsHost && !canReceiveRemoteSource && targetStates.Count != 0)
                 {
-                    stale.Add(pair.Key);
-                    continue;
+                    // Host authority has resumed. Old observer targets must never be
+                    // revived when this same peer later talks to a different NPC.
+                    ReleaseNetworkPuppets("host resumed NPC authority");
+                    targetStates.Clear();
                 }
-
-                if (!TryEvaluatePosition(state, out Vector3 target))
+                if (!IsSyncEnabled || !IsSessionActive() ||
+                    !canReceiveRemoteSource || targetStates.Count == 0)
                 {
-                    continue;
+                    return;
                 }
-
-                Vector3 current = state.Wgo.transform.position;
-                bool ownsMovement =
-                    puppetWindowActive &&
-                    state.PuppetEpoch != 0U &&
-                    state.PuppetEpoch == receivedPuppetEpoch;
-                if (!ownsMovement)
-                    target.z = current.z;
-                if (localCutsceneSimulationOwnsMovement)
+    
+                bool puppetWindowActive = IsClientPuppetWindowActive();
+                bool localCutsceneSimulationOwnsMovement =
+                    GameLoadSync.Instance?.IsInIntroPhase == true ||
+                    Patches.CutsceneSyncPatches.HasActiveMirroredLocalCutscene() ||
+                    Patches.NpcInteractionSyncPatches.HasActiveMirroredLocalInteraction();
+                if (!puppetWindowActive && HasNetworkPuppets())
                 {
-                    continue;
+                    ReleaseNetworkPuppets(
+                        "observed cutscene ended",
+                        clearReceivedEpoch: false);
                 }
-
-                bool snap = (current - target).sqrMagnitude > snapSqr;
-                if (snap && state.PositionSamples.Count > 1)
+    
+                float snapSqr = SnapDistance * SnapDistance;
+                var stale = new List<long>();
+    
+                foreach (var pair in targetStates)
                 {
-                    PositionSample newest =
-                        state.PositionSamples[state.PositionSamples.Count - 1];
-                    state.PositionSamples.Clear();
-                    state.PositionSamples.Add(newest);
-                    target = newest.Position;
+                    TargetState state = pair.Value;
+                    if (state == null || state.Wgo == null || state.Wgo.transform == null)
+                    {
+                        // The WGO may have become Unity-null before this frame. Keep
+                        // its captured native ID retired for the rest of this receive
+                        // epoch so a same-ID successor cannot inherit its old pose.
+                        NpcVisualNativeTargetPolicy.Retire(
+                            retiredNativeTargetIds,
+                            pair.Key,
+                            state == null
+                                ? (NativeWgoIdResolver.Binding?)null
+                                : state.NativeIdentity);
+                        stale.Add(pair.Key);
+                        continue;
+                    }
+    
+                    if (!EnsureCurrentNativeTarget(state, state.Wgo))
+                    {
+                        NpcVisualNativeTargetPolicy.Retire(
+                            retiredNativeTargetIds, pair.Key, state.NativeIdentity);
+                        stale.Add(pair.Key);
+                        continue;
+                    }
+    
+                    if (IsHost && (state.PuppetEpoch == 0U ||
+                        state.PuppetEpoch != receivedPuppetEpoch))
+                        continue;
+    
+                    if (!TryEvaluatePosition(state, out Vector3 target))
+                    {
+                        continue;
+                    }
+    
+                    Vector3 current = state.Wgo.transform.position;
+                    bool ownsMovement =
+                        puppetWindowActive &&
+                        state.PuppetEpoch != 0U &&
+                        state.PuppetEpoch == receivedPuppetEpoch;
                     if (!ownsMovement)
                         target.z = current.z;
-                }
-
-                bool needsGhostDepthDiagnostic =
-                    ownsMovement &&
-                    !ghostDepthApplyLogged &&
-                    string.Equals(
-                        state.Wgo.obj_id,
-                        "npc_ghost",
-                        StringComparison.OrdinalIgnoreCase);
-                if ((current - target).sqrMagnitude > 0.0001f ||
-                    needsGhostDepthDiagnostic)
-                {
-                    ApplyNetworkPosition(
-                        state.Wgo,
-                        target,
-                        ownsMovement,
-                        state.Chunk);
-                }
-                if (ownsMovement && state.LatestEntry != null)
-                {
-                    byte direction = state.LatestEntry.AnimDirection;
-                    if (direction >= (byte)Direction.Right &&
-                        direction <= (byte)Direction.Down &&
-                        (byte)state.Wgo.components.character.anim_direction !=
-                        direction)
+                    if (localCutsceneSimulationOwnsMovement || IsLocallyPresentedActor(state.Wgo) ||
+                        SpawnSync.Instance?.IsStoryWalkLeased(state.Wgo) == true)
                     {
-                        state.Wgo.components.character.LookAt(
-                            (Direction)direction);
+                        continue;
                     }
-                    ApplyAnimatorState(
-                        state.Wgo,
-                        state.Animator,
-                        state.LatestEntry,
-                        allowPhaseCorrection: false,
-                        applyParameters: false);
+    
+                    bool snap = (current - target).sqrMagnitude > snapSqr;
+                    if (snap && state.PositionSamples.Count > 1)
+                    {
+                        PositionSample newest =
+                            state.PositionSamples[state.PositionSamples.Count - 1];
+                        state.PositionSamples.Clear();
+                        state.PositionSamples.Add(newest);
+                        target = newest.Position;
+                        if (!ownsMovement)
+                            target.z = current.z;
+                    }
+    
+                    bool needsGhostDepthDiagnostic =
+                        ownsMovement &&
+                        !ghostDepthApplyLogged &&
+                        string.Equals(
+                            state.Wgo.obj_id,
+                            "npc_ghost",
+                            StringComparison.OrdinalIgnoreCase);
+                    if ((current - target).sqrMagnitude > 0.0001f ||
+                        needsGhostDepthDiagnostic)
+                    {
+                        ApplyNetworkPosition(
+                            state.Wgo,
+                            ref state.NativeIdentity,
+                            target,
+                            ownsMovement,
+                            state.Chunk);
+                    }
+                    if (!EnsureCurrentNativeTarget(state, state.Wgo))
+                    {
+                        NpcVisualNativeTargetPolicy.Retire(
+                            retiredNativeTargetIds, pair.Key, state.NativeIdentity);
+                        stale.Add(pair.Key);
+                        continue;
+                    }
+                    if (ownsMovement && state.LatestEntry != null)
+                    {
+                        byte direction = state.LatestEntry.AnimDirection;
+                        if (direction >= (byte)Direction.Right &&
+                            direction <= (byte)Direction.Down &&
+                            (byte)state.Wgo.components.character.anim_direction !=
+                            direction)
+                        {
+                            state.Wgo.components.character.LookAt(
+                                (Direction)direction);
+                            if (!EnsureCurrentNativeTarget(state, state.Wgo))
+                            {
+                                NpcVisualNativeTargetPolicy.Retire(
+                                    retiredNativeTargetIds, pair.Key, state.NativeIdentity);
+                                stale.Add(pair.Key);
+                                continue;
+                            }
+                        }
+                        ApplyAnimatorState(
+                            state.Wgo,
+                            state.Animator,
+                            state.LatestEntry,
+                            allowPhaseCorrection: false,
+                            applyParameters: false);
+                        if (!EnsureCurrentNativeTarget(state, state.Wgo))
+                        {
+                            NpcVisualNativeTargetPolicy.Retire(
+                                retiredNativeTargetIds, pair.Key, state.NativeIdentity);
+                            stale.Add(pair.Key);
+                            continue;
+                        }
+                    }
                 }
+    
+                for (int i = 0; i < stale.Count; i++)
+                    targetStates.Remove(stale[i]);
+            
             }
-
-            for (int i = 0; i < stale.Count; i++)
-                targetStates.Remove(stale[i]);
+            finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("Hot.NpcVisualLate", __hotSection); }
         }
 
         private bool IsSessionActive() => IsOnline && MainGame.me != null && MainGame.game_started;
@@ -395,6 +482,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             WorldGameObject seedActor,
             string reason)
         {
+            RetireRemotePoseForLocalActor(seedActor);
             bool alreadyActive =
                 Patches.CutsceneSyncPatches.IsAuthoritativeNpcAnimationWindowActive() ||
                 Patches.NpcInteractionSyncPatches.IsAuthoritativeNpcAnimationWindowActive();
@@ -439,6 +527,8 @@ namespace GraveyardKeeperCoop.Multiplayer
                         actor.GetComponent<Patches.CutsceneNpcPathRecovery>();
                     if (pathRecovery?.IsActive == true)
                         return true;
+                    if (actor.GetComponent<Patches.DonkeyExitRecovery>()?.IsActive == true)
+                        return true;
 
                     Rigidbody2D body = actor.GetComponent<Rigidbody2D>() ??
                                        actor.GetComponentInChildren<Rigidbody2D>(
@@ -463,6 +553,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
 
             int instanceId = actor.GetInstanceID();
+            RetireRemotePoseForLocalActor(actor);
             if (localCutsceneActors.TryGetValue(
                     instanceId,
                     out WorldGameObject existing) &&
@@ -497,14 +588,24 @@ namespace GraveyardKeeperCoop.Multiplayer
         internal bool OwnsNetworkMovement(WorldGameObject wgo)
         {
             if (!IsSyncEnabled || wgo == null || wgo.unique_id == 0L ||
+                IsLocallyPresentedActor(wgo) ||
                 !IsClientPuppetWindowActive())
             {
                 return false;
             }
 
+            // A story walk this guest replays moves the NPC natively, and the
+            // late position pass leaves that NPC alone (LateUpdate above). If
+            // the puppet also held its movement, nothing moved it: the walk
+            // animation played in place until the native stuck check failed
+            // the path (the Donkey leaving and Gerry walking to the morgue).
+            if (SpawnSync.Instance?.IsStoryWalkLeased(wgo) == true)
+                return false;
+
             return targetStates.TryGetValue(wgo.unique_id, out TargetState state) &&
                    state != null &&
                    state.Wgo == wgo &&
+                   EnsureCurrentNativeTarget(state, wgo) &&
                    state.PuppetEpoch != 0U &&
                    state.PuppetEpoch == receivedPuppetEpoch;
         }
@@ -518,41 +619,6 @@ namespace GraveyardKeeperCoop.Multiplayer
             }
 
             return false;
-        }
-
-        private void ReleaseNetworkPuppets(
-            string reason,
-            bool clearReceivedEpoch = true)
-        {
-            int released = 0;
-            foreach (TargetState state in targetStates.Values)
-            {
-                if (state == null || state.PuppetEpoch == 0U)
-                    continue;
-
-                if (state.Wgo != null && state.PositionSamples.Count > 0)
-                {
-                    PositionSample latest =
-                        state.PositionSamples[state.PositionSamples.Count - 1];
-                    ApplyNetworkPosition(
-                        state.Wgo,
-                        latest.Position,
-                        ownsMovement: false,
-                        chunk: state.Chunk);
-                }
-
-                state.PuppetEpoch = 0U;
-                RestoreLocalDepthSorting(state.Wgo);
-                released++;
-            }
-
-            if (clearReceivedEpoch)
-                receivedPuppetEpoch = 0U;
-            if (released > 0)
-            {
-                CoopMod.Logger.LogInfo(
-                    $"{LogPrefix} Released {released} cutscene NPC puppet(s) ({reason})");
-            }
         }
 
         private static bool TryEvaluatePosition(TargetState state, out Vector3 position)
@@ -630,26 +696,29 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private void ApplyNetworkPosition(
             WorldGameObject wgo,
+            ref NativeWgoIdResolver.Binding nativeIdentity,
             Vector3 position,
             bool ownsMovement,
             ChunkedGameObject chunk = null)
         {
-            if (wgo == null)
+            if (wgo == null || !EnsureCurrentNativeTarget(ref nativeIdentity, wgo))
                 return;
 
             try { wgo.PlaceAtPos(position); }
             catch
             {
-                if (wgo.transform != null)
+                if (EnsureCurrentNativeTarget(ref nativeIdentity, wgo) && wgo.transform != null)
                     wgo.transform.position = position;
             }
 
-            if (ownsMovement)
+            if (ownsMovement && EnsureCurrentNativeTarget(ref nativeIdentity, wgo))
             {
                 Rigidbody2D[] bodies =
                     wgo.GetComponentsInChildren<Rigidbody2D>(true);
                 for (int i = 0; i < bodies.Length; i++)
                 {
+                    if (!EnsureCurrentNativeTarget(ref nativeIdentity, wgo))
+                        return;
                     Rigidbody2D body = bodies[i];
                     if (body == null)
                         continue;
@@ -664,14 +733,20 @@ namespace GraveyardKeeperCoop.Multiplayer
                 // XY, so force its exact root Z until the epoch is released.
                 try
                 {
+                    if (!EnsureCurrentNativeTarget(ref nativeIdentity, wgo))
+                        return;
                     RoundAndSortComponent sorter = wgo.round_and_sort;
                     if (sorter != null)
                     {
                         sorter.SetZ(position.z);
+                        if (!EnsureCurrentNativeTarget(ref nativeIdentity, wgo))
+                            return;
                         sorter.MarkPositionDirty();
+                        if (!EnsureCurrentNativeTarget(ref nativeIdentity, wgo))
+                            return;
                         sorter.DoUpdateStuff(true);
                     }
-                    if (wgo.transform != null)
+                    if (EnsureCurrentNativeTarget(ref nativeIdentity, wgo) && wgo.transform != null)
                     {
                         Vector3 applied = wgo.transform.position;
                         applied.z = position.z;
@@ -681,7 +756,11 @@ namespace GraveyardKeeperCoop.Multiplayer
                 catch { }
             }
 
+            if (!EnsureCurrentNativeTarget(ref nativeIdentity, wgo))
+                return;
             wgo.RefreshPositionCache();
+            if (!EnsureCurrentNativeTarget(ref nativeIdentity, wgo))
+                return;
             if (!ownsMovement)
                 wgo.round_and_sort?.MarkPositionDirty();
             if (ownsMovement &&
@@ -706,30 +785,51 @@ namespace GraveyardKeeperCoop.Multiplayer
             // decides visibility from this peer's own camera.
             if (chunk != null)
             {
+                if (!EnsureCurrentNativeTarget(ref nativeIdentity, wgo))
+                    return;
                 int targetChunkX = Mathf.RoundToInt(position.x / 96f);
                 int targetChunkY = Mathf.RoundToInt(position.y / 96f);
                 if (chunk.chunk_x != targetChunkX ||
                     chunk.chunk_y != targetChunkY)
                 {
                     chunk.RecalculateChunk();
+                    if (!EnsureCurrentNativeTarget(ref nativeIdentity, wgo))
+                        return;
                 }
             }
         }
 
-        private static void RestoreLocalDepthSorting(WorldGameObject wgo)
+        private static bool EnsureCurrentNativeTarget(TargetState state, WorldGameObject target)
         {
-            if (wgo == null)
+            return state != null && EnsureCurrentNativeTarget(ref state.NativeIdentity, target);
+        }
+
+        private static bool EnsureCurrentNativeTarget(
+            ref NativeWgoIdResolver.Binding binding,
+            WorldGameObject target)
+        {
+            return NpcVisualNativeTargetPolicy.TryRefreshAfterNativeCallback(
+                ref binding, target);
+        }
+
+        private static void RestoreLocalDepthSorting(TargetState state)
+        {
+            WorldGameObject wgo = state?.Wgo;
+            if (wgo == null || !EnsureCurrentNativeTarget(state, wgo))
                 return;
 
             try
             {
                 RoundAndSortComponent sorter = wgo.round_and_sort;
-                if (sorter == null)
+                if (sorter == null || !EnsureCurrentNativeTarget(state, wgo))
                     return;
 
                 sorter.SetZ();
+                if (!EnsureCurrentNativeTarget(state, wgo)) return;
                 sorter.MarkPositionDirty();
+                if (!EnsureCurrentNativeTarget(state, wgo)) return;
                 sorter.DoUpdateStuff(true);
+                if (!EnsureCurrentNativeTarget(state, wgo)) return;
                 wgo.RefreshPositionCache();
             }
             catch { }
@@ -737,8 +837,10 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private void BroadcastHostNpcState(
             bool epochChanged,
-            bool cutsceneActorsOnly = false)
+            bool cutsceneActorsOnly,
+            object sequenceOperation)
         {
+            if (!IsSyncSequenceOperationCurrent(sequenceOperation)) return;
             bool profiling = FrameProfiler.Enabled;
             long broadcastStartedAt = profiling
                 ? System.Diagnostics.Stopwatch.GetTimestamp()
@@ -757,6 +859,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 out int sourceObjectCount,
                 out int scannedObjectCount,
                 out int npcCandidateCount);
+            if (!IsSyncSequenceOperationCurrent(sequenceOperation)) return;
             long captureTicks = profiling
                 ? System.Diagnostics.Stopwatch.GetTimestamp() - captureStartedAt
                 : 0L;
@@ -791,6 +894,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             long sendTicks = 0L;
             while (index < entries.Count)
             {
+                if (!IsSyncSequenceOperationCurrent(sequenceOperation)) return;
                 long packStartedAt = profiling
                     ? System.Diagnostics.Stopwatch.GetTimestamp()
                     : 0L;
@@ -806,10 +910,13 @@ namespace GraveyardKeeperCoop.Multiplayer
                     continue;
                 }
 
+                if (!TryReserveNextSequence(sequenceOperation, out uint sequence) ||
+                    sequence == uint.MaxValue) return;
                 byte[] payload = SerializePayload(
-                    ++NextSequence,
+                    sequence + 1U,
                     senderTime,
                     activePuppetEpoch,
+                    NpcVisualPoseOwnerKind.Generic,
                     chunk);
                 if (profiling)
                 {
@@ -826,7 +933,9 @@ namespace GraveyardKeeperCoop.Multiplayer
                 long sendStartedAt = profiling
                     ? System.Diagnostics.Stopwatch.GetTimestamp()
                     : 0L;
-                SteamP2PManager.Instance?.BroadcastNpcVisualSync(payload);
+                SteamP2PManager.Instance?.BroadcastNpcVisualSync(payload,
+                    () => IsSyncSequenceOperationCurrent(sequenceOperation));
+                if (!IsSyncSequenceOperationCurrent(sequenceOperation)) return;
                 if (profiling)
                 {
                     sendTicks +=
@@ -942,14 +1051,18 @@ namespace GraveyardKeeperCoop.Multiplayer
             WorldGameObject wgo,
             bool reliable = false)
         {
+            if (!IsSyncEnabled) return;
+            object sequenceOperation = CaptureSyncSequenceOperation();
+            if (sequenceOperation == null) return;
             bool ownsVisualSource =
-                (IsHost && !HasRemoteNpcVisualAuthority()) ||
+                (IsHost && (!HasRemoteNpcVisualAuthority() ||
+                    (HasLocalNpcVisualAuthority() && IsRegisteredLocalCutsceneActor(wgo)))) ||
                 (!IsHost && HasLocalNpcVisualAuthority());
-            if (!IsSyncEnabled ||
-                !IsSessionActive() ||
+            if (!IsSessionActive() ||
                 !ownsVisualSource ||
                 !ShouldSyncNpc(wgo) ||
-                wgo.unique_id == 0L)
+                wgo.unique_id == 0L ||
+                !IsSyncSequenceOperationCurrent(sequenceOperation))
             {
                 return;
             }
@@ -968,18 +1081,21 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             SourceState state = GetSourceState(wgo.unique_id, wgo);
             NpcEntry entry = CaptureEntry(wgo, state, fullSend: true);
-            if (entry == null)
+            if (entry == null || !IsSyncSequenceOperationCurrent(sequenceOperation) ||
+                !TryReserveNextSequence(sequenceOperation, out uint sequence) ||
+                sequence == uint.MaxValue)
                 return;
 
             byte[] payload = SerializePayload(
-                ++NextSequence,
+                sequence + 1U,
                 Time.realtimeSinceStartup,
                 activePuppetEpoch,
+                NpcVisualPoseOwnerKind.Generic,
                 new List<NpcEntry> { entry });
             if (payload.Length <= MaxPayloadBytes)
             {
-                SteamP2PManager.Instance?.BroadcastNpcVisualSync(
-                    payload,
+                SteamP2PManager.Instance?.BroadcastNpcVisualSync(payload,
+                    () => IsSyncSequenceOperationCurrent(sequenceOperation),
                     reliable: reliable);
                 CoopMod.Logger.LogInfo(
                     $"{LogPrefix} Broadcast immediate authoritative state for " +
@@ -992,18 +1108,31 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         internal void AcceptCanonicalPlacement(WorldGameObject wgo, Vector3 position)
         {
-            if (wgo == null || IsHost)
+            if (wgo == null || IsHost ||
+                !NativeWgoIdResolver.TryBindCurrentTarget(wgo,
+                    out _))
                 return;
 
             if (targetStates.TryGetValue(wgo.unique_id, out TargetState state) &&
                 state != null)
             {
-                state.Wgo = wgo;
+                if (!NpcVisualNativeTargetPolicy.TryKeepExistingBinding(
+                        wgo.unique_id,
+                        state.Wgo,
+                        wgo,
+                        ref state.NativeIdentity))
+                {
+                    targetStates.Remove(wgo.unique_id);
+                    NpcVisualNativeTargetPolicy.Retire(
+                        retiredNativeTargetIds, wgo.unique_id, state.NativeIdentity);
+                    return;
+                }
                 state.PositionSamples.Clear();
                 state.LastReceivedPosition = position;
                 state.HasReceivedPosition = true;
                 ApplyNetworkPosition(
                     wgo,
+                    ref state.NativeIdentity,
                     position,
                     ownsMovement: false,
                     chunk: state.Chunk);
@@ -1631,8 +1760,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             if (!IsSyncEnabled || payload == null || payload.Length == 0 || payload.Length > MaxPayloadBytes) return;
             if (!IsHost &&
-                (HasLocalNpcVisualAuthority() ||
-                 Patches.CutsceneSyncPatches.HasActiveMirroredLocalCutscene() ||
+                (Patches.CutsceneSyncPatches.HasActiveMirroredLocalCutscene() ||
                  Patches.NpcInteractionSyncPatches.HasActiveMirroredLocalInteraction()))
             {
                 return;
@@ -1648,80 +1776,120 @@ namespace GraveyardKeeperCoop.Multiplayer
             }
             else
             {
-                if (IsHost || (host != CSteamID.Nil && senderID != host))
+                // Fail closed: a client takes a frame only from the lobby owner.
+                // An unknown owner or any other sender changes nothing.
+                if (IsHost) return;
+                if (host == CSteamID.Nil)
+                {
+                    if (!nilOwnerRefusalLogged)
+                    {
+                        nilOwnerRefusalLogged = true;
+                        CoopMod.Logger.LogWarning($"{LogPrefix} Refused an NPC visual frame: no lobby owner is known");
+                    }
                     return;
+                }
+                if (senderID != host)
+                {
+                    if (!nonOwnerRefusalLogged)
+                    {
+                        nonOwnerRefusalLogged = true;
+                        CoopMod.Logger.LogWarning($"{LogPrefix} Refused an NPC visual frame from a sender that is not the lobby owner");
+                    }
+                    return;
+                }
             }
 
-            if (receivedVisualSource != senderID)
-            {
-                ReleaseNetworkPuppets(
-                    "authoritative NPC visual source changed",
-                    clearReceivedEpoch: true);
-                targetStates.Clear();
-                receivedVisualSource = senderID;
-                lastEpochSequence = 0U;
-                hasEpochSequence = false;
-                CoopMod.Logger.LogInfo(
-                    $"{LogPrefix} NPC visual authority changed to " +
-                    $"{SteamFriends.GetFriendPersonaName(senderID)}");
-            }
-
-            if (!DeserializePayload(
-                    payload,
-                    out uint sequence,
-                    out uint puppetEpoch,
-                    out var entries))
+            long receiveStage = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            bool decoded = DeserializePayload(
+                payload,
+                out uint sequence,
+                out uint puppetEpoch,
+                out var entries);
+            GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("NVS.Recv.Decode", receiveStage);
+            if (!decoded)
             {
                 return;
             }
 
-            if (!hasEpochSequence || IsSequenceNewer(sequence, lastEpochSequence))
+            receiveStage = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            if (!TryPrepareAndAdmitReceivedVisualPacket(
+                    senderID,
+                    sequence,
+                    puppetEpoch,
+                    out bool remoteEpochEnded,
+                    out object packetAdmission))
             {
-                hasEpochSequence = true;
-                lastEpochSequence = sequence;
-                bool remoteEpochEnded =
-                    receivedPuppetEpoch != 0U && puppetEpoch == 0U;
-                if (receivedPuppetEpoch != puppetEpoch)
-                {
-                    if (receivedPuppetEpoch != 0U)
-                    {
-                        ReleaseNetworkPuppets(
-                            puppetEpoch == 0U
-                                ? "authoritative cutscene epoch ended"
-                                : $"authoritative epoch changed to {puppetEpoch}",
-                            clearReceivedEpoch: true);
-                    }
-
-                    receivedPuppetEpoch = puppetEpoch;
-                    if (puppetEpoch != 0U)
-                    {
-                        CoopMod.Logger.LogInfo(
-                            $"{LogPrefix} Received cutscene motion epoch {puppetEpoch}");
-                    }
-                }
-
-                if (remoteEpochEnded)
-                {
-                    Patches.CutsceneSyncPatches
-                        .NotifyRemoteNpcVisualEpochEnded(senderID);
-                }
+                GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("NVS.Recv.Admit", receiveStage);
+                return;
             }
+            GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("NVS.Recv.Admit", receiveStage);
 
+            receiveStage = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            try
+            {
             Dictionary<string, Sprite> sprites = GetSpriteLibrary();
             for (int i = 0; i < entries.Count; i++)
+            {
+                if (!IsCurrentReceivedVisualPacket(packetAdmission))
+                    return;
+                bool newerEntry = !targetStates.TryGetValue(entries[i].UniqueId,
+                    out TargetState previousState) || previousState == null ||
+                    !previousState.HasSequence ||
+                    IsSequenceNewer(entries[i].Sequence, previousState.LastSequence);
                 ApplyEntry(entries[i], sprites);
+                if (!IsCurrentReceivedVisualPacket(packetAdmission))
+                    return;
+                if (IsHost && newerEntry && entries[i].PuppetEpoch == 0U &&
+                    targetStates.TryGetValue(entries[i].UniqueId, out TargetState finalState) &&
+                    EnsureCurrentNativeTarget(finalState, finalState.Wgo) &&
+                    CanApplyRemoteFinalPose(finalState, entries[i].Sequence))
+                {
+                    // This is the currently authorized sender's final pose, not
+                    // a retained interpolation target. Apply before retiring its
+                    // authority, then never use it to drive later interactions.
+                    ApplyNetworkPosition(finalState.Wgo, ref finalState.NativeIdentity,
+                        entries[i].Position,
+                        ownsMovement: false, chunk: finalState.Chunk);
+                }
+            }
+            if (remoteEpochEnded)
+                Patches.CutsceneSyncPatches.NotifyRemoteNpcVisualEpochEnded(senderID);
+            }
+            finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("NVS.Recv.Apply", receiveStage); }
         }
 
         private void ApplyEntry(NpcEntry entry, Dictionary<string, Sprite> sprites)
         {
-            WorldGameObject wgo = WGORegistry.Instance?.Resolve(entry.UniqueId, entry.ObjId, entry.CustomTag, entry.Position, 192f);
-            if (!ShouldSyncNpc(wgo)) return;
+            if (NpcVisualNativeTargetPolicy.IsRetired(
+                    retiredNativeTargetIds, entry.UniqueId) ||
+                !NativeWgoIdResolver.TryResolveExact(entry.UniqueId, entry.ObjId,
+                    entry.CustomTag, out WorldGameObject wgo,
+                    out NativeWgoIdResolver.Binding nativeIdentity) ||
+                !ShouldSyncNpc(wgo)) return;
 
-            if (!targetStates.TryGetValue(entry.UniqueId, out TargetState state) || state == null || state.Wgo != wgo)
+            if (targetStates.TryGetValue(entry.UniqueId, out TargetState state) &&
+                state != null && !NpcVisualNativeTargetPolicy.TryKeepExistingBinding(
+                    entry.UniqueId,
+                    state.Wgo,
+                    wgo,
+                    ref state.NativeIdentity))
+            {
+                targetStates.Remove(entry.UniqueId);
+                NpcVisualNativeTargetPolicy.Retire(
+                    retiredNativeTargetIds,
+                    entry.UniqueId,
+                    state == null
+                        ? (NativeWgoIdResolver.Binding?)null
+                        : state.NativeIdentity);
+                return;
+            }
+
+            if (state == null)
             {
                 state = new TargetState
                 {
                     Wgo = wgo,
+                    NativeIdentity = nativeIdentity,
                     Map = VisualSyncHelpers.VisualHierarchyMap.From(
                         wgo.transform,
                         includeTransforms: true),
@@ -1732,10 +1900,21 @@ namespace GraveyardKeeperCoop.Multiplayer
                 };
                 targetStates[entry.UniqueId] = state;
             }
-            else if (state.Animator == null)
+            else
             {
-                state.Animator =
-                    wgo.GetComponentInChildren<Animator>(true);
+                if (state.Animator == null)
+                    state.Animator = wgo.GetComponentInChildren<Animator>(true);
+            }
+
+            if (state.NativeTargetCurrent == null)
+                state.NativeTargetCurrent = () => EnsureCurrentNativeTarget(state, state.Wgo);
+
+            if (!EnsureCurrentNativeTarget(state, wgo))
+            {
+                targetStates.Remove(entry.UniqueId);
+                NpcVisualNativeTargetPolicy.Retire(
+                    retiredNativeTargetIds, entry.UniqueId, state.NativeIdentity);
+                return;
             }
 
             if (state.HasSequence &&
@@ -1746,6 +1925,16 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             state.HasSequence = true;
             state.LastSequence = entry.Sequence;
+            if (IsLocallyPresentedActor(wgo))
+            {
+                // Keep the receive sequence watermark, but no old-tail pose or
+                // skin/animator writes may compete with this exact live actor.
+                RetireRemotePoseForLocalActor(wgo);
+                return;
+            }
+            if (entry.PuppetEpoch != 0U)
+                RetireLocalTailForRemoteActor(wgo);
+            if (!EnsureCurrentNativeTarget(state, wgo)) return;
             state.LastReceivedPosition = entry.Position;
             state.HasReceivedPosition = true;
             state.LatestEntry = entry;
@@ -1769,6 +1958,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                     entry.SkinId,
                     StringComparison.Ordinal))
             {
+                if (!EnsureCurrentNativeTarget(state, wgo)) return;
                 wgo.ApplySkin(entry.SkinId ?? string.Empty);
                 CoopMod.Logger.LogInfo(
                     $"{LogPrefix} Applied host NPC skin for {wgo.obj_id} " +
@@ -1777,6 +1967,7 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             if (state.CharacterTransform != null)
             {
+                if (!EnsureCurrentNativeTarget(state, wgo)) return;
                 Vector3 scale = state.CharacterTransform.localScale;
                 scale.x = entry.CharacterScaleX;
                 state.CharacterTransform.localScale = scale;
@@ -1786,6 +1977,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (entry.CorpseDetached &&
                 Patches.DonkeyCartCorpseVisualGuard.IsDonkey(wgo))
             {
+                if (!EnsureCurrentNativeTarget(state, wgo)) return;
                 guard =
                     Patches.DonkeyCartCorpseVisualGuard.MarkCorpseDropped(
                         wgo,
@@ -1797,6 +1989,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 (byte)wgo.components.character.anim_direction !=
                 entry.AnimDirection)
             {
+                if (!EnsureCurrentNativeTarget(state, wgo)) return;
                 wgo.components.character.LookAt((Direction)entry.AnimDirection);
             }
 
@@ -1804,6 +1997,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                  i < entry.TransformActiveDeltas.Count;
                  i++)
             {
+                if (!EnsureCurrentNativeTarget(state, wgo)) return;
                 string delta = entry.TransformActiveDeltas[i];
                 if (TryGetTransformHash(delta, out uint hash))
                 {
@@ -1813,18 +2007,23 @@ namespace GraveyardKeeperCoop.Multiplayer
                 ApplyTransformActiveDelta(state.Map, delta);
             }
 
+            if (!EnsureCurrentNativeTarget(state, wgo)) return;
             ApplyAnimatorState(wgo, state.Animator, entry);
 
             for (int i = 0; i < entry.SpriteDeltas.Count; i++)
             {
+                if (!EnsureCurrentNativeTarget(state, wgo)) return;
                 string delta = entry.SpriteDeltas[i];
                 if (TryGetSpriteHash(delta, out uint hash))
                     state.LatestSpriteSnapshot[hash] = delta;
 
-                VisualSyncHelpers.TryApplySpriteDelta(state.Map, delta, sprites);
+                VisualSyncHelpers.TryApplySpriteDelta(
+                    state.Map, delta, sprites, state.NativeTargetCurrent);
+                if (!EnsureCurrentNativeTarget(state, wgo)) return;
             }
 
-            guard?.EnforceCorpseDetachedVisual();
+            if (EnsureCurrentNativeTarget(state, wgo))
+                guard?.EnforceCorpseDetachedVisual();
         }
 
         private static void PushPositionSample(
@@ -1992,6 +2191,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 !targetStates.TryGetValue(wgo.unique_id, out TargetState state) ||
                 state == null ||
                 state.Wgo != wgo ||
+                !EnsureCurrentNativeTarget(state, wgo) ||
                 state.Map == null ||
                 (state.LatestSpriteSnapshot.Count == 0 &&
                  state.LatestTransformActiveSnapshot.Count == 0))
@@ -2004,6 +2204,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             foreach (string delta in
                      state.LatestTransformActiveSnapshot.Values)
             {
+                if (!EnsureCurrentNativeTarget(state, wgo)) return applied;
                 if (ApplyTransformActiveDelta(
                         state.Map,
                         delta))
@@ -2013,13 +2214,16 @@ namespace GraveyardKeeperCoop.Multiplayer
             }
             foreach (string delta in state.LatestSpriteSnapshot.Values)
             {
+                if (!EnsureCurrentNativeTarget(state, wgo)) return applied;
                 if (VisualSyncHelpers.TryApplySpriteDelta(
                         state.Map,
                         delta,
-                        sprites))
+                        sprites,
+                        state.NativeTargetCurrent))
                 {
                     applied++;
                 }
+                if (!EnsureCurrentNativeTarget(state, wgo)) return applied;
             }
 
             return applied;
@@ -2099,6 +2303,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             uint sequence,
             float senderTime,
             uint puppetEpoch,
+            byte ownerKind,
             List<NpcEntry> entries)
         {
             using (var stream = new MemoryStream(8192))
@@ -2108,6 +2313,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 writer.Write(sequence);
                 writer.Write(senderTime);
                 writer.Write(puppetEpoch);
+                NpcVisualPoseOwnerKind.Write(writer, ownerKind);
                 writer.Write((ushort)Mathf.Min(entries.Count, MaxNpcsPerPacket));
                 for (int i = 0; i < entries.Count && i < MaxNpcsPerPacket; i++)
                 {
@@ -2190,18 +2396,23 @@ namespace GraveyardKeeperCoop.Multiplayer
                     if (reader.ReadByte() != PayloadVersion) return false;
                     sequence = reader.ReadUInt32();
                     float senderTime = reader.ReadSingle();
+                    if (!WgoFieldUpdatePolicy.IsFiniteValue(senderTime)) return false;
                     puppetEpoch = reader.ReadUInt32();
+                    // Owner gate: a frame that names any other lane is refused
+                    // here, before any entry is read or any state changes.
+                    if (!NpcVisualPoseOwnerKind.TryReadAdmitted(reader)) return false;
                     int count = reader.ReadUInt16();
                     if (count > MaxNpcsPerPacket) return false;
 
+                    int skippedEntries = 0;
                     for (int i = 0; i < count; i++)
                     {
                         var entry = new NpcEntry
                         {
                             UniqueId = reader.ReadInt64(),
-                            ObjId = reader.ReadString(),
-                            CustomTag = reader.ReadString(),
-                            SkinId = reader.ReadString(),
+                            ObjId = BoundedBinaryReads.ReadString(reader),
+                            CustomTag = BoundedBinaryReads.ReadString(reader),
+                            SkinId = BoundedBinaryReads.ReadString(reader),
                             Position = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle()),
                             Velocity = new Vector2(reader.ReadSingle(), reader.ReadSingle()),
                             CharacterScaleX = reader.ReadSingle(),
@@ -2214,6 +2425,12 @@ namespace GraveyardKeeperCoop.Multiplayer
                         entry.Sequence = sequence;
                         entry.SenderTime = senderTime;
                         entry.PuppetEpoch = puppetEpoch;
+                        // A non-finite placement skips this entry, not the
+                        // packet; a non-finite animator time (a zero-length
+                        // state yields one) is read as the state's start.
+                        bool placementFinite = IsFiniteNpcPlacement(entry);
+                        if (!WgoFieldUpdatePolicy.IsFiniteValue(entry.AnimatorNormalizedTime))
+                            entry.AnimatorNormalizedTime = 0f;
                         int animatorParameterCount =
                             reader.ReadUInt16();
                         if (animatorParameterCount >
@@ -2228,14 +2445,17 @@ namespace GraveyardKeeperCoop.Multiplayer
                             var parameter =
                                 new AnimatorParameterEntry
                                 {
-                                    Name = reader.ReadString(),
+                                    Name = BoundedBinaryReads.ReadString(reader),
                                     Type = reader.ReadByte()
                                 };
+                            bool parameterFinite = true;
                             switch (parameter.Type)
                             {
                                 case AnimatorParameterEntry.FloatType:
                                     parameter.FloatValue =
                                         reader.ReadSingle();
+                                    parameterFinite = WgoFieldUpdatePolicy.IsFiniteValue(
+                                        parameter.FloatValue);
                                     break;
                                 case AnimatorParameterEntry.IntType:
                                     parameter.IntValue =
@@ -2248,7 +2468,9 @@ namespace GraveyardKeeperCoop.Multiplayer
                                 default:
                                     return false;
                             }
-                            entry.AnimatorParameters.Add(parameter);
+                            // A non-finite float parameter is left out.
+                            if (parameterFinite)
+                                entry.AnimatorParameters.Add(parameter);
                         }
                         int transformActiveCount =
                             reader.ReadUInt16();
@@ -2262,14 +2484,23 @@ namespace GraveyardKeeperCoop.Multiplayer
                              j++)
                         {
                             entry.TransformActiveDeltas.Add(
-                                reader.ReadString());
+                                BoundedBinaryReads.ReadString(reader));
                         }
                         int deltaCount = reader.ReadUInt16();
                         if (deltaCount > MaxSpriteDeltasPerNpc) return false;
                         for (int j = 0; j < deltaCount; j++)
-                            entry.SpriteDeltas.Add(reader.ReadString());
-                        entries.Add(entry);
+                            entry.SpriteDeltas.Add(BoundedBinaryReads.ReadString(reader));
+                        if (placementFinite)
+                            entries.Add(entry);
+                        else
+                            skippedEntries++;
                     }
+                    // One bounded note per frame, so a bad frame cannot push
+                    // every other recent diagnostic out of the ring.
+                    if (skippedEntries > 0)
+                        NetworkDiagnostics.RecordError("NpcVisualSync",
+                            "skipped " + skippedEntries + " of " + count +
+                            " NPC entries with a non-finite position, velocity or scale");
                 }
                 return true;
             }
@@ -2279,6 +2510,14 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return false;
             }
         }
+
+        private static bool IsFiniteNpcPlacement(NpcEntry entry) =>
+            WgoFieldUpdatePolicy.IsFiniteValue(entry.Position.x) &&
+            WgoFieldUpdatePolicy.IsFiniteValue(entry.Position.y) &&
+            WgoFieldUpdatePolicy.IsFiniteValue(entry.Position.z) &&
+            WgoFieldUpdatePolicy.IsFiniteValue(entry.Velocity.x) &&
+            WgoFieldUpdatePolicy.IsFiniteValue(entry.Velocity.y) &&
+            WgoFieldUpdatePolicy.IsFiniteValue(entry.CharacterScaleX);
 
         private sealed class NpcEntry
         {
@@ -2344,11 +2583,17 @@ namespace GraveyardKeeperCoop.Multiplayer
             MyFlowNode node,
             WorldGameObject actor)
         {
+            // A scene that turns its runner's own player: the participants turn with it.
+            GraveyardKeeperCoop.Patches.CutsceneSyncPatches.NoteFlowNodeActor(node, actor);
             if (node == null || actor == null ||
                 !IsActorMutationNode(node.GetType().Name))
             {
                 return;
             }
+
+            // A stock placement the scene lane takes is not also streamed as a cutscene actor (note DC, d-cov5g1).
+            if (GraveyardKeeperCoop.Patches.SceneWriteFamilyPatches.StockLaneOwnsRegistration(node, actor))
+                return;
 
             NpcVisualSync.Instance?.RegisterLocalCutsceneActor(
                 actor,
@@ -2492,6 +2737,11 @@ namespace GraveyardKeeperCoop.Multiplayer
         [HarmonyPrefix]
         private static void Prefix(WorldGameObject __instance)
         {
+            // A teleport the scene lane carries is not also streamed as a cutscene actor (note DC). The lane decision was made once, before
+            // the native call, and is read here; nothing is recomputed.
+            bool laneTakes = SceneWriteTeleportLane.TryRead(__instance, out bool stored) && stored;
+            if (SceneWriteWorldMovementRules.SuppressesCutsceneRegistration(SceneWriteLive.IsHostApplyingTeleport, laneTakes))
+                return;
             CutsceneFlowActorRegistration.RegisterDirectFlowActor(
                 __instance,
                 "WorldGameObject.TeleportToGDPoint");
