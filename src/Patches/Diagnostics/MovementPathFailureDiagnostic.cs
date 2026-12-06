@@ -3,6 +3,7 @@ using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using GraveyardKeeperCoop.Multiplayer;
+using GraveyardKeeperCoop.Multiplayer.Characters;
 
 namespace GraveyardKeeperCoop.Patches
 {
@@ -54,24 +55,34 @@ namespace GraveyardKeeperCoop.Patches
                     (isDonkey ? "  << donkey scripted movement failed (destination likely off-navmesh in MP)" : string.Empty));
 
                 var onlineCoop = Network.OnlineCoopManager.Instance;
+                CharacterActorContext donkeyActor = null;
+                bool interactionOwned = false;
                 bool isAuthoritativeDonkeyExit =
                     isDonkey &&
                     onlineCoop != null &&
                     onlineCoop.IsOnlineCoopEnabled &&
-                    onlineCoop.IsHost &&
+                    TryCaptureDonkeyDepartureAuthority(wgo, out donkeyActor,
+                        out interactionOwned) &&
+                    MovementOnCompleteField?.GetValue(__instance) != null &&
+                    ChangeMovementStateMethod != null &&
                     dest.x - pos.x > 1000f &&
+                    dest.x - pos.x < 16384f &&
                     Mathf.Abs(dest.y - pos.y) < 256f;
 
                 if (isAuthoritativeDonkeyExit)
                 {
-                    __instance.StopMovement();
+                    // Keep the exact native completion callback: StopMovement()
+                    // clears it and prevents the Flow_GoTo arrival from finishing.
+                    ChangeMovementStateMethod.Invoke(__instance,
+                        new object[] { MovementComponent.MovementState.None, false, false });
+                    __instance.StopImmediate();
                     DonkeyExitRecovery recovery = wgo.GetComponent<DonkeyExitRecovery>();
                     if (recovery == null)
                     {
                         recovery = wgo.gameObject.AddComponent<DonkeyExitRecovery>();
                     }
-                    recovery.Initialize(wgo, dest);
-                    CoopMod.Logger.LogWarning("[PathFail] Replaced stalled donkey cemetery exit with host-authoritative straight-line recovery");
+                    recovery.Initialize(__instance, wgo, dest, donkeyActor, interactionOwned);
+                    CoopMod.Logger.LogWarning("[PathFail] Replaced stalled donkey cemetery exit with exact-actor-authorized straight-line recovery");
                     return false;
                 }
 
@@ -117,6 +128,35 @@ namespace GraveyardKeeperCoop.Patches
             catch { }
 
             return true;
+        }
+
+        internal static bool TryCaptureDonkeyDepartureAuthority(
+            WorldGameObject donkey,
+            out CharacterActorContext actor,
+            out bool interactionOwned)
+        {
+            interactionOwned = NpcInteractionSyncPatches.TryCaptureLocalDonkeyDepartureActor(
+                donkey, out actor);
+            if (interactionOwned)
+                return true;
+
+            // Preserve recovery of ordinary host-owned Donkey schedules. A host
+            // observing a client-owned story flow must not steal that departure.
+            // A member's own scene also sends Donkey off after it has ended (the
+            // Gerry body scene); with no other player driving him there, that
+            // route is the member's own and gets the same recovery. Without it
+            // he stood on the road for good (live 12-06).
+            var online = Network.OnlineCoopManager.Instance;
+            if (online == null || !online.IsOnlineCoopEnabled ||
+                CutsceneSyncPatches.HasRemoteNpcVisualAuthority() ||
+                NpcInteractionSyncPatches.HasRemoteNpcVisualAuthority() ||
+                !SteamIdCharacterResolver.TryResolveCurrentLocalWorldObject(
+                    out SteamIdCharacterHandle handle, out WorldGameObject _,
+                    out CharacterHandleFailure _))
+                return false;
+
+            return SteamIdCharacterResolver.TryCaptureActorContext(handle, out actor,
+                out CharacterHandleFailure _);
         }
 
         private static bool TryBeginCutsceneRecovery(
@@ -325,13 +365,31 @@ namespace GraveyardKeeperCoop.Patches
         private Vector2 destination;
         private float startedAt;
         private bool initialized;
+        private MovementComponent movement;
+        private CharacterActorContext ownerActor;
+        private object nativeCompletion;
+        private bool interactionOwned;
+        private static readonly FieldInfo MovementOnCompleteField =
+            AccessTools.Field(typeof(MovementComponent), "on_complete");
+        private static readonly MethodInfo MovementOnCompleteMethod =
+            AccessTools.Method(typeof(MovementComponent), "OnComplete");
 
-        public void Initialize(WorldGameObject targetDonkey, Vector2 targetDestination)
+        internal bool IsActive => initialized;
+
+        public void Initialize(MovementComponent targetMovement, WorldGameObject targetDonkey,
+            Vector2 targetDestination, CharacterActorContext actor, bool ownsInteraction)
         {
+            movement = targetMovement;
+            ownerActor = actor;
+            interactionOwned = ownsInteraction;
+            nativeCompletion = MovementOnCompleteField?.GetValue(movement);
             donkey = targetDonkey;
             destination = targetDestination;
             startedAt = Time.realtimeSinceStartup;
-            initialized = donkey != null;
+            initialized = donkey != null && movement != null && ownerActor != null &&
+                nativeCompletion != null && MovementOnCompleteMethod != null;
+            if (!initialized)
+                return;
 
             BaseCharacterComponent character = donkey?.components?.character;
             if (character != null)
@@ -356,64 +414,88 @@ namespace GraveyardKeeperCoop.Patches
             }
 
             var onlineCoop = Network.OnlineCoopManager.Instance;
-            if (onlineCoop == null || !onlineCoop.IsOnlineCoopEnabled || !onlineCoop.IsHost)
+            if (onlineCoop == null || !onlineCoop.IsOnlineCoopEnabled ||
+                !MovementPathFailureDiagnostic.TryCaptureDonkeyDepartureAuthority(
+                    donkey, out CharacterActorContext currentActor, out bool currentInteractionOwned) ||
+                interactionOwned != currentInteractionOwned ||
+                (interactionOwned && !object.ReferenceEquals(ownerActor, currentActor)) ||
+                ownerActor.SteamId != currentActor.SteamId ||
+                !object.ReferenceEquals(MovementOnCompleteField?.GetValue(movement), nativeCompletion) ||
+                !ownerActor.TryEnter(out CharacterActorScope scope, out CharacterHandleFailure _))
             {
+                initialized = false;
                 Destroy(this);
                 return;
             }
 
-            Vector3 current = donkey.transform.position;
-            Vector2 next2 = Vector2.MoveTowards(
-                new Vector2(current.x, current.y),
-                destination,
-                WalkSpeed * Time.deltaTime);
-            Vector3 next = new Vector3(next2.x, next2.y, current.z);
-
-            donkey.transform.position = next;
-            BaseCharacterComponent character = donkey.components?.character;
-            if (character != null)
+            using (scope)
             {
-                if (character.body != null)
+                Vector3 current = donkey.transform.position;
+                Vector2 next2 = Vector2.MoveTowards(
+                    new Vector2(current.x, current.y),
+                    destination,
+                    WalkSpeed * Time.deltaTime);
+                Vector3 next = new Vector3(next2.x, next2.y, current.z);
+
+                donkey.transform.position = next;
+                BaseCharacterComponent character = donkey.components?.character;
+                if (character != null)
                 {
-                    character.body.position = next2;
-                    character.body.velocity = Vector2.zero;
-                    character.body.angularVelocity = 0f;
+                    if (character.body != null)
+                    {
+                        character.body.position = next2;
+                        character.body.velocity = Vector2.zero;
+                        character.body.angularVelocity = 0f;
+                    }
+                    character.LookAt(Direction.Right);
+                    if (character.anim_state != CharAnimState.Walking)
+                    {
+                        character.SetAnimationState(CharAnimState.Walking, ItemDefinition.ItemType.None);
+                    }
                 }
-                character.LookAt(Direction.Right);
-                if (character.anim_state != CharAnimState.Walking)
+                HideDroppedCorpseFromCart();
+                donkey.RefreshPositionCache();
+                donkey.round_and_sort?.MarkPositionDirty();
+
+                bool visibleWalkFinished = Time.realtimeSinceStartup - startedAt >= VisibleWalkSeconds;
+                bool reachedDestination = (next2 - destination).sqrMagnitude < 1f;
+                if (!visibleWalkFinished && !reachedDestination)
                 {
-                    character.SetAnimationState(CharAnimState.Walking, ItemDefinition.ItemType.None);
+                    return;
                 }
-            }
-            HideDroppedCorpseFromCart();
-            donkey.RefreshPositionCache();
-            donkey.round_and_sort?.MarkPositionDirty();
 
-            bool visibleWalkFinished = Time.realtimeSinceStartup - startedAt >= VisibleWalkSeconds;
-            bool reachedDestination = (next2 - destination).sqrMagnitude < 1f;
-            if (!visibleWalkFinished && !reachedDestination)
-            {
-                return;
-            }
+                Vector3 final = new Vector3(destination.x, destination.y, next.z);
+                donkey.transform.position = final;
+                if (character?.body != null)
+                {
+                    character.body.position = destination;
+                }
+                donkey.RefreshPositionCache();
 
-            Vector3 final = new Vector3(destination.x, destination.y, next.z);
-            donkey.transform.position = final;
-            if (character?.body != null)
-            {
-                character.body.position = destination;
-            }
-            donkey.RefreshPositionCache();
+                ChunkedGameObject chunk = donkey.GetComponent<ChunkedGameObject>();
+                if (chunk != null)
+                {
+                    chunk.active_now_because_of_movement = false;
+                    chunk.RecalculateChunk();
+                }
 
-            ChunkedGameObject chunk = donkey.GetComponent<ChunkedGameObject>();
-            if (chunk != null)
-            {
-                chunk.active_now_because_of_movement = false;
-                chunk.RecalculateChunk();
+                CoopMod.Logger.LogInfo($"[DonkeyExit] Walk-off recovery completed at {destination}");
+                initialized = false;
+                try
+                {
+                    // Native OnComplete clears the callback before invoking it and
+                    // publishes the GD-point arrival under the original local actor.
+                    // A client-owned first Donkey flow is never substituted by host.
+                    movement.StopImmediate();
+                    character?.SetAnimationState(CharAnimState.Idle, ItemDefinition.ItemType.None);
+                    MovementOnCompleteMethod.Invoke(movement, null);
+                }
+                catch (System.Exception ex)
+                {
+                    CoopMod.Logger.LogWarning("[DonkeyExit] Native departure completion failed: " + ex.Message);
+                }
+                Destroy(this);
             }
-
-            CoopMod.Logger.LogInfo($"[DonkeyExit] Walk-off recovery completed at {destination}");
-            initialized = false;
-            Destroy(this);
         }
 
         private void LateUpdate()

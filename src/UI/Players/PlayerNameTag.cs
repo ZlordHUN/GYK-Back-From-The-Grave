@@ -1,4 +1,5 @@
 using System.Globalization;
+using Steamworks;
 using UnityEngine;
 
 namespace GraveyardKeeperCoop.UI
@@ -13,6 +14,17 @@ namespace GraveyardKeeperCoop.UI
         private const int DefaultLabelHeight = 30;
         private const int FormationLabelWidth = 160;
         private const int FormationMaxNameElements = 15;
+
+        // NGUI's Outline draws four copies and its default one-pixel distance
+        // reads as a hairline. Outline8 adds the four diagonals so a wider ring
+        // stays solid instead of showing gaps between the copies.
+        private const int OutlineDistancePixels = 2;
+
+        private static readonly Color DefaultOutlineColor =
+            new Color(0f, 0f, 0f, 0.7f);
+
+        /// <summary>Steam ID whose campaign identification colour owns this tag.</summary>
+        public CSteamID OwnerSteamID { get; set; } = CSteamID.Nil;
 
         // The transform to follow (player's head anchor)
         public Transform Target { get; set; }
@@ -38,6 +50,7 @@ namespace GraveyardKeeperCoop.UI
         private bool _formationLayout;
         private Vector2 _defaultPixelOffset;
         private int _defaultFontSize;
+        private Color? _outlineColor;
         
         /// <summary>
         /// Initialize the name tag with the player's name
@@ -95,8 +108,10 @@ namespace GraveyardKeeperCoop.UI
             _label.fontSize = Mathf.Clamp(fontSize, 14, 18);
             _label.alignment = NGUIText.Alignment.Center;
             _label.pivot = UIWidget.Pivot.Bottom;
-            _label.effectStyle = UILabel.Effect.Outline;
-            _label.effectColor = new Color(0f, 0f, 0f, 0.7f);
+            _label.effectStyle = UILabel.Effect.Outline8;
+            _label.effectColor = _outlineColor ?? DefaultOutlineColor;
+            _label.effectDistance = new Vector2(
+                OutlineDistancePixels, -OutlineDistancePixels);
             _label.color = Color.white;
             _label.depth = 200; // High depth to render on top
             _label.text = _playerName;
@@ -202,50 +217,102 @@ namespace GraveyardKeeperCoop.UI
                 _label.color = color;
             }
         }
+
+        /// <summary>
+        /// Set the campaign identification outline ring. White text keeps the
+        /// darker same-hue outline so the label stays readable over the world.
+        /// </summary>
+        public void SetOutlineColor(Color color)
+        {
+            _outlineColor = color;
+            if (_label != null)
+            {
+                _label.effectColor = color;
+                _label.MarkAsChanged();
+            }
+        }
         
         private void LateUpdate()
         {
-            // Keep this GameObject active. Disabling it here prevents
-            // LateUpdate from ever running again when the camera/target
-            // becomes valid or the player comes back on screen.
-            if (Target == null || !ShouldRenderNameTag() || !ResolveCameras())
+            long __hotSection = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            try
             {
-                SetLabelVisible(false);
-                return;
-            }
+                // Keep this GameObject active. Disabling it here prevents
+                // LateUpdate from ever running again when the camera/target
+                // becomes valid or the player comes back on screen.
+                if (Target == null || !ShouldRenderNameTag() || IsHiddenForOwner() || !ResolveCameras())
+                {
+                    SetLabelVisible(false);
+                    return;
+                }
+                
+                var worldCam = _worldCamera;
+                if (worldCam == null)
+                {
+                    SetLabelVisible(false);
+                    return;
+                }
+                
+                // Calculate world position
+                Vector3 worldPos = Target.position + WorldOffset;
+                
+                // Convert to screen space
+                Vector3 screenPos = worldCam.WorldToScreenPoint(worldPos);
+                
+                // Hide if behind camera
+                if (HideIfBehind && screenPos.z <= 0f)
+                {
+                    SetLabelVisible(false);
+                    return;
+                }
+                
+                // Map screen position to UI world space
+                // The UI camera's depth determines the plane we project onto
+                float depth = Mathf.Abs(_uiCamera.transform.position.z - _uiCamera.nearClipPlane);
+                Vector3 uiPos = _uiCamera.ScreenToWorldPoint(new Vector3(screenPos.x, screenPos.y, depth));
+                
+                // Apply position
+                transform.position = uiPos;
+                
+                // Apply pixel offset (in local space)
+                transform.localPosition += new Vector3(PixelOffset.x, PixelOffset.y, 0f);
+                
+                SetLabelVisible(true);
             
-            var worldCam = _worldCamera;
-            if (worldCam == null)
+            }
+            finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("Hot.NameTag", __hotSection); }
+        }
+
+        // A player never sees a tag with their own name (user 12-06), including the
+        // stand-in of the Red Eye line-up; and a player's tag gives way to the "Trade"
+        // prompt shown over them, which it would cover.
+        private bool IsHiddenForOwner()
+        {
+            ulong owner = OwnerSteamID.m_SteamID;
+            if (owner == 0UL)
+                return false;
+            if (owner == LocalSteamId())
+                return true;
+            return GraveyardKeeperCoop.Multiplayer.PlayerTradeManager.Instance?
+                .IsInteractionPromptShownFor(owner) == true;
+        }
+
+        private static ulong localSteamId;
+
+        private static ulong LocalSteamId()
+        {
+            if (localSteamId != 0UL)
+                return localSteamId;
+            try
             {
-                SetLabelVisible(false);
-                return;
+                if (SteamManager.Initialized)
+                    localSteamId = SteamUser.GetSteamID().m_SteamID;
             }
-            
-            // Calculate world position
-            Vector3 worldPos = Target.position + WorldOffset;
-            
-            // Convert to screen space
-            Vector3 screenPos = worldCam.WorldToScreenPoint(worldPos);
-            
-            // Hide if behind camera
-            if (HideIfBehind && screenPos.z <= 0f)
+            catch (System.Exception)
             {
-                SetLabelVisible(false);
-                return;
+                localSteamId = 0UL;
             }
-            
-            // Map screen position to UI world space
-            // The UI camera's depth determines the plane we project onto
-            float depth = Mathf.Abs(_uiCamera.transform.position.z - _uiCamera.nearClipPlane);
-            Vector3 uiPos = _uiCamera.ScreenToWorldPoint(new Vector3(screenPos.x, screenPos.y, depth));
-            
-            // Apply position
-            transform.position = uiPos;
-            
-            // Apply pixel offset (in local space)
-            transform.localPosition += new Vector3(PixelOffset.x, PixelOffset.y, 0f);
-            
-            SetLabelVisible(true);
+            return localSteamId;
         }
 
         private static bool ShouldRenderNameTag()

@@ -30,25 +30,56 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            WorldGameObject targetPlayer = MainGame.me?.player;
+            if (!DebugCommandTargeting.TryCaptureLocal(
+                    out DebugCommandTargetReceipt issuer,
+                    out string captureFailure))
+            {
+                respond(captureFailure);
+                return;
+            }
+
+            DebugCommandTargetReceipt target = issuer;
             int itemIdIndex = 1;
             int amountIndex = 2;
 
             string possiblePlayer = args[1];
-            WorldGameObject namedPlayer = IsReservedGiveItemToken(possiblePlayer)
-                ? null
-                : FindPlayerByName(possiblePlayer);
-            if (namedPlayer != null)
+            bool forcedPlayerSelector = possiblePlayer.StartsWith(
+                "steam:",
+                StringComparison.OrdinalIgnoreCase);
+            bool reservedItem = !forcedPlayerSelector &&
+                                IsReservedGiveItemToken(possiblePlayer);
+            if (!issuer.IsCurrent())
             {
-                if (args.Count < 3)
+                respond("The local player or game session changed during item lookup.");
+                return;
+            }
+
+            if (!reservedItem)
+            {
+                bool foundPlayer = DebugCommandTargeting.TryResolvePlayer(
+                    issuer,
+                    possiblePlayer,
+                    out DebugCommandTargetReceipt namedPlayer,
+                    out DebugCommandTargetResolution targetResolution,
+                    out string targetFailure);
+                if (foundPlayer)
                 {
-                    respond($"Usage: /give {possiblePlayer} <item_id> [amount]");
+                    if (args.Count < 3)
+                    {
+                        respond($"Usage: /give {possiblePlayer} <item_id> [amount]");
+                        return;
+                    }
+
+                    target = namedPlayer;
+                    itemIdIndex = 2;
+                    amountIndex = 3;
+                }
+                else if (targetResolution != DebugCommandTargetResolution.NotFound ||
+                         forcedPlayerSelector)
+                {
+                    respond(targetFailure);
                     return;
                 }
-
-                targetPlayer = namedPlayer;
-                itemIdIndex = 2;
-                amountIndex = 3;
             }
 
             string requestedItem = args[itemIdIndex];
@@ -61,6 +92,11 @@ namespace GraveyardKeeperCoop.Multiplayer
                 respond(resolutionError);
                 return;
             }
+            if (!target.IsCurrent())
+            {
+                respond("The selected player or game session changed during item lookup.");
+                return;
+            }
 
             int amount = 1;
             if (args.Count > amountIndex &&
@@ -70,22 +106,16 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            if (targetPlayer == null)
-            {
-                respond("No target player found.");
-                return;
-            }
-
             if (IsWord(itemId, "money"))
             {
                 int bronze = Mathf.Clamp(amount, 1, MaxMoneyGrantBronze);
-                ExecuteGiveMoney(targetPlayer, bronze, respond);
+                ExecuteGiveMoney(target, bronze, respond);
                 return;
             }
 
             if (IsWord(itemId, "energy"))
             {
-                ExecuteGiveEnergy(targetPlayer, amount, respond);
+                ExecuteGiveEnergy(target, amount, respond);
                 return;
             }
 
@@ -96,10 +126,15 @@ namespace GraveyardKeeperCoop.Multiplayer
                 respond(itemError);
                 return;
             }
-
-            if (targetPlayer == MainGame.me?.player)
+            if (!target.IsCurrent())
             {
-                if (TryAddGrantItemToLocalPlayer(item, itemId, out string addError))
+                respond("The selected player or game session changed while preparing the item.");
+                return;
+            }
+
+            if (target.IsLocalTarget)
+            {
+                if (TryAddGrantItemToLocalPlayer(target, item, itemId, out string addError))
                 {
                     respond($"Gave {amount}x {friendlyName} [{itemId}] to You.");
                 }
@@ -110,14 +145,8 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            if (!TryGetRemotePlayerSteamId(targetPlayer, out CSteamID targetId))
-            {
-                respond("That player's network session is no longer available.");
-                return;
-            }
-
             if (!TrySendRemoteItemGrant(
-                    targetId,
+                    target,
                     itemId,
                     amount,
                     out bool hostSentGrant))
@@ -127,7 +156,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            string targetName = GetGivePlayerName(targetId);
+            string targetName = possiblePlayer;
             respond(hostSentGrant
                 ? $"Sent {amount}x {friendlyName} [{itemId}] to {targetName}."
                 : $"Requested {amount}x {friendlyName} [{itemId}] for " +
@@ -174,35 +203,18 @@ namespace GraveyardKeeperCoop.Multiplayer
             return false;
         }
 
-        private static bool TryGetRemotePlayerSteamId(
-            WorldGameObject targetPlayer,
-            out CSteamID targetId)
-        {
-            targetId = CSteamID.Nil;
-            List<KeyValuePair<CSteamID, PlayerComponent>> remotes =
-                OnlineCoopManager.Instance?.GetRemotePlayersSnapshot();
-            if (targetPlayer == null || remotes == null)
-                return false;
-
-            for (int i = 0; i < remotes.Count; i++)
-            {
-                if (ReferenceEquals(remotes[i].Value?.wgo, targetPlayer))
-                {
-                    targetId = remotes[i].Key;
-                    return targetId != CSteamID.Nil;
-                }
-            }
-
-            return false;
-        }
-
         private static bool TrySendRemoteItemGrant(
-            CSteamID targetId,
+            DebugCommandTargetReceipt target,
             string itemId,
             int amount,
             out bool hostSentGrant)
         {
             hostSentGrant = false;
+            if (target == null || target.IsLocalTarget || !target.IsCurrent())
+                return false;
+
+            CSteamID targetId = new CSteamID(target.TargetSteamId);
+            CSteamID issuerId = new CSteamID(target.IssuerSteamId);
             SteamLobbyManager lobby = SteamLobbyManager.Instance;
             OnlineCoopManager online = OnlineCoopManager.Instance;
             SteamP2PManager p2p = SteamP2PManager.Instance;
@@ -219,7 +231,8 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (lobby.IsHost)
             {
                 if (!online.IsHost ||
-                    !lobby.IsPeerCompatibilityValidated(targetId))
+                    !lobby.IsPeerCompatibilityValidated(targetId) ||
+                    !target.IsCurrent())
                 {
                     return false;
                 }
@@ -232,8 +245,9 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return false;
 
             CSteamID hostId = lobby.GetLobbyOwner();
-            if (hostId == CSteamID.Nil || hostId == SteamUser.GetSteamID() ||
-                !p2p.IsCurrentLobbyMember(hostId))
+            if (hostId == CSteamID.Nil || hostId == issuerId ||
+                hostId != target.LobbyOwner || !p2p.IsCurrentLobbyMember(hostId) ||
+                !target.IsCurrent())
             {
                 return false;
             }
@@ -271,7 +285,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            if (ModConfig.EnableCheats == null || !ModConfig.EnableCheats.Value)
+            if (!SessionAuthorityConfig.EnableCheats)
             {
                 SendGiveRequestResult(
                     senderId,
@@ -318,18 +332,18 @@ namespace GraveyardKeeperCoop.Multiplayer
                     SendGiveRequestResult(
                         senderId,
                         false,
-                        $"Give request failed for {GetGivePlayerName(localId)}: " +
+                        $"Give request failed for {GetCommandPlayerName(localId)}: " +
                         addError);
                     return;
                 }
 
                 string success =
                     $"Host granted {amount}x {friendlyName} [{itemId}] to " +
-                    $"{GetGivePlayerName(localId)}.";
+                    $"{GetCommandPlayerName(localId)}.";
                 SendGiveRequestResult(senderId, true, success);
                 ChatManager.AddMessage(
                     $"[System] Received {amount}x {friendlyName} [{itemId}] " +
-                    $"from {GetGivePlayerName(senderId)}'s /give command.");
+                    $"from {GetCommandPlayerName(senderId)}'s /give command.");
                 CoopMod.Logger.LogInfo(
                     $"[DebugCommands] Applied authenticated /give request locally: " +
                     $"sender={senderId}, item='{itemId}', amount={amount}");
@@ -337,7 +351,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             }
 
             bool forwarded = p2p.SendDebugGiveGrant(targetId, itemId, amount);
-            string targetName = GetGivePlayerName(targetId);
+            string targetName = GetCommandPlayerName(targetId);
             SendGiveRequestResult(
                 senderId,
                 forwarded,
@@ -534,8 +548,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             friendlyName = itemId;
             error = null;
-            WorldGameObject localPlayer = MainGame.me?.player;
-            if (localPlayer == null)
+            if (!TryResolveCommandLocalPlayer(out WorldGameObject _))
             {
                 error = "the local player is not ready.";
                 return false;
@@ -554,8 +567,8 @@ namespace GraveyardKeeperCoop.Multiplayer
             out string error)
         {
             error = null;
-            WorldGameObject localPlayer = MainGame.me?.player;
-            if (localPlayer?.data?.inventory == null ||
+            if (!TryResolveCommandLocalPlayer(out WorldGameObject localPlayer) ||
+                localPlayer?.data?.inventory == null ||
                 MainGame.me?.save?.quests == null ||
                 GameBalance.me == null ||
                 GUIElements.me?.hud?.toolbar == null)
@@ -577,6 +590,75 @@ namespace GraveyardKeeperCoop.Multiplayer
                 // AddToInventory touches quests, HUD, and auto-use behavior after
                 // mutating data. Never retry automatically after an exception: the
                 // item may already have been added.
+                error = $"an error occurred while applying {itemId}; check the " +
+                        "inventory before trying again.";
+                CoopMod.Logger.LogWarning(
+                    $"[DebugCommands] Local item grant threw after validation: " +
+                    $"item='{itemId}', error='{ex}'");
+                return false;
+            }
+        }
+
+        private static bool TryAddGrantItemToLocalPlayer(
+            DebugCommandTargetReceipt target,
+            Item item,
+            string itemId,
+            out string error)
+        {
+            error = null;
+            if (target == null || !target.IsLocalTarget ||
+                !DebugCommandTargeting.TryGetCurrentLocalPlayer(target, out WorldGameObject localPlayer) ||
+                localPlayer?.data?.inventory == null ||
+                target.Save?.quests == null ||
+                GameBalance.me == null ||
+                GUIElements.me?.hud?.toolbar == null)
+            {
+                error = "the local inventory UI is not ready or the selected player changed.";
+                return false;
+            }
+
+            var inventory = localPlayer.data.inventory;
+            var quests = target.Save.quests;
+            var data = localPlayer.data;
+            var components = localPlayer.components;
+            var character = localPlayer.components.character;
+            var save = target.Save;
+            var hud = GUIElements.me?.hud;
+            var toolbar = hud?.toolbar;
+            bool Current() => target.IsCurrent() &&
+                ReferenceEquals(localPlayer.data, data) &&
+                ReferenceEquals(data.inventory, inventory) &&
+                ReferenceEquals(localPlayer.components, components) &&
+                ReferenceEquals(components?.character, character) &&
+                ReferenceEquals(target.Save, save) &&
+                ReferenceEquals(save.quests, quests) &&
+                ReferenceEquals(GUIElements.me?.hud, hud) &&
+                ReferenceEquals(hud?.toolbar, toolbar);
+
+            if (!Current())
+            {
+                error = "the selected player or inventory changed before application.";
+                return false;
+            }
+
+            try
+            {
+                bool added = localPlayer.AddToInventory(item);
+                if (!Current())
+                {
+                    error = "the inventory action may have partially applied before the " +
+                            "player or session changed; check inventory before retrying.";
+                    return false;
+                }
+
+                if (added)
+                    return true;
+
+                error = $"inventory is full or cannot accept {itemId}.";
+                return false;
+            }
+            catch (Exception ex)
+            {
                 error = $"an error occurred while applying {itemId}; check the " +
                         "inventory before trying again.";
                 CoopMod.Logger.LogWarning(
@@ -615,7 +697,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             }
         }
 
-        private static string GetGivePlayerName(CSteamID playerId)
+        private static string GetCommandPlayerName(CSteamID playerId)
         {
             string playerName = playerId == SteamUser.GetSteamID()
                 ? SteamFriends.GetPersonaName()
@@ -642,17 +724,24 @@ namespace GraveyardKeeperCoop.Multiplayer
         }
 
         private static void ExecuteGiveMoney(
-            WorldGameObject targetPlayer,
+            DebugCommandTargetReceipt target,
             int bronze,
             Action<string> respond)
         {
-            if (targetPlayer != MainGame.me?.player)
+            if (target == null || !target.IsCurrent())
+            {
+                respond("Money grant refused because the selected player or session changed.");
+                return;
+            }
+
+            if (!target.IsLocalTarget)
             {
                 respond("Money is personal; that player must run " +
                         "/give money locally.");
                 return;
             }
 
+            WorldGameObject targetPlayer = target.TargetPlayer;
             if (targetPlayer?.data == null)
             {
                 respond("Money cannot be changed before the game world is ready.");
@@ -660,8 +749,24 @@ namespace GraveyardKeeperCoop.Multiplayer
             }
 
             float amount = bronze / 100f;
-            targetPlayer.data.money += amount;
+            float newBalance = targetPlayer.data.money + amount;
+            if (!target.IsCurrent())
+            {
+                respond("Money grant refused because the selected player changed.");
+                return;
+            }
+            targetPlayer.data.money = newBalance;
+            if (!target.IsCurrent())
+            {
+                respond("Money was updated, but the session changed before its UI update.");
+                return;
+            }
             DropCollectGUI.OnMoneyCollected(amount);
+            if (!target.IsCurrent())
+            {
+                respond("Money was updated, but the session changed during its UI update.");
+                return;
+            }
 
             respond($"Added {FormatMoneyFromBronze(bronze)} to your balance. " +
                     $"Balance: {Trading.FormatMoney(targetPlayer.data.money, true, true)}.");
@@ -726,17 +831,24 @@ namespace GraveyardKeeperCoop.Multiplayer
         }
 
         private static void ExecuteGiveEnergy(
-            WorldGameObject targetPlayer,
+            DebugCommandTargetReceipt target,
             int requestedAmount,
             Action<string> respond)
         {
-            if (targetPlayer != MainGame.me?.player)
+            if (target == null || !target.IsCurrent())
+            {
+                respond("Energy change refused because the selected player or session changed.");
+                return;
+            }
+
+            if (!target.IsLocalTarget)
             {
                 respond("Energy is personal; that player must run " +
                         "/give energy locally.");
                 return;
             }
 
+            WorldGameObject targetPlayer = target.TargetPlayer;
             if (targetPlayer?.data == null || MainGame.me?.save == null)
             {
                 respond("Energy cannot be changed before the game world is ready.");
@@ -749,9 +861,19 @@ namespace GraveyardKeeperCoop.Multiplayer
                 previousEnergy + requestedAmount,
                 0f,
                 maxEnergy);
+            if (!target.IsCurrent())
+            {
+                respond("Energy change refused because the selected player changed.");
+                return;
+            }
             targetPlayer.energy = newEnergy;
 
             float appliedAmount = newEnergy - previousEnergy;
+            if (!target.IsCurrent())
+            {
+                respond("Energy was updated, but the session changed before its UI update.");
+                return;
+            }
             if (!Mathf.Approximately(appliedAmount, 0f))
                 EffectBubblesManager.ShowStackedEnergy(targetPlayer, appliedAmount);
 
@@ -789,9 +911,20 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (context.ArgumentIndex == 2 &&
                 context.Args.Count > 1 &&
                 !IsReservedGiveItemToken(context.Args[1]) &&
-                FindPlayerByName(context.Args[1]) != null)
+                DebugCommandTargeting.TryCaptureLocal(
+                    out DebugCommandTargetReceipt issuer,
+                    out _))
             {
-                return GetRemoteGiveItemCompletionNames(context.Partial);
+                if (issuer.IsCurrent() &&
+                    DebugCommandTargeting.TryResolvePlayer(
+                        issuer,
+                        context.Args[1],
+                        out DebugCommandTargetReceipt target,
+                        out DebugCommandTargetResolution result,
+                        out _) &&
+                    result == DebugCommandTargetResolution.Resolved &&
+                    target.IsCurrent())
+                    return GetRemoteGiveItemCompletionNames(context.Partial);
             }
 
             return null;

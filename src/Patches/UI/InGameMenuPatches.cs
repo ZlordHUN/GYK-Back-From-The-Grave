@@ -1,6 +1,7 @@
 using HarmonyLib;
 using UnityEngine;
 using GraveyardKeeperCoop.UI;
+using GraveyardKeeperCoop.Multiplayer.Ownership;
 using GraveyardKeeperCoopMod.Utils;
 using GraveyardKeeperCoop.Features;
 using System.Collections;
@@ -125,8 +126,8 @@ namespace GraveyardKeeperCoop.Patches
         {
             try
             {
-                // Decide up-front whether the Load button should exist for this session.
-                // Clients in online co-op are not allowed to load (host-only policy).
+                // Preserve host-only lobby selection and the active campaign's
+                // generation-barrier restriction through one shared UI policy.
                 bool showLoadButton = MainMenuPatches.CanLocalPlayerOpenLoadMenu();
 
                 // Check if buttons already exist in THIS menu instance.
@@ -158,11 +159,13 @@ namespace GraveyardKeeperCoop.Patches
                     }
                 }
 
-                // If every button we INTEND to create already exists, skip creation.
-                // For a client (!showLoadButton) we only need existingSave — we never
-                // created a Load button, so the old "require both" check was broken
-                // and a new Save clone was added on every pause-menu open.
-                bool allPresent = existingSave != null && (!showLoadButton || existingLoad != null);
+                // Reuse only an exact match. If policy changed while this persistent
+                // menu instance survived, restore its pre-clone layout before rebuilding;
+                // otherwise cached gamepad directions can retain a destroyed Load item.
+                bool allPresent = existingSave != null &&
+                                  (showLoadButton
+                                      ? existingLoad != null
+                                      : existingLoad == null);
                 if (allPresent)
                 {
                     saveGameButton = existingSave.gameObject;
@@ -171,9 +174,57 @@ namespace GraveyardKeeperCoop.Patches
                     return;
                 }
 
-                // If Save exists but Load is missing on the host, or vice versa (shouldn't
-                // normally happen) — destroy the partial leftovers so we rebuild cleanly
-                // and don't stack duplicates.
+                int existingCustomButtonCount =
+                    (existingSave != null ? 1 : 0) +
+                    (existingLoad != null ? 1 : 0);
+                if (existingCustomButtonCount > 0)
+                {
+                    float restoreAmount = 35f * existingCustomButtonCount;
+                    var existingMenuItems =
+                        menu.GetComponentsInChildren<MenuItemGUI>(true);
+                    var originalMenuItems = new List<MenuItemGUI>();
+                    foreach (MenuItemGUI item in existingMenuItems)
+                    {
+                        if (item == null || item.gameObject == null ||
+                            item.name == "btn_save_game" ||
+                            item.name == "btn_load_game")
+                        {
+                            continue;
+                        }
+                        originalMenuItems.Add(item);
+                    }
+
+                    for (int i = 1; i < originalMenuItems.Count; i++)
+                    {
+                        Vector3 restored =
+                            originalMenuItems[i].transform.localPosition;
+                        restored.y += restoreAmount;
+                        originalMenuItems[i].transform.localPosition = restored;
+                    }
+
+                    var existingBackgrounds =
+                        menu.GetComponentsInChildren<UI2DSprite>(true);
+                    foreach (UI2DSprite background in existingBackgrounds)
+                    {
+                        if (background.name.Contains("dark back") ||
+                            (background.width > 1000 && background.height > 500))
+                        {
+                            background.height = System.Math.Max(
+                                1,
+                                background.height -
+                                35 * existingCustomButtonCount);
+                            Vector3 restored = background.transform.localPosition;
+                            restored.y += restoreAmount / 2f;
+                            background.transform.localPosition = restored;
+                            background.MarkAsChanged();
+                            break;
+                        }
+                    }
+                }
+
+                // Destroy partial or policy-stale clones only after restoring the
+                // original layout. The normal rebuild below refreshes item caches and
+                // the full directional navigation chain before returning.
                 if (existingSave != null)
                 {
                     Object.DestroyImmediate(existingSave.gameObject);
@@ -189,7 +240,9 @@ namespace GraveyardKeeperCoop.Patches
 
                 if (!showLoadButton)
                 {
-                    CoopMod.Logger.LogInfo("[InGameMenu] Client in online co-op — hiding Load Game button (host-only)");
+                    CoopMod.Logger.LogInfo(
+                        "[InGameMenu] Active online session — hiding Load Game " +
+                        "until synchronized campaign replacement is available");
                 }
 
                 // Find all MenuItemGUI components
@@ -220,7 +273,7 @@ namespace GraveyardKeeperCoop.Patches
                 Vector3 continuePos = continueButton.transform.localPosition;
                 CoopMod.Logger.LogInfo($"[InGameMenu] Continue button at: {continuePos}");
                 
-                // FIRST: Shift existing buttons (except Continue) down to make room for Save (+Load if host)
+                // FIRST: Shift existing buttons (except Continue) down to make room for Save (+Load when permitted)
                 int newButtonCount = showLoadButton ? 2 : 1;
                 float shiftAmount = 35f * newButtonCount;
                 CoopMod.Logger.LogInfo($"[InGameMenu] Shifting existing buttons down by {shiftAmount} (newButtonCount={newButtonCount})...");
@@ -279,11 +332,13 @@ namespace GraveyardKeeperCoop.Patches
                     });
                 }
 
-                // Clone Load Game button (host-only in online co-op)
+                // Clone Load Game only where the campaign-load policy permits it.
                 if (!showLoadButton)
                 {
                     loadGameButton = null;
-                    CoopMod.Logger.LogInfo("[InGameMenu] Skipped Load Game button creation (client-side restriction)");
+                    CoopMod.Logger.LogInfo(
+                        "[InGameMenu] Skipped Load Game button creation " +
+                        "(online campaign replacement is disabled)");
                 }
                 else
                 {
@@ -415,12 +470,13 @@ namespace GraveyardKeeperCoop.Patches
                     {
                         int oldHeight = sprite.height;
                         Vector3 oldPos = sprite.transform.localPosition;
-                        
-                        sprite.height += 70; // Add 70 pixels for the two new buttons
-                        
+
+                        int backgroundExtension = 35 * newButtonCount;
+                        sprite.height += backgroundExtension;
+
                         // Shift the background down by half the extension to keep top edge fixed
                         Vector3 bgPos = sprite.transform.localPosition;
-                        bgPos.y -= 35f; // Half of 70
+                        bgPos.y -= backgroundExtension / 2f;
                         sprite.transform.localPosition = bgPos;
                         
                         // Force the widget to mark as changed and update

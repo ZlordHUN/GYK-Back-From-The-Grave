@@ -159,7 +159,7 @@ namespace GraveyardKeeperCoop.Patches
 
         /// <summary>
         /// Logs OnStartWalking and OnStopped — these are what the remote player currently
-        /// receives via OnRemotePlayerStateReceived. Helps confirm the idle/walk cycle.
+        /// receives via OnRemotePlayerMovementReceived. Helps confirm the idle/walk cycle.
         /// </summary>
         [HarmonyPatch(typeof(BaseCharacterComponent), "OnStartWalking")]
         [HarmonyPrefix]

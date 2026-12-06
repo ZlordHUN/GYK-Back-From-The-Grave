@@ -6,53 +6,90 @@ using System.Text;
 using Steamworks;
 using UnityEngine;
 using GraveyardKeeperCoop.Network;
+using GraveyardKeeperCoop.Multiplayer.Operations;
+using GraveyardKeeperCoop.Multiplayer.Ownership;
+using GraveyardKeeperCoop.Multiplayer.Characters;
+using GraveyardKeeperCoop.Patches;
+using GraveyardKeeperCoop.Utils;
 
 namespace GraveyardKeeperCoop.Multiplayer
 {
     /// <summary>
-    /// Synchronizes the shared player state that is not covered by movement packets:
-    /// shared stats/resources, animator action state, and carried overhead item.
-    /// Health, energy, red/green/blue/violet technology points, refugee gratitude,
-    /// and active effects are personal state persisted by JoinerProfileManager.
+    /// Synchronizes explicitly classified campaign parameters plus the live state
+    /// needed to present each remote character. Character inventory, attributes,
+    /// effects, equipment, position, and local runtime context are never applied
+    /// to the receiving player's character.
     /// </summary>
-    public class PlayerParitySync : MonoBehaviour
+    public partial class PlayerParitySync : MonoBehaviour
     {
-        private const byte LegacyPayloadVersion = 1;
-        private const byte PayloadVersion = 2;
+        // Version 6 adds the pose stamp (pose sequence, owner kind, movement action sequence)
+        // after Sequence. See PlayerParityPoseStampCodec. Protocol revision 66.
+        private const byte PayloadVersion = 6;
         private const float SyncIntervalSeconds = 1f;
-        private const float EchoSuppressSeconds = 0.45f;
+        private const float RevisionRecoveryCooldownSeconds = 0.75f;
         private const int MaxPayloadBytes = 128 * 1024;
         private const int MaxBuffCount = 64;
-        private static readonly string[] LocalOnlyPlayerParams =
-        {
-            "lock_tp",
-            "lock_tp_param",
-            "speed",
-            "hp",
-            "energy",
-            "tiredness",
-            "tired",
-            "r",
-            "g",
-            "b",
-            "v",
-            "gratitude_points"
-        };
+        private const int MaxCampaignParamCount = 2048;
+        private const int MaxCampaignAcknowledgementCount = 8;
+        private const int MaxPendingCampaignOffers = 64;
+
+        // Exact compiled record coverage is checked at each boundary. The guard
+        // caches by payload/type, including refusals; receive and recovery must
+        // not bypass the same gate used for ordinary publication.
+        private static readonly bool MixedPayloadDefinitionValid =
+            StateFieldManifest.IsValidForPublication(
+                StateFieldManifest.PlayerParityPayloadId);
+        private static bool MixedPayloadManifestValid =>
+            MixedPayloadDefinitionValid &&
+            StateFieldRecordGuard.EnsureCoverage(
+                StateFieldManifest.PlayerParityPayloadId, typeof(PlayerParitySnapshot)) &&
+            PlayerGameResJsonBoundary.EnsureCoverage();
+        private static bool reportedMixedPayloadManifestFailure;
         private static readonly BindingFlags RuntimeFieldFlags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
 
         private static PlayerParitySync _instance;
         public static PlayerParitySync Instance => _instance;
 
-        private readonly Dictionary<ulong, uint> lastReceivedSequenceByOrigin = new Dictionary<ulong, uint>();
-        private readonly Dictionary<ulong, string> lastAppliedActionFingerprintByOrigin = new Dictionary<ulong, string>();
+        private readonly Dictionary<ulong, ulong> lastReceivedSequenceByOrigin = new Dictionary<ulong, ulong>();
+        private readonly Dictionary<ulong, RemotePlayerParityActionReceipt>
+            lastAppliedActionReceiptByOrigin =
+                new Dictionary<ulong, RemotePlayerParityActionReceipt>();
+        private readonly Dictionary<ulong, ulong> lastReceivedTransportNonceByOrigin = new Dictionary<ulong, ulong>();
+        private readonly Dictionary<ulong, float> lastRevisionRecoveryAttemptAtByOrigin = new Dictionary<ulong, float>();
+        private readonly Dictionary<ulong, CSteamID> pendingRevisionRecoveryPeerByOrigin = new Dictionary<ulong, CSteamID>();
+        private readonly Dictionary<ulong, RevisionRecoveryBlock> revisionRecoveryBlockByOrigin = new Dictionary<ulong, RevisionRecoveryBlock>();
 
         private bool isSyncEnabled;
+        private object receiverSubscriptionCycle;
+        private SteamP2PManager receiverSubscriptionTransport;
+
+        /// <summary>Subscription readiness only; does not certify an applied baseline.</summary>
+        public bool IsStateReceiverReady => isSyncEnabled && isActiveAndEnabled &&
+            receiverSubscriptionTransport != null &&
+            ReferenceEquals(receiverSubscriptionTransport, SteamP2PManager.Instance);
+        private bool forceNextSend;
+        private readonly CoalescedParityResponse pendingHostResponse = new CoalescedParityResponse();
+        private readonly CallbackTimingWindow receiveTimings = new CallbackTimingWindow();
+        private bool reportedLocalProjectionRepair;
+        private int synchronizedCampaignApplyDepth;
         private float lastSendTime = -SyncIntervalSeconds;
-        private float suppressSendUntil;
-        private uint nextSequence;
+        private ulong nextSequence;
+        // Pose counter of this sender's animator-global frames. Each capture takes the
+        // next value, so the counter only moves forward within one run.
+        private uint localPoseSequence;
+        private ulong campaignRevision;
+        private ulong installedCampaignRevision;
+        private string hostCampaignFingerprint = string.Empty;
+        private GameRes installedCampaignBaseline;
+        private GameRes clientBootstrapCampaignBaseline;
+        private readonly List<PendingCampaignOffer> pendingCampaignOffers =
+            new List<PendingCampaignOffer>();
+        private bool reportedPendingCampaignOfferLimit;
+        private ulong localTransportSessionNonce;
         private string lastSentFingerprint = string.Empty;
         private string lastSentStatsFingerprint = string.Empty;
         private string lastSentActionFingerprint = string.Empty;
+        private string lastOversizeSnapshotFingerprint = string.Empty;
         private static FieldInfo toolTargetObjField;
         private static FieldInfo toolActionDelayField;
         private static FieldInfo toolTargetStateChangedField;
@@ -69,6 +106,22 @@ namespace GraveyardKeeperCoop.Multiplayer
         private static FieldInfo attackUsingItemField;
         private static FieldInfo attackStoppedTimeField;
 
+        internal bool IsApplyingSynchronizedCampaignState =>
+            synchronizedCampaignApplyDepth > 0;
+
+        private enum RevisionRecoveryResumeCondition
+        {
+            SnapshotCaptureSucceeds,
+            SnapshotSerializationSucceeds,
+            SnapshotWireSizeFits
+        }
+
+        private struct RevisionRecoveryBlock
+        {
+            public ulong CampaignRevision;
+            public RevisionRecoveryResumeCondition ResumeCondition;
+        }
+
         private void Awake()
         {
             if (_instance != null && _instance != this)
@@ -80,37 +133,61 @@ namespace GraveyardKeeperCoop.Multiplayer
             _instance = this;
             DontDestroyOnLoad(gameObject);
 
+            FreshHostBodyCapacity = TryCaptureReleasedFreshHostBodyCapacity;
             CoopMod.Logger.LogInfo("[PlayerParitySync] Initialized");
         }
 
         private void OnEnable()
         {
+            object cycle = new object();
+            receiverSubscriptionCycle = cycle;
+            receiverSubscriptionTransport = null;
+            SteamP2PManager transport = SteamP2PManager.Instance;
             if (SteamP2PManager.Instance != null)
             {
                 SteamP2PManager.Instance.OnPlayerParityReceived -= OnPlayerParityReceived;
                 SteamP2PManager.Instance.OnPlayerParityReceived += OnPlayerParityReceived;
             }
+            if (isSyncEnabled)
+                SubscribeGuestPresentation();
+            if (ReferenceEquals(receiverSubscriptionCycle, cycle) && isActiveAndEnabled &&
+                transport != null && ReferenceEquals(SteamP2PManager.Instance, transport))
+                receiverSubscriptionTransport = transport;
         }
 
         private void OnDisable()
         {
-            if (SteamP2PManager.Instance != null)
+            receiveTimings.Reset();
+            InvalidateReceiverBaselineState();
+            UnsubscribeGuestPresentation();
+            receiverSubscriptionCycle = null;
+            receiverSubscriptionTransport = null;
+            try
             {
-                SteamP2PManager.Instance.OnPlayerParityReceived -= OnPlayerParityReceived;
+                if (SteamP2PManager.Instance != null)
+                    SteamP2PManager.Instance.OnPlayerParityReceived -= OnPlayerParityReceived;
+            }
+            finally
+            {
+                receiverSubscriptionCycle = null;
+                receiverSubscriptionTransport = null;
             }
         }
 
         public void EnableSync()
         {
+            receiveTimings.Reset();
+            InvalidateReceiverBaselineForSyncLifecycle();
             isSyncEnabled = true;
+            forceNextSend = false;
             lastSendTime = -SyncIntervalSeconds;
-            suppressSendUntil = 0f;
-            nextSequence = 0;
+            pendingHostResponse.Reset();
+            SubscribeGuestPresentation();
+            EnsureLocalTransportSession();
+            CaptureClientBootstrapBaselineIfNeeded();
             lastSentFingerprint = string.Empty;
             lastSentStatsFingerprint = string.Empty;
             lastSentActionFingerprint = string.Empty;
-            lastReceivedSequenceByOrigin.Clear();
-            lastAppliedActionFingerprintByOrigin.Clear();
 
             CoopMod.Logger.LogInfo("[PlayerParitySync] Sync enabled");
             SendLocalSnapshot(force: true);
@@ -118,14 +195,38 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         public void DisableSync()
         {
+            receiveTimings.Reset();
+            InvalidateReceiverBaselineForSyncLifecycle();
             isSyncEnabled = false;
-            lastReceivedSequenceByOrigin.Clear();
-            lastAppliedActionFingerprintByOrigin.Clear();
+            pendingHostResponse.Reset();
+            UnsubscribeGuestPresentation();
+            guestPresentation.Clear();
             CoopMod.Logger.LogInfo("[PlayerParitySync] Sync disabled");
+        }
+
+        public void OnPeerLeftLobby(CSteamID peer)
+        {
+            if (peer == CSteamID.Nil)
+                return;
+
+            ulong origin = peer.m_SteamID;
+            lastReceivedSequenceByOrigin.Remove(origin);
+            lastAppliedActionReceiptByOrigin.Remove(origin);
+            lastReceivedTransportNonceByOrigin.Remove(origin);
+            lastRevisionRecoveryAttemptAtByOrigin.Remove(origin);
+            pendingRevisionRecoveryPeerByOrigin.Remove(origin);
+            revisionRecoveryBlockByOrigin.Remove(origin);
+            // The marker says a new incarnation of this origin still owes a
+            // snapshot. The origin is gone, and its cursor and nonce were just
+            // removed, so a stale marker must not outlive them.
+            peerIncarnationAwaitingSnapshot.Remove(origin);
+            guestPresentation.ReleasePeer(origin);
+            InvalidateReceiverBaselineForPeer(origin);
         }
 
         private void Update()
         {
+            CampaignBodyCapacityFlowProducerPatches.PumpPendingContinuations();
             if (!isSyncEnabled)
                 return;
 
@@ -136,8 +237,16 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (!CanUsePlayerState())
                 return;
 
+            if (onlineCoop.IsHost)
+                RetryPendingRevisionRecoveries();
+
             float now = Time.realtimeSinceStartup;
-            if (now - lastSendTime < SyncIntervalSeconds || now < suppressSendUntil)
+            if (onlineCoop.IsHost && pendingHostResponse.IsDue(now))
+            {
+                SendLocalSnapshot(force: true);
+                return;
+            }
+            if (now - lastSendTime < SyncIntervalSeconds)
                 return;
 
             SendLocalSnapshot(force: false);
@@ -145,11 +254,29 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         public void SendLocalSnapshot(bool force)
         {
+            if (force)
+                forceNextSend = true;
+
             var onlineCoop = OnlineCoopManager.Instance;
             if (onlineCoop == null || !onlineCoop.IsOnlineCoopEnabled || !CanUsePlayerState())
                 return;
 
+            if (!MixedPayloadManifestValid)
+            {
+                if (!reportedMixedPayloadManifestFailure)
+                {
+                    reportedMixedPayloadManifestFailure = true;
+                    CoopMod.Logger.LogWarning(
+                        "[PlayerParitySync] Refusing to publish the player " +
+                        "parity snapshot: the mixed payload field manifest " +
+                        "failed its structural ownership checks");
+                }
+                return;
+            }
+
             PlayerParitySnapshot snapshot;
+            object response = pendingHostResponse.Pending;
+            long captureStarted = FrameProfiler.BeginSection();
             try
             {
                 snapshot = CaptureSnapshot();
@@ -157,10 +284,22 @@ namespace GraveyardKeeperCoop.Multiplayer
             catch (Exception ex)
             {
                 CoopMod.Logger.LogWarning($"[PlayerParitySync] Failed to capture snapshot: {ex.Message}");
+                lastSendTime = Time.realtimeSinceStartup;
+                pendingHostResponse.Failed(lastSendTime);
                 return;
             }
+            finally
+            {
+                FrameProfiler.EndSection("Parity.Capture", captureStarted);
+            }
 
-            if (!force &&
+            ResumeRevisionRecoveriesAfter(
+                RevisionRecoveryResumeCondition.SnapshotCaptureSucceeds);
+            bool needsSerializationProbe = HasRevisionRecoveryBlockWaitingFor(
+                RevisionRecoveryResumeCondition.SnapshotSerializationSucceeds) ||
+                HasRevisionRecoveryBlockWaitingFor(
+                    RevisionRecoveryResumeCondition.SnapshotWireSizeFits);
+            if (!forceNextSend && response == null && !needsSerializationProbe &&
                 snapshot.StatsFingerprint == lastSentStatsFingerprint &&
                 snapshot.ActionFingerprint == lastSentActionFingerprint)
             {
@@ -168,7 +307,28 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return;
             }
 
-            snapshot.Sequence = ++nextSequence;
+            if (!onlineCoop.IsHost &&
+                !PreparePendingCampaignSnapshotForSend(snapshot))
+            {
+                if (!reportedPendingCampaignOfferLimit)
+                {
+                    reportedPendingCampaignOfferLimit = true;
+                    CoopMod.Logger.LogWarning(
+                        "[PlayerParitySync] Paused new campaign offers until " +
+                        "the host acknowledges the bounded pending journal");
+                }
+                lastSendTime = Time.realtimeSinceStartup;
+                return;
+            }
+
+            ulong sequenceBeforeCapture = nextSequence;
+            if (!TryGetNextParitySequence(sequenceBeforeCapture, out ulong candidateSequence))
+            {
+                lastSendTime = Time.realtimeSinceStartup;
+                pendingHostResponse.Failed(lastSendTime);
+                return;
+            }
+            snapshot.Sequence = candidateSequence;
 
             byte[] payload;
             try
@@ -178,33 +338,120 @@ namespace GraveyardKeeperCoop.Multiplayer
             catch (Exception ex)
             {
                 CoopMod.Logger.LogWarning($"[PlayerParitySync] Failed to serialize snapshot: {ex.Message}");
+                lastSendTime = Time.realtimeSinceStartup;
+                pendingHostResponse.Failed(lastSendTime);
                 return;
             }
+
+            ResumeRevisionRecoveriesAfter(
+                RevisionRecoveryResumeCondition.SnapshotSerializationSucceeds);
 
             if (payload.Length > MaxPayloadBytes)
             {
-                CoopMod.Logger.LogWarning($"[PlayerParitySync] Snapshot too large ({payload.Length} bytes); not sending");
+                if (!string.Equals(
+                        lastOversizeSnapshotFingerprint,
+                        snapshot.Fingerprint,
+                        StringComparison.Ordinal))
+                {
+                    CoopMod.Logger.LogWarning(
+                        $"[PlayerParitySync] Snapshot too large " +
+                        $"({payload.Length} bytes); not sending");
+                    lastOversizeSnapshotFingerprint = snapshot.Fingerprint;
+                }
+                lastSendTime = Time.realtimeSinceStartup;
+                pendingHostResponse.Failed(lastSendTime);
                 return;
             }
 
-            if (onlineCoop.IsHost)
+            ResumeRevisionRecoveriesAfter(
+                RevisionRecoveryResumeCondition.SnapshotWireSizeFits);
+            lastOversizeSnapshotFingerprint = string.Empty;
+
+            var transport = SteamP2PManager.Instance;
+            if (!ReferenceEquals(OnlineCoopManager.Instance, onlineCoop) ||
+                !onlineCoop.IsOnlineCoopEnabled || !CanUsePlayerState() ||
+                !ReferenceEquals(transport, SteamP2PManager.Instance) ||
+                transport?.Reliable?.LocalNonce != snapshot.TransportSessionNonce ||
+                nextSequence != sequenceBeforeCapture)
             {
-                SteamP2PManager.Instance?.BroadcastPlayerParity(payload);
+                EnsureLocalTransportSession();
+                lastSendTime = Time.realtimeSinceStartup;
+                pendingHostResponse.Failed(lastSendTime);
+                return;
+            }
+            if (!TryReserveParitySequence(sequenceBeforeCapture, candidateSequence))
+            {
+                lastSendTime = Time.realtimeSinceStartup;
+                pendingHostResponse.Failed(lastSendTime);
+                return;
+            }
+
+            bool sendAccepted;
+            if (transport == null)
+            {
+                sendAccepted = false;
+            }
+            else if (onlineCoop.IsHost)
+            {
+                sendAccepted = transport.BroadcastPlayerParity(payload);
             }
             else
             {
-                SteamP2PManager.Instance?.SendPlayerParityToHost(payload);
+                sendAccepted = transport.SendPlayerParityToHost(payload);
             }
+
+            if (!sendAccepted)
+            {
+                // Do not acknowledge an unsent snapshot locally. Keeping the old
+                // fingerprints makes the current state eligible for the next retry.
+                lastSendTime = Time.realtimeSinceStartup;
+                pendingHostResponse.Failed(lastSendTime);
+                return;
+            }
+
+            if (!onlineCoop.IsHost)
+                RecordAcceptedPendingCampaignSnapshot(snapshot);
 
             lastSentFingerprint = snapshot.Fingerprint;
             lastSentStatsFingerprint = snapshot.StatsFingerprint;
             lastSentActionFingerprint = snapshot.ActionFingerprint;
+            pendingHostResponse.Accepted(response);
+            forceNextSend = false;
             lastSendTime = Time.realtimeSinceStartup;
         }
 
         private void OnPlayerParityReceived(CSteamID senderID, byte[] payload)
         {
-            if (!isSyncEnabled)
+            long started = FrameProfiler.BeginSection();
+            if (started == 0L)
+                receiveTimings.Reset();
+            try
+            {
+                ReceivePlayerParity(senderID, payload);
+            }
+            finally
+            {
+                if (started != 0L && FrameProfiler.Enabled)
+                {
+                    double milliseconds = (System.Diagnostics.Stopwatch.GetTimestamp() - started) *
+                        1000d / System.Diagnostics.Stopwatch.Frequency;
+                    if (receiveTimings.Record(Time.realtimeSinceStartup, milliseconds, out var summary))
+                    {
+                        // Unlike the section totals, max is one complete callback.
+                        // This extra line is opt-in and emitted at most once per five seconds.
+                        CoopMod.Logger.LogWarning(
+                            $"[PERF][PlayerParityReceive] callbacks={summary.Count} " +
+                            $"window={summary.Seconds:F1}s total={summary.TotalMilliseconds:F1}ms " +
+                            $"mean={summary.TotalMilliseconds / summary.Count:F1}ms " +
+                            $"max={summary.MaximumMilliseconds:F1}ms");
+                    }
+                }
+            }
+        }
+
+        private void ReceivePlayerParity(CSteamID senderID, byte[] payload)
+        {
+            if (!isSyncEnabled || !MixedPayloadManifestValid)
                 return;
 
             var onlineCoop = OnlineCoopManager.Instance;
@@ -213,8 +460,33 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             if (payload == null || payload.Length == 0 || payload.Length > MaxPayloadBytes)
                 return;
+            if (!IsAuthorizedSender(senderID, onlineCoop))
+                return;
+
+            long admissionStarted = FrameProfiler.BeginSection();
+            PlayerParamSyncPatches.HostCampaignCheckpointAdmission
+                hostCheckpointAdmission = null;
+            bool admissionReady = onlineCoop.IsHost ||
+                PlayerParamSyncPatches
+                    .TryCaptureHostCampaignCheckpointAdmission(
+                        senderID.m_SteamID,
+                        onlineCoop,
+                        out hostCheckpointAdmission);
+            if (admissionReady)
+            {
+                Item targetData = MainGame.me.player.data;
+                admissionReady =
+                    CampaignSaveFieldBoundary.EnsureCoverage(MainGame.me.save) &&
+                    NativeItemStateBoundary.EnsureCoverage(
+                        ItemOwnershipContext.SteamIdCharacterState,
+                        targetData.GetType(), targetData.GetParams()?.GetType(), out _);
+            }
+            FrameProfiler.EndSection("Parity.Admission", admissionStarted);
+            if (!admissionReady)
+                return;
 
             PlayerParitySnapshot snapshot;
+            long parseStarted = FrameProfiler.BeginSection();
             try
             {
                 snapshot = DeserializeSnapshot(payload);
@@ -224,275 +496,257 @@ namespace GraveyardKeeperCoop.Multiplayer
                 CoopMod.Logger.LogWarning($"[PlayerParitySync] Failed to parse snapshot: {ex.Message}");
                 return;
             }
+            finally
+            {
+                FrameProfiler.EndSection("Parity.Parse", parseStarted);
+            }
 
             ulong localSteamId = GetLocalSteamId();
             if (snapshot.OriginSteamId == 0UL || snapshot.OriginSteamId == localSteamId)
                 return;
 
-            if (!onlineCoop.IsHost && !IsExpectedHost(senderID))
+            // The payload origin is an assertion, not an authority token. Bind it
+            // to the authenticated transport sender before sequence bookkeeping.
+            if (snapshot.OriginSteamId != senderID.m_SteamID)
+                return;
+            if (onlineCoop.IsHost &&
+                snapshot.CampaignAcknowledgements.Count != 0)
+            {
+                return;
+            }
+
+            bool revisionAdmitted = TryAdmitAuthenticatedOrdinaryParitySnapshot(
+                    snapshot, senderID, onlineCoop,
+                    () =>
+                    {
+                        long revisionStarted = FrameProfiler.BeginSection();
+                        try
+                        {
+                            return ValidateCampaignRevision(
+                                snapshot, senderID, onlineCoop);
+                        }
+                        finally
+                        {
+                            FrameProfiler.EndSection("Parity.Revision", revisionStarted);
+                        }
+                    });
+            if (!revisionAdmitted)
                 return;
 
-            if (IsStaleSnapshot(snapshot))
+            if (hostCheckpointAdmission != null &&
+                !hostCheckpointAdmission.IsCurrent())
                 return;
 
+            long applyStarted = FrameProfiler.BeginSection();
             try
             {
-                if (!onlineCoop.IsHost && HasUnsentLocalStats())
-                {
-                    SendLocalSnapshot(force: true);
-                    return;
-                }
-
-                ApplySnapshot(snapshot, onlineCoop);
-                suppressSendUntil = Time.realtimeSinceStartup + EchoSuppressSeconds;
-                SeedLastSentStatFingerprintFromCurrentState();
-
+                ApplySnapshot(snapshot, onlineCoop, hostCheckpointAdmission, revisionAdmitted);
                 if (onlineCoop.IsHost)
                 {
-                    SendLocalSnapshot(force: true);
+                    // Apply/sequence/ACK bookkeeping is still immediate. Capture
+                    // one fresh cumulative response after the receive batch, not
+                    // two full snapshots and a send on every packet's stack.
+                    pendingHostResponse.Request(Time.realtimeSinceStartup);
+                }
+                else
+                {
+                    SeedLastSentStatFingerprintFromHostCheckpoint(snapshot);
+                    // The regular one-second capture detects rebased local
+                    // mutations against this installed baseline. A host revision
+                    // alone is not a reason to echo another full snapshot.
                 }
             }
             catch (Exception ex)
             {
                 CoopMod.Logger.LogWarning($"[PlayerParitySync] Failed to apply snapshot: {ex.Message}");
             }
+            finally
+            {
+                FrameProfiler.EndSection("Parity.Apply", applyStarted);
+            }
         }
 
-        private bool HasUnsentLocalStats()
+        private void RetryPendingRevisionRecoveries()
         {
+            if (pendingRevisionRecoveryPeerByOrigin.Count == 0)
+                return;
+
+            var origins = new List<ulong>(
+                pendingRevisionRecoveryPeerByOrigin.Keys);
+            for (int i = 0; i < origins.Count; i++)
+            {
+                ulong origin = origins[i];
+                CSteamID peer;
+                if (!pendingRevisionRecoveryPeerByOrigin.TryGetValue(
+                        origin,
+                        out peer))
+                {
+                    continue;
+                }
+
+                if (IsRevisionRecoveryBlocked(origin) ||
+                    (lastRevisionRecoveryAttemptAtByOrigin.TryGetValue(origin, out float attemptedAt) &&
+                     Time.realtimeSinceStartup - attemptedAt < RevisionRecoveryCooldownSeconds))
+                    continue;
+
+                if (SteamP2PManager.Instance?.IsCurrentLobbyMember(peer) != true)
+                {
+                    pendingRevisionRecoveryPeerByOrigin.Remove(origin);
+                    lastRevisionRecoveryAttemptAtByOrigin.Remove(origin);
+                    revisionRecoveryBlockByOrigin.Remove(origin);
+                    continue;
+                }
+
+                TrySendRevisionRecoveryCheckpoint(origin, peer);
+            }
+        }
+
+        private void TrySendRevisionRecoveryCheckpoint(
+            ulong originSteamId,
+            CSteamID peer)
+        {
+            if (IsRevisionRecoveryBlocked(originSteamId))
+                return;
+
+            float now = Time.realtimeSinceStartup;
+            float lastAttemptAt;
+            if (lastRevisionRecoveryAttemptAtByOrigin.TryGetValue(
+                    originSteamId,
+                    out lastAttemptAt) &&
+                now - lastAttemptAt < RevisionRecoveryCooldownSeconds)
+            {
+                return;
+            }
+
+            lastRevisionRecoveryAttemptAtByOrigin[originSteamId] = now;
+
+            PlayerParitySnapshot checkpoint;
             try
             {
-                return CaptureSnapshot().StatsFingerprint != lastSentStatsFingerprint;
+                checkpoint = CaptureSnapshot();
             }
-            catch
+            catch (Exception ex)
+            {
+                BlockRevisionRecovery(
+                    originSteamId,
+                    RevisionRecoveryResumeCondition.SnapshotCaptureSucceeds,
+                    ex.Message);
+                return;
+            }
+
+            ulong sequenceBeforeCapture = nextSequence;
+            if (!TryGetNextParitySequence(sequenceBeforeCapture, out ulong candidateSequence))
+                return;
+            checkpoint.Sequence = candidateSequence;
+            byte[] payload;
+            try
+            {
+                payload = SerializeSnapshot(checkpoint);
+            }
+            catch (Exception ex)
+            {
+                BlockRevisionRecovery(
+                    originSteamId,
+                    RevisionRecoveryResumeCondition.SnapshotSerializationSucceeds,
+                    ex.Message);
+                return;
+            }
+
+            if (payload.Length > MaxPayloadBytes)
+            {
+                BlockRevisionRecovery(
+                    originSteamId,
+                    RevisionRecoveryResumeCondition.SnapshotWireSizeFits,
+                    $"checkpoint is {payload.Length} bytes");
+                return;
+            }
+
+            try
+            {
+                var transport = SteamP2PManager.Instance;
+                OnlineCoopManager online = OnlineCoopManager.Instance;
+                if (transport == null || online == null || !online.IsHost ||
+                    !online.IsOnlineCoopEnabled || !CanUsePlayerState() ||
+                    transport.Reliable?.LocalNonce != checkpoint.TransportSessionNonce ||
+                    !transport.TryGetStateReceiverSession(out var session) ||
+                    session.Role != ActorOperationSessionRole.Host ||
+                    session.LocalActorSteamId != session.HostSteamId ||
+                    !transport.IsStateReceiverSessionBound(session) ||
+                    !transport.IsCurrentLobbyMember(peer) ||
+                    !ReferenceEquals(transport, SteamP2PManager.Instance) ||
+                    !ReferenceEquals(online, OnlineCoopManager.Instance) ||
+                    !online.IsHost || !online.IsOnlineCoopEnabled ||
+                    transport.Reliable?.LocalNonce != checkpoint.TransportSessionNonce ||
+                    nextSequence != sequenceBeforeCapture ||
+                    !TryReserveParitySequence(sequenceBeforeCapture, candidateSequence))
+                    return;
+
+                if (transport.SendPlayerParityToPeer(peer, payload))
+                {
+                    pendingRevisionRecoveryPeerByOrigin.Remove(originSteamId);
+                    revisionRecoveryBlockByOrigin.Remove(originSteamId);
+                }
+            }
+            catch (Exception ex)
+            {
+                CoopMod.Logger.LogWarning(
+                    $"[PlayerParitySync] Failed to send revision recovery " +
+                    $"checkpoint: {ex.Message}");
+            }
+        }
+
+        private bool IsRevisionRecoveryBlocked(ulong originSteamId)
+        {
+            RevisionRecoveryBlock block;
+            if (!revisionRecoveryBlockByOrigin.TryGetValue(
+                    originSteamId,
+                    out block))
             {
                 return false;
             }
-        }
 
-        private bool IsStaleSnapshot(PlayerParitySnapshot snapshot)
-        {
-            uint lastSequence;
-            if (lastReceivedSequenceByOrigin.TryGetValue(snapshot.OriginSteamId, out lastSequence) &&
-                snapshot.Sequence <= lastSequence)
-            {
+            if (block.CampaignRevision == campaignRevision)
                 return true;
-            }
 
-            lastReceivedSequenceByOrigin[snapshot.OriginSteamId] = snapshot.Sequence;
+            revisionRecoveryBlockByOrigin.Remove(originSteamId);
             return false;
         }
 
-        private void ApplySnapshot(PlayerParitySnapshot snapshot, OnlineCoopManager onlineCoop)
+        private void BlockRevisionRecovery(
+            ulong originSteamId,
+            RevisionRecoveryResumeCondition resumeCondition,
+            string reason)
         {
-            var player = MainGame.me.player;
-            var save = MainGame.me.save;
-            bool applySharedLocalState = !onlineCoop.IsHost;
-
-            if (!string.IsNullOrEmpty(snapshot.PlayerParamsJson))
+            RevisionRecoveryBlock existing;
+            if (revisionRecoveryBlockByOrigin.TryGetValue(
+                    originSteamId,
+                    out existing) &&
+                existing.CampaignRevision == campaignRevision &&
+                existing.ResumeCondition == resumeCondition)
             {
-                if (applySharedLocalState)
-                {
-                    ApplyHostPlayerParamsPreservingClientProgress(
-                        player,
-                        snapshot.PlayerParamsJson);
-                }
-                else
-                {
-                    MergeNewClientProgressParams(
-                        player,
-                        snapshot.PlayerParamsJson);
-                }
-            }
-
-            if (applySharedLocalState)
-            {
-                save.max_hp = snapshot.MaxHp;
-                save.max_energy = snapshot.MaxEnergy;
-                save.max_sanity = snapshot.MaxSanity;
-                RedrawStatUi();
-            }
-
-            if (applySharedLocalState)
-            {
-                ApplyAuthoritativeLocalRuntimeContext(snapshot);
-            }
-
-            CSteamID origin = new CSteamID(snapshot.OriginSteamId);
-            if (onlineCoop.IsRemotePlayer(origin) && ShouldApplyAction(snapshot))
-            {
-                onlineCoop.ApplyRemoteParityAction(
-                    origin,
-                    snapshot.AnimState,
-                    snapshot.ItemType,
-                    snapshot.GlobalState,
-                    snapshot.Direction,
-                    snapshot.HasOverhead,
-                    snapshot.OverheadItemJson);
-
-                if (snapshot.Version >= PayloadVersion &&
-                    origin == onlineCoop.RemotePlayerSteamID)
-                {
-                    onlineCoop.ApplyRemoteRuntimeContext(
-                        snapshot.ZoneId,
-                        snapshot.SubZoneId,
-                        snapshot.IsInDungeon,
-                        snapshot.DungeonLevel,
-                        snapshot.DungeonPresetName,
-                        snapshot.ControlEnabled,
-                        snapshot.ToolIsUsing,
-                        snapshot.ToolPlayingAnimation,
-                        snapshot.ToolDrivenByAnimEvent,
-                        snapshot.ToolTargetStateChanged,
-                        snapshot.ToolTriedToStop,
-                        snapshot.ToolWasUsing,
-                        snapshot.ToolActionDelay,
-                        snapshot.ToolActionElapsed,
-                        snapshot.ToolCurrentType,
-                        snapshot.ToolTargetUniqueId,
-                        snapshot.ToolTargetObjId,
-                        snapshot.ToolTargetCustomTag,
-                        snapshot.ToolTargetPosition,
-                        snapshot.AttackPerforming,
-                        snapshot.AttackType,
-                        snapshot.AttackAnimBasedTiming,
-                        snapshot.AttackUsingItem,
-                        snapshot.AttackSuccessed,
-                        snapshot.AttackStoppedElapsed);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Host snapshots remain authoritative for existing player values, but a
-        /// client-owned FlowScript can introduce a new story Ppar while that
-        /// client is driving a cutscene. Preserve those new, non-zero parameters
-        /// until the host has merged them instead of deleting them on the next
-        /// one-second parity update.
-        /// </summary>
-        private static void ApplyHostPlayerParamsPreservingClientProgress(
-            WorldGameObject player,
-            string hostParamsJson)
-        {
-            GameRes localParams = player?.data?.GetParams();
-            if (localParams == null)
                 return;
-
-            List<PlayerBuff> localBuffs = MainGame.me?.save?.buffs;
-            GameRes localBefore = localParams.Clone();
-            PersonalBuffState.SubtractContributions(localBefore, localBuffs);
-            GameRes hostParams = JsonUtility.FromJson<GameRes>(hostParamsJson);
-            float localMoney = player.data.money;
-            float[] localOnlyValues = CaptureLocalOnlyPlayerParamValues(localParams);
-
-            JsonUtility.FromJsonOverwrite(hostParamsJson, localParams);
-            int preserved = MergeMissingNonZeroParams(localParams, localBefore, hostParams);
-            ScrubLocalOnlyPlayerParams(localParams);
-            player.data.money = localMoney;
-            PersonalBuffState.AddContributions(localParams, localBuffs);
-            RestoreLocalOnlyPlayerParamValues(localParams, localOnlyValues);
-
-            if (preserved > 0)
-            {
-                PlayerParamSync.RefreshRelationshipUi();
-                CoopMod.Logger.LogInfo(
-                    $"[PlayerParitySync] Preserved {preserved} client-created " +
-                    "story parameter(s) until host acknowledgement");
             }
-        }
 
-        /// <summary>
-        /// The host does not accept client replacements for existing stats, but
-        /// it must accept parameters that only exist because a client drove a
-        /// story FlowScript. Otherwise the host immediately echoes an older
-        /// parameter set back and breaks the next quest trigger (for example,
-        /// item_flesh after the autopsy introduction).
-        /// </summary>
-        private static void MergeNewClientProgressParams(
-            WorldGameObject player,
-            string clientParamsJson)
-        {
-            GameRes hostParams = player?.data?.GetParams();
-            if (hostParams == null)
-                return;
-
-            GameRes clientParams = JsonUtility.FromJson<GameRes>(clientParamsJson);
-            int merged = MergeMissingNonZeroParams(hostParams, clientParams, hostParams);
-            if (merged > 0)
-            {
-                MainGame.me?.save?.quests?.CheckQuestsState();
-                PlayerParamSync.RefreshRelationshipUi();
-                CoopMod.Logger.LogInfo(
-                    $"[PlayerParitySync] Merged {merged} new client story " +
-                    "parameter(s) into host progression");
-            }
-        }
-
-        private static int MergeMissingNonZeroParams(
-            GameRes destination,
-            GameRes source,
-            GameRes authoritative)
-        {
-            if (destination == null || source == null)
-                return 0;
-
-            int merged = 0;
-            List<string> types = source.Types;
-            for (int i = 0; i < types.Count; i++)
-            {
-                string type = types[i];
-                if (string.IsNullOrEmpty(type) ||
-                    IsLocalOnlyPlayerParam(type))
+            revisionRecoveryBlockByOrigin[originSteamId] =
+                new RevisionRecoveryBlock
                 {
-                    continue;
-                }
-
-                float value = source.Get(type);
-                if (IsSharedRelationshipParam(type))
-                {
-                    // NPC relation is shared story progression. A client can earn
-                    // it while driving a synchronized FlowScript, but the host
-                    // normally already has the same key at zero. Treating an
-                    // existing key as authoritative discarded the reward and the
-                    // next host snapshot reset the client. Keep the greatest
-                    // observed progression value on both merge directions.
-                    float current = destination.Get(type, 0f);
-                    if (value > current + 0.0001f)
-                    {
-                        destination.Set(type, value);
-                        merged++;
-                        CoopMod.Logger.LogInfo(
-                            $"[PlayerParitySync] Advanced shared relationship {type}: {current:F0} -> {value:F0}");
-                    }
-                    continue;
-                }
-
-                if (authoritative != null && authoritative.Has(type))
-                    continue;
-                if (Mathf.Abs(value) < 0.0001f)
-                    continue;
-
-                destination.Set(type, value);
-                merged++;
-            }
-
-            return merged;
+                    CampaignRevision = campaignRevision,
+                    ResumeCondition = resumeCondition
+                };
+            CoopMod.Logger.LogWarning(
+                $"[PlayerParitySync] Suspended revision recovery for peer " +
+                $"{originSteamId} at campaign revision {campaignRevision}: " +
+                StateOwnershipPolicy.BoundDiagnosticKey(reason));
         }
 
-        private static bool IsSharedRelationshipParam(string type)
+        private bool HasRevisionRecoveryBlockWaitingFor(
+            RevisionRecoveryResumeCondition condition)
         {
-            return !string.IsNullOrEmpty(type) &&
-                   type.StartsWith("_rel_", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool IsLocalOnlyPlayerParam(string type)
-        {
-            for (int i = 0; i < LocalOnlyPlayerParams.Length; i++)
+            foreach (RevisionRecoveryBlock block in
+                     revisionRecoveryBlockByOrigin.Values)
             {
-                if (string.Equals(
-                        LocalOnlyPlayerParams[i],
-                        type,
-                        StringComparison.Ordinal))
+                if (block.CampaignRevision == campaignRevision &&
+                    block.ResumeCondition == condition)
                 {
                     return true;
                 }
@@ -501,94 +755,580 @@ namespace GraveyardKeeperCoop.Multiplayer
             return false;
         }
 
-        private static void ApplyAuthoritativeLocalRuntimeContext(PlayerParitySnapshot snapshot)
+        private void ResumeRevisionRecoveriesAfter(
+            RevisionRecoveryResumeCondition condition)
         {
-            if (snapshot.Version < PayloadVersion || MainGame.me == null || MainGame.me.dungeon_root == null)
+            if (revisionRecoveryBlockByOrigin.Count == 0)
                 return;
 
+            var origins = new List<ulong>(
+                revisionRecoveryBlockByOrigin.Keys);
+            for (int i = 0; i < origins.Count; i++)
+            {
+                RevisionRecoveryBlock block;
+                if (revisionRecoveryBlockByOrigin.TryGetValue(
+                        origins[i],
+                        out block) &&
+                    block.ResumeCondition == condition)
+                {
+                    revisionRecoveryBlockByOrigin.Remove(origins[i]);
+                }
+            }
+        }
+
+        private bool IsStaleSnapshot(PlayerParitySnapshot snapshot)
+        {
+            return IsStaleParitySequence(
+                snapshot.OriginSteamId, snapshot.Sequence);
+        }
+
+        private void ApplySnapshot(
+            PlayerParitySnapshot snapshot,
+            OnlineCoopManager onlineCoop,
+            PlayerParamSyncPatches.HostCampaignCheckpointAdmission
+                hostCheckpointAdmission,
+            bool revisionAdmitted)
+        {
+            bool applyCampaignCheckpoint = !onlineCoop.IsHost;
+            if (applyCampaignCheckpoint &&
+                (hostCheckpointAdmission == null ||
+                 !hostCheckpointAdmission.IsCurrent()))
+                throw new InvalidDataException(
+                    "The authenticated host checkpoint session or local target changed before application");
+
+            CSteamID origin = new CSteamID(snapshot.OriginSteamId);
+            RemotePlayerPresentationTarget presentationTarget = null;
+            if (snapshot.Version >= PayloadVersion)
+            {
+                // Capture the admitted avatar before campaign-application
+                // callbacks can replace the session, world, save, or target.
+                // Presentation remains best effort after the campaign receipt.
+                long targetStarted = FrameProfiler.BeginSection();
+                try
+                {
+                    onlineCoop.TryCaptureRemotePresentationTarget(
+                        origin,
+                        out presentationTarget);
+                }
+                catch (Exception ex)
+                {
+                    CoopMod.Logger.LogWarning(
+                        "[PlayerParitySync] Could not capture remote avatar " +
+                        "for best-effort parity presentation: " + ex.Message);
+                }
+                finally
+                {
+                    FrameProfiler.EndSection("Parity.Apply.Target", targetStarted);
+                }
+            }
+
+            if (applyCampaignCheckpoint &&
+                !hostCheckpointAdmission.IsCurrent())
+                throw new InvalidDataException(
+                    "The authenticated host checkpoint session or local target changed during presentation capture");
+
+            RequireMixedPayloadCoverage();
+            var player = MainGame.me.player;
+            int campaignChanges = 0;
+            bool hostCampaignAdmissionValidated = false;
+
+            if (applyCampaignCheckpoint)
+            {
+                if (!hostCheckpointAdmission.IsCurrent())
+                    throw new InvalidDataException(
+                        "The authenticated host checkpoint session or local target was retired before campaign projection");
+                if (!TryApplyHostCampaignBodyCapacityProjection(
+                        player, snapshot.OriginSteamId,
+                        snapshot.CampaignBodyCapacity,
+                        out string bodyError))
+                    throw new InvalidDataException(
+                        "The authenticated host body-capacity projection was deferred: " +
+                        bodyError);
+                if (!hostCheckpointAdmission.IsCurrent())
+                    throw new InvalidDataException(
+                        "The authenticated host checkpoint session or local target changed during campaign projection");
+            }
+
+            if (!string.IsNullOrEmpty(snapshot.PlayerParamsJson))
+            {
+                synchronizedCampaignApplyDepth++;
+                long campaignStarted = FrameProfiler.BeginSection();
+                try
+                {
+                    if (applyCampaignCheckpoint)
+                    {
+                        campaignChanges = ApplyHostCampaignParams(
+                            player,
+                            snapshot.PlayerParamsJson,
+                            snapshot.CampaignRevision,
+                            FindAcknowledgedPendingCampaignOffer(snapshot),
+                            hostCheckpointAdmission,
+                            out hostCampaignAdmissionValidated);
+                    }
+                    else
+                    {
+                        campaignChanges = MergeRevisionMatchedClientCampaignParams(
+                            player,
+                            snapshot.PlayerParamsJson,
+                            revisionAdmitted);
+                    }
+                }
+                finally
+                {
+                    FrameProfiler.EndSection("Parity.Apply.Campaign", campaignStarted);
+                    synchronizedCampaignApplyDepth--;
+                }
+            }
+
+            if (applyCampaignCheckpoint && !hostCampaignAdmissionValidated &&
+                !hostCheckpointAdmission.IsCurrent(player?.data?.GetParams()))
+                throw new InvalidDataException(
+                    "The authenticated host checkpoint session or local target was retired during campaign application");
+
+            if (applyCampaignCheckpoint)
+            {
+                installedCampaignRevision = snapshot.CampaignRevision;
+            }
+            else if (campaignChanges > 0)
+            {
+                RefreshHostCampaignRevisionFromCurrentState();
+            }
+
+            // Campaign application and its receipt are one commit boundary.
+            // Remote-avatar/UI presentation below is best effort and must never
+            // erase evidence for campaign state already accepted by the host.
+            CommitAppliedOrdinaryParitySnapshot(
+                snapshot.OriginSteamId, snapshot.Sequence);
+
+            long avatarStarted = FrameProfiler.BeginSection();
             try
             {
-                bool localDungeonLoaded = MainGame.me.dungeon_root.dungeon_is_loaded_now;
-                int localDungeonLevel = MainGame.me.dungeon_root.cur_dungeon_preset != null
-                    ? MainGame.me.dungeon_root.cur_dungeon_preset.dungeon_level
-                    : -1;
-
-                if (snapshot.IsInDungeon)
+                if (presentationTarget != null &&
+                    snapshot.Version >= PayloadVersion)
                 {
-                    if (snapshot.DungeonLevel >= 0 && (!localDungeonLoaded || localDungeonLevel != snapshot.DungeonLevel))
-                    {
-                        CoopMod.Logger.LogInfo($"[PlayerParitySync] Loading host dungeon context level {snapshot.DungeonLevel}");
-                        MainGame.me.TeleportToDungeonLevel(snapshot.DungeonLevel);
-                    }
-                }
-                else if (localDungeonLoaded)
-                {
-                    CoopMod.Logger.LogInfo("[PlayerParitySync] Leaving local dungeon context to match host");
-                    if (MainGame.me.dungeon_root.TrySaveDungeon())
-                    {
-                        CoopMod.Logger.LogInfo("[PlayerParitySync] Saved local dungeon before authoritative unload");
-                    }
-
-                    MainGame.me.dungeon_root.DestroyTiles();
-                    MainGame.me.OnExitDungeon();
-                }
-
-                if (MainGame.me.player != null)
-                {
-                    MainGame.me.player.cur_zone = snapshot.ZoneId ?? string.Empty;
+                    TryApplyRemoteParitySnapshot(
+                        onlineCoop,
+                        presentationTarget,
+                        snapshot,
+                        lastAppliedActionReceiptByOrigin);
                 }
             }
             catch (Exception ex)
             {
-                CoopMod.Logger.LogWarning($"[PlayerParitySync] Failed to apply authoritative runtime context: {ex.Message}");
+                CoopMod.Logger.LogWarning(
+                    "[PlayerParitySync] Campaign snapshot committed, but remote " +
+                    "character presentation failed: " + ex.Message);
+            }
+            finally
+            {
+                FrameProfiler.EndSection("Parity.Apply.Avatar", avatarStarted);
             }
         }
 
-        private bool ShouldApplyAction(PlayerParitySnapshot snapshot)
+        /// <summary>
+        /// Applies only campaign-owned keys from an authoritative host checkpoint.
+        /// Character-owned values remain untouched.
+        /// </summary>
+        private int ApplyHostCampaignParams(
+            WorldGameObject player,
+            string hostParamsJson,
+            ulong hostCampaignRevision,
+            PendingCampaignOffer acknowledgedOffer,
+            PlayerParamSyncPatches.HostCampaignCheckpointAdmission
+                hostCheckpointAdmission,
+            out bool admissionValidatedAtCommit)
         {
-            string lastActionFingerprint;
-            if (lastAppliedActionFingerprintByOrigin.TryGetValue(snapshot.OriginSteamId, out lastActionFingerprint) &&
-                lastActionFingerprint == snapshot.ActionFingerprint)
-            {
-                return false;
-            }
+            admissionValidatedAtCommit = false;
+            GameRes localParams = player?.data?.GetParams();
+            if (localParams == null)
+                return 0;
+            if (hostCheckpointAdmission == null ||
+                !hostCheckpointAdmission.IsCurrent(localParams))
+                throw new InvalidDataException(
+                    "The authenticated host checkpoint session or local target was retired before installation");
+            RequireParameterBagCoverage(localParams);
 
-            lastAppliedActionFingerprintByOrigin[snapshot.OriginSteamId] = snapshot.ActionFingerprint;
-            return true;
-        }
-
-        private static void RedrawStatUi()
-        {
-            try
+            // Validate the authenticated host payload strictly before consulting
+            // any potentially malformed legacy aliases in the client's save.
+            GameRes hostParams = ProjectCampaignParams(
+                PlayerGameResJsonBoundary.Deserialize(hostParamsJson),
+                includeRegisteredDefaults: true);
+            if (!hostCheckpointAdmission.IsCurrent(localParams))
+                throw new InvalidDataException(
+                    "The authenticated host checkpoint session or local target changed during payload preparation");
+            GameRes previousBaseline =
+                installedCampaignBaseline ?? clientBootstrapCampaignBaseline;
+            var pending = new GameRes();
+            if (previousBaseline != null)
             {
-                GUIElements gui = GUIElements.me;
-                if (gui != null)
+                try
                 {
-                    if (gui.hud != null)
+                    GameRes localProjection =
+                        GetCampaignParamsForSnapshot(player);
+                    pending = CapturePendingCampaignMutations(
+                        previousBaseline,
+                        localProjection,
+                        acknowledgedOffer?.Projection ??
+                            GetLatestPendingCampaignOfferProjection());
+                }
+                catch (Exception ex)
+                {
+                    // The host checkpoint is authoritative. Ambiguous or corrupt
+                    // client-local state cannot be safely rebased, so discard only
+                    // those pending mutations and still install the authoritative
+                    // checkpoint. Alias alignment below repairs ordinary legacy
+                    // spellings; structural bound failures remain fail-closed.
+                    if (!reportedLocalProjectionRepair)
                     {
-                        gui.hud.Update();
+                        reportedLocalProjectionRepair = true;
+                        CoopMod.Logger.LogWarning(
+                            "[PlayerParitySync] Installed an authoritative host " +
+                            "campaign checkpoint without rebasing an invalid local " +
+                            "campaign projection; unsafe pending mutations were " +
+                            "dropped: " +
+                            StateOwnershipPolicy.BoundDiagnosticKey(ex.Message));
                     }
                 }
             }
-            catch (Exception ex)
+            if (!hostCheckpointAdmission.IsCurrent(localParams))
+                throw new InvalidDataException(
+                    "The authenticated host checkpoint session or local target changed during pending-state preparation");
+            int relationshipsChanged;
+            int applied = MergeCampaignParams(
+                localParams,
+                hostParams,
+                StateMergeContext.AuthoritativeCampaignCheckpoint,
+                out relationshipsChanged,
+                hostCheckpointAdmission);
+            int relationshipsAligned;
+            applied += AlignCampaignAliasesToHostCheckpoint(
+                localParams,
+                hostParams,
+                out relationshipsAligned,
+                hostCheckpointAdmission);
+            relationshipsChanged += relationshipsAligned;
+            int conflicts;
+            ulong oldestOfferBaseRevision = pendingCampaignOffers.Count == 0
+                ? 0UL
+                : pendingCampaignOffers[0].BaseCampaignRevision;
+            bool hostAdvancedPastPendingOffers =
+                ShouldClearPendingCampaignOfferJournal(
+                    pendingCampaignOffers.Count,
+                    oldestOfferBaseRevision,
+                    hostCampaignRevision);
+            int rebased = ReapplyPendingCampaignMutations(
+                localParams,
+                pending,
+                previousBaseline,
+                hostParams,
+                acknowledgedOffer?.Projection,
+                out conflicts,
+                hostCheckpointAdmission);
+            if (applied > 0 || rebased > 0)
             {
-                CoopMod.Logger.LogWarning($"[PlayerParitySync] Failed to redraw stat UI: {ex.Message}");
+                TryRefreshCampaignPresentation(relationshipsChanged > 0);
+                CoopMod.Logger.LogDebug(
+                    $"[PlayerParitySync] Applied {applied} host campaign parameter(s); " +
+                    $"rebased {rebased} pending local mutation(s)");
             }
+            if (conflicts > 0)
+            {
+                CoopMod.Logger.LogWarning(
+                    $"[PlayerParitySync] Dropped {conflicts} pending campaign " +
+                    "mutation(s) because the host changed the same field");
+            }
+
+            if (!TryCommitHostCampaignCheckpoint(
+                    hostParams,
+                    localParams,
+                    () => hostCheckpointAdmission.IsCurrent(localParams),
+                    hostAdvancedPastPendingOffers,
+                    acknowledgedOffer))
+                throw new InvalidDataException(
+                    "The authenticated host checkpoint session or local target changed before baseline commit");
+            admissionValidatedAtCommit = true;
+
+            return applied + rebased;
         }
 
-        private void SeedLastSentStatFingerprintFromCurrentState()
+        private static int AlignCampaignAliasesToHostCheckpoint(
+            GameRes destination,
+            GameRes hostCheckpoint,
+            out int relationshipsAligned,
+            PlayerParamSyncPatches.HostCampaignCheckpointAdmission
+                hostCheckpointAdmission)
+        {
+            relationshipsAligned = 0;
+            if (destination?.Types == null || hostCheckpoint == null)
+                return 0;
+
+            int aligned = 0;
+            var localKeys = new List<string>(destination.Types);
+            for (int i = 0; i < localKeys.Count; i++)
+            {
+                string localKey = localKeys[i];
+                string canonical =
+                    StateOwnershipPolicy.CanonicalizePlayerGameResParameterKey(
+                        localKey);
+                StateOwnershipRule rule =
+                    StateOwnershipPolicy.ClassifyPlayerGameResParameter(
+                        canonical);
+                if (rule.Ownership != StateOwnershipKind.Campaign)
+                    continue;
+
+                // Registered flags are explicit in the normalized checkpoint;
+                // non-positive relationships are intentionally absent and map to
+                // authoritative zero. Set the raw spelling too so a legacy casing
+                // alias cannot resurrect stale campaign state on projection.
+                float hostValue = hostCheckpoint.Get(canonical, 0f);
+                float localValue = destination.Get(localKey, 0f);
+                if (localValue == hostValue)
+                    continue;
+
+                if (hostCheckpointAdmission == null ||
+                    !hostCheckpointAdmission.IsCurrent(destination))
+                    throw new InvalidDataException(
+                        "The authenticated host checkpoint session or local target changed during alias alignment");
+                if (rule.Mutation == StateMutationRule.CampaignHostSimulation)
+                {
+                    PlayerParamSyncPatches.SetHostCampaignCheckpointParameter(
+                        hostCheckpointAdmission, destination, localKey, hostValue);
+                }
+                else
+                {
+                    destination.Set(localKey, hostValue);
+                }
+                aligned++;
+                if (rule.Merge == StateMergeRule.MonotonicMaximum)
+                    relationshipsAligned++;
+            }
+
+            return aligned;
+        }
+
+        private static int ReapplyPendingCampaignMutations(
+            GameRes destination,
+            GameRes pending,
+            GameRes previousBaseline,
+            GameRes newHostBaseline,
+            GameRes adoptedFirstOffer,
+            out int conflicts,
+            PlayerParamSyncPatches.HostCampaignCheckpointAdmission hostCheckpointAdmission)
+        {
+            conflicts = 0;
+            if (destination == null || pending == null ||
+                previousBaseline == null || newHostBaseline == null)
+            {
+                return 0;
+            }
+
+            int rebased = 0;
+            List<string> keys = pending.Types;
+            for (int i = 0; i < keys.Count; i++)
+            {
+                string key =
+                    StateOwnershipPolicy.CanonicalizePlayerGameResParameterKey(
+                        keys[i]);
+                StateOwnershipRule rule =
+                    StateOwnershipPolicy.ClassifyPlayerGameResParameter(key);
+                if (rule.Ownership != StateOwnershipKind.Campaign)
+                    continue;
+
+                // Host-simulation fields are authored exclusively by the host.
+                // A local pending projection must never overwrite checkpoint data.
+                if (rule.Mutation == StateMutationRule.CampaignHostSimulation)
+                {
+                    conflicts++;
+                    continue;
+                }
+
+                float desired = pending.Get(keys[i], 0f);
+                float current = destination.Get(key, 0f);
+                float previous = previousBaseline.Get(key, 0f);
+                float host = newHostBaseline.Get(key, 0f);
+                bool hasAdoptedOffer = adoptedFirstOffer != null;
+                float offered = hasAdoptedOffer
+                    ? adoptedFirstOffer.Get(key, 0f)
+                    : 0f;
+                StateRebaseDecision decision = StateOwnershipPolicy
+                    .DecidePlayerGameResPendingRebase(
+                        key,
+                        previous,
+                        hasAdoptedOffer,
+                        offered,
+                        host,
+                        desired);
+                if (decision == StateRebaseDecision.HostWinsConflict ||
+                    decision == StateRebaseDecision.Reject)
+                {
+                    conflicts++;
+                    continue;
+                }
+
+                if (decision == StateRebaseDecision.ReapplyDesiredValue &&
+                    current != desired)
+                {
+                    // Fail closed: the rebase writes only under the checkpoint admission.
+                    if (hostCheckpointAdmission == null ||
+                        !hostCheckpointAdmission.IsCurrent(destination))
+                        throw new InvalidDataException(
+                            "The authenticated host checkpoint session or local target changed during pending-state rebase");
+                    destination.Set(key, desired);
+                    rebased++;
+                }
+            }
+
+            return rebased;
+        }
+
+        /// <summary>
+        /// Applies a policy-approved client campaign projection only after its
+        /// campaign revision has been matched to the host's current baseline.
+        /// Ordinary fields may therefore advance, reset, or decrement; shared
+        /// relationships retain their monotonic-maximum rule.
+        /// </summary>
+        private static int MergeRevisionMatchedClientCampaignParams(
+            WorldGameObject player,
+            string clientParamsJson,
+            bool revisionAdmitted)
+        {
+            GameRes hostParams = player?.data?.GetParams();
+            if (hostParams == null)
+                return 0;
+            RequireParameterBagCoverage(hostParams);
+
+            GameRes clientParams = ProjectCampaignParams(
+                PlayerGameResJsonBoundary.Deserialize(clientParamsJson),
+                includeRegisteredDefaults: true);
+            int relationshipsChanged;
+            int merged = MergeCampaignParams(
+                hostParams,
+                clientParams,
+                StateMergeContext.RevisionMatchedPeerMutation,
+                out relationshipsChanged,
+                revisionAdmitted: revisionAdmitted);
+            if (merged > 0)
+            {
+                TryRefreshCampaignPresentation(relationshipsChanged > 0);
+                CoopMod.Logger.LogInfo(
+                    $"[PlayerParitySync] Merged {merged} policy-approved client " +
+                    "campaign parameter(s) into host progression");
+            }
+
+            return merged;
+        }
+
+        private static void TryRefreshCampaignPresentation(
+            bool refreshRelationships)
         {
             try
             {
-                PlayerParitySnapshot current = CaptureSnapshot();
-                lastSentFingerprint = current.Fingerprint;
-                lastSentStatsFingerprint = current.StatsFingerprint;
+                if (refreshRelationships)
+                    PlayerParamSync.RefreshRelationshipUi();
+                GUIElements.me?.quest_list?.Redraw();
             }
-            catch
+            catch (Exception ex)
             {
-                lastSentFingerprint = string.Empty;
-                lastSentStatsFingerprint = string.Empty;
+                CoopMod.Logger.LogWarning(
+                    "[PlayerParitySync] Campaign state committed, but its UI " +
+                    "refresh failed: " + ex.Message);
             }
+        }
+
+        private static int MergeCampaignParams(
+            GameRes destination,
+            GameRes source,
+            StateMergeContext context,
+            out int relationshipsChanged,
+            PlayerParamSyncPatches.HostCampaignCheckpointAdmission
+                hostCheckpointAdmission = null,
+            bool revisionAdmitted = false)
+        {
+            relationshipsChanged = 0;
+            if (destination == null || source == null)
+                return 0;
+            // Fail closed: a peer merge applies only after the caller admitted the snapshot's campaign revision.
+            // The authoritative checkpoint path is guarded by its host checkpoint admission instead.
+            if (context != StateMergeContext.AuthoritativeCampaignCheckpoint && !revisionAdmitted)
+                throw new InvalidDataException(
+                    "The peer campaign parameter merge has no admitted campaign revision");
+            RequireParameterBagCoverage(destination);
+            RequireParameterBagCoverage(source);
+
+            List<string> types = source.Types;
+            if (types == null || types.Count > MaxCampaignParamCount)
+            {
+                throw new InvalidDataException(
+                    $"Invalid campaign parameter count {types?.Count ?? -1}");
+            }
+
+            int merged = 0;
+            for (int i = 0; i < types.Count; i++)
+            {
+                string sourceType = types[i];
+                string type =
+                    StateOwnershipPolicy.CanonicalizePlayerGameResParameterKey(
+                        sourceType);
+                StateOwnershipRule rule =
+                    StateOwnershipPolicy.ClassifyPlayerGameResParameter(type);
+                if (rule.Ownership != StateOwnershipKind.Campaign)
+                    continue;
+
+                float value = source.Get(sourceType);
+                float current = destination.Get(type, 0f);
+                StateMergeDecision decision =
+                    StateOwnershipPolicy.DecidePlayerGameResMerge(
+                        type,
+                        destination.Has(type),
+                        current,
+                        value,
+                        context);
+                if (decision != StateMergeDecision.ApplyIncoming)
+                    continue;
+
+                if (context == StateMergeContext.AuthoritativeCampaignCheckpoint)
+                {
+                    if (hostCheckpointAdmission == null ||
+                        !hostCheckpointAdmission.IsCurrent(destination))
+                        throw new InvalidDataException(
+                            "The authenticated host checkpoint session or local target changed during parameter merge");
+                    if (rule.Mutation == StateMutationRule.CampaignHostSimulation)
+                    {
+                        PlayerParamSyncPatches.SetHostCampaignCheckpointParameter(
+                            hostCheckpointAdmission, destination, type, value);
+                    }
+                    else
+                    {
+                        destination.Set(type, value);
+                    }
+                }
+                else
+                {
+                    destination.Set(type, value);
+                }
+                merged++;
+                if (rule.Merge == StateMergeRule.MonotonicMaximum)
+                {
+                    relationshipsChanged++;
+                    CoopMod.Logger.LogInfo(
+                        $"[PlayerParitySync] " +
+                        $"{(context == StateMergeContext.RevisionMatchedPeerMutation ? "Advanced" : "Installed")} " +
+                        "shared relationship " +
+                        $"{type}: {current:F0} -> {value:F0}");
+                }
+            }
+
+            return merged;
+        }
+
+        private void SeedLastSentStatFingerprintFromHostCheckpoint(
+            PlayerParitySnapshot hostSnapshot)
+        {
+            // Use the installed host projection as the send baseline. If a pending
+            // client change was safely rebased, CaptureSnapshot remains different
+            // and is offered at the next bounded send tick at the new revision.
+            lastSentStatsFingerprint = hostSnapshot?.StatsFingerprint ?? string.Empty;
+            lastSentFingerprint = lastSentStatsFingerprint;
         }
 
         private static bool CanUsePlayerState()
@@ -601,13 +1341,35 @@ namespace GraveyardKeeperCoop.Multiplayer
                 && MainGame.me.player.data.GetParams() != null;
         }
 
-        private static bool IsExpectedHost(CSteamID senderID)
+        private static bool IsAuthorizedSender(
+            CSteamID senderID,
+            OnlineCoopManager onlineCoop)
         {
-            var lobbyID = SteamLobbyManager.Instance?.CurrentLobbyID ?? CSteamID.Nil;
-            if (lobbyID == CSteamID.Nil)
-                return true;
+            SteamLobbyManager lobby = SteamLobbyManager.Instance;
+            SteamP2PManager transport = SteamP2PManager.Instance;
+            if (senderID == CSteamID.Nil ||
+                senderID == SteamUser.GetSteamID() ||
+                onlineCoop == null ||
+                !onlineCoop.IsOnlineCoopEnabled ||
+                lobby == null ||
+                !lobby.IsInLobby ||
+                lobby.CurrentLobbyID == CSteamID.Nil ||
+                transport == null ||
+                !transport.IsCurrentLobbyMember(senderID))
+            {
+                return false;
+            }
 
-            return SteamMatchmaking.GetLobbyOwner(lobbyID) == senderID;
+            if (!onlineCoop.IsHost)
+            {
+                return !lobby.IsHost &&
+                       SteamMatchmaking.GetLobbyOwner(lobby.CurrentLobbyID) ==
+                       senderID;
+            }
+
+            return lobby.IsHost &&
+                   lobby.IsPeerCompatibilityValidated(senderID) &&
+                   onlineCoop.IsRemotePlayer(senderID);
         }
 
         private static ulong GetLocalSteamId()
@@ -615,18 +1377,277 @@ namespace GraveyardKeeperCoop.Multiplayer
             return SteamManager.Initialized ? SteamUser.GetSteamID().m_SteamID : 0UL;
         }
 
-        private static PlayerParitySnapshot CaptureSnapshot()
+        private static ulong GetLocalTransportNonce()
         {
+            return SteamP2PManager.Instance?.Reliable?.LocalNonce ?? 0UL;
+        }
+
+        /// <summary>
+        /// Re-evaluates the host's canonical campaign projection and advances its
+        /// session revision only when the classified campaign state changed.
+        /// Patches call this after known mutations; send/receive paths also call it
+        /// defensively so an unpatched mutation cannot reuse an old baseline.
+        /// </summary>
+        public void NotifyLocalCampaignMutation()
+        {
+            OnlineCoopManager onlineCoop = OnlineCoopManager.Instance;
+            if (!isSyncEnabled || onlineCoop == null || !onlineCoop.IsHost ||
+                !CanUsePlayerState())
+            {
+                return;
+            }
+
+            try
+            {
+                RefreshHostCampaignRevisionFromCurrentState();
+            }
+            catch (Exception ex)
+            {
+                CoopMod.Logger.LogWarning(
+                    $"[PlayerParitySync] Failed to revise local campaign baseline: {ex.Message}");
+            }
+        }
+
+        internal bool TryGetCurrentCampaignBodyCapacity(
+            bool requireHost,
+            out ulong revision,
+            out float value)
+        {
+            revision = 0UL;
+            value = 0f;
+            OnlineCoopManager online = OnlineCoopManager.Instance;
+            if (online == null || (requireHost && !online.IsHost) ||
+                (!requireHost && online.IsHost) || !CanUsePlayerState() ||
+                !TryReadLocalCampaignBodyCapacity(out float currentBodyCapacity) ||
+                !CampaignBodyCapacityComponent.IsValidValue(currentBodyCapacity))
+                return false;
+
+            if (requireHost)
+            {
+                RefreshHostCampaignRevisionFromCurrentState();
+                revision = campaignRevision;
+            }
+            else
+            {
+                revision = installedCampaignRevision;
+            }
+
+            value = currentBodyCapacity;
+            // Re-read after the revision refresh: the source (custody or the
+            // released fresh-host world) must still be current and unchanged.
+            if (revision == 0UL ||
+                !TryReadLocalCampaignBodyCapacity(out float recheckedBodyCapacity) ||
+                !MixedCharacterStatComposition.SameFloatBits(recheckedBodyCapacity, currentBodyCapacity))
+            {
+                revision = 0UL;
+                value = 0f;
+                return false;
+            }
+            return true;
+        }
+
+        internal bool IsCurrentInstalledCampaignBodyCapacity(
+            ulong revision,
+            float value)
+        {
+            if (revision == 0UL || installedCampaignRevision != revision ||
+                !TryGetCurrentCampaignBodyCapacity(
+                    requireHost: false, out ulong currentRevision,
+                    out float currentValue))
+                return false;
+            return currentRevision == revision &&
+                MixedCharacterStatComposition.SameFloatBits(currentValue, value);
+        }
+
+        internal bool IsCurrentHostCampaignBodyCapacityPassive(
+            ulong revision,
+            float value,
+            LivePersonalMutationAuthority authority,
+            MixedCharacterLiveCustody custody)
+        {
+            OnlineCoopManager online = OnlineCoopManager.Instance;
+            return revision != 0UL && campaignRevision == revision &&
+                online != null && online.IsHost && authority != null &&
+                custody != null && authority.IsStillCurrentPassive() &&
+                custody.IsStillCurrentPassive(allowWorldRootTransition: false) &&
+                MixedCharacterStatComposition.SameFloatBits(
+                    custody.BodyCapacity?.Value ?? float.NaN, value);
+        }
+
+        private void RefreshHostCampaignRevisionFromCurrentState()
+        {
+            if (!TryReadLocalCampaignBodyCapacity(out float bodyCapacity))
+                return;
+            GameRes campaign = GetCampaignParamsForSnapshot(MainGame.me.player);
+            RefreshHostCampaignRevision(IncludeCampaignBodyCapacity(
+                BuildCampaignValueFingerprint(campaign), bodyCapacity));
+        }
+
+        /// <summary>
+        /// The local player's campaign body capacity: from its live custody, or for
+        /// a fresh new-game host (which has none) from the released world's live
+        /// value. Requires the exact live player and its parameters either way.
+        /// </summary>
+        private static bool TryReadLocalCampaignBodyCapacity(out float bodyCapacity)
+        {
+            bodyCapacity = float.NaN;
+            WorldGameObject player = MainGame.me?.player;
+            GameSave save = MainGame.me?.save;
+            if (player == null || save == null)
+                return false;
+            if (TryCaptureCurrentMixedCustody(
+                    out LivePersonalMutationAuthority authority,
+                    out MixedCharacterLiveCustody custody) &&
+                ReferenceEquals(authority.Player, player) &&
+                ReferenceEquals(authority.Parameters, player.data?.GetParams()) &&
+                PlayerCampaignBaselineCodec.IsValidBodyCapacity(
+                    custody.BodyCapacity?.Value ?? float.NaN))
+            {
+                bodyCapacity = custody.BodyCapacity.Value;
+                return true;
+            }
+            return TryCaptureReleasedFreshHostBodyCapacity(player, save, out bodyCapacity);
+        }
+
+        private void RefreshHostCampaignRevision(string campaignFingerprint)
+        {
+            if (string.IsNullOrEmpty(hostCampaignFingerprint))
+            {
+                campaignRevision = 1UL;
+                hostCampaignFingerprint = campaignFingerprint ?? string.Empty;
+                return;
+            }
+
+            if (string.Equals(
+                    hostCampaignFingerprint,
+                    campaignFingerprint,
+                    StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (campaignRevision == ulong.MaxValue)
+            {
+                throw new InvalidOperationException(
+                    "Campaign revision space was exhausted for this session");
+            }
+
+            campaignRevision++;
+            hostCampaignFingerprint = campaignFingerprint ?? string.Empty;
+        }
+
+        /// <summary>
+        /// A fresh new-game host's own character is admitted through
+        /// JoinerProfileManager's trusted-local route: no prepared profile is
+        /// installed, so no <see cref="MixedCharacterLiveCustody"/> is staged and
+        /// the custody capture above can never succeed for it. Its campaign body
+        /// capacity is the live body_max minus the personal buff overlay, accepted
+        /// only for the exact admitted character of the exact released host world
+        /// and the exact live player, save and parameters. A reload or any other
+        /// save replaces the released load, so this route ends with it.
+        /// </summary>
+        private static bool TryCaptureReleasedFreshHostBodyCapacity(
+            WorldGameObject player,
+            GameSave save,
+            out float bodyCapacity)
+        {
+            bodyCapacity = float.NaN;
+            MainGame game = MainGame.me;
+            if (OnlineCoopManager.Instance?.IsHost != true ||
+                game == null || player == null || save == null ||
+                !ReferenceEquals(game.player, player) || !ReferenceEquals(game.save, save))
+                return false;
+
+            NativeBootstrapReleasedHostWorld released =
+                NativeCampaignBootstrapCoordinator.PublishedReleasedHostWorld;
+            if (released == null || !released.IsCharacterAdmissionCurrent(game, save))
+                return false;
+
+            GameRes parameters = player.data?.GetParams();
+            if (parameters == null ||
+                LivePersonalMutationAuthority.TryCreateForLocalPlayer(
+                    out LivePersonalMutationAuthority authority,
+                    out _) != LivePersonalMutationResolution.Authorized ||
+                authority == null ||
+                !ReferenceEquals(authority.Player, player) ||
+                !ReferenceEquals(authority.Save, save) ||
+                !ReferenceEquals(authority.Parameters, parameters))
+                return false;
+
+            if (!PersonalBuffState.TryGetPersonalContribution(
+                    save.buffs, "body_max", out float personalOverlay, out _))
+                return false;
+
+            double campaign = (double)parameters.Get("body_max", 0f) - personalOverlay;
+            if (double.IsNaN(campaign) || double.IsInfinity(campaign))
+                return false;
+            float value = (float)campaign;
+            if (!PlayerCampaignBaselineCodec.IsValidBodyCapacity(value) ||
+                !released.IsCharacterAdmissionCurrent(game, save))
+                return false;
+            bodyCapacity = value;
+            return true;
+        }
+
+        private PlayerParitySnapshot CaptureSnapshot()
+        {
+            RequireMixedPayloadCoverage();
+            if (!CampaignSaveFieldBoundary.EnsureCoverage(MainGame.me.save))
+                throw new InvalidDataException("Campaign save field manifest does not cover the capture source");
+            EnsureLocalTransportSession();
+            if (localTransportSessionNonce == 0UL)
+                throw new InvalidOperationException(
+                    "Reliable transport session is not initialized");
+
             WorldGameObject player = MainGame.me.player;
             GameSave save = MainGame.me.save;
             BaseCharacterComponent character = player.components?.character;
+            float campaignBodyCapacity;
+            MixedCharacterLiveCustody bodyCapacityCustody = null;
+            if (TryCaptureCurrentMixedCustody(
+                    out LivePersonalMutationAuthority mixedAuthority,
+                    out MixedCharacterLiveCustody mixedCustody) &&
+                ReferenceEquals(mixedAuthority.Player, player) &&
+                ReferenceEquals(mixedAuthority.Save, save) &&
+                ReferenceEquals(mixedAuthority.Parameters, player.data.GetParams()) &&
+                PlayerCampaignBaselineCodec.IsValidBodyCapacity(
+                    mixedCustody.BodyCapacity?.Value ?? float.NaN))
+            {
+                campaignBodyCapacity = mixedCustody.BodyCapacity.Value;
+                bodyCapacityCustody = mixedCustody;
+            }
+            else if (!TryCaptureReleasedFreshHostBodyCapacity(
+                    player, save, out campaignBodyCapacity))
+            {
+                throw new InvalidDataException(
+                    "The exact live campaign body-capacity custody is unavailable");
+            }
+            GameRes campaign = GetCampaignParamsForSnapshot(player);
+            string campaignJson = JsonUtility.ToJson(campaign);
+            string campaignFingerprint =
+                IncludeCampaignBodyCapacity(
+                    BuildCampaignValueFingerprint(campaign), campaignBodyCapacity);
+            bool isHost = OnlineCoopManager.Instance?.IsHost == true;
+            if (isHost)
+            {
+                RefreshHostCampaignRevision(campaignFingerprint);
+            }
 
             var snapshot = new PlayerParitySnapshot
             {
                 Version = PayloadVersion,
                 OriginSteamId = GetLocalSteamId(),
+                TransportSessionNonce = localTransportSessionNonce,
                 GameTime = MainGame.game_time,
-                PlayerParamsJson = JsonUtility.ToJson(GetSharedPlayerParamsForSnapshot(player)),
+                CampaignRevision = isHost
+                    ? campaignRevision
+                    : installedCampaignRevision,
+                CampaignBodyCapacity = campaignBodyCapacity,
+                CampaignAcknowledgements =
+                    CaptureCampaignAcknowledgements(isHost),
+                PlayerParamsJson = campaignJson,
+                CampaignProjection = CopyCanonicalCampaignBaseline(campaign),
+                CampaignFingerprint = campaignFingerprint,
                 MaxHp = save.max_hp,
                 MaxEnergy = save.max_energy,
                 MaxSanity = save.max_sanity,
@@ -649,61 +1670,91 @@ namespace GraveyardKeeperCoop.Multiplayer
             if (snapshot.HasOverhead && character != null)
             {
                 Item overhead = character.GetOverheadItem();
-                snapshot.OverheadItemJson = overhead != null ? overhead.ToJSON() : string.Empty;
+                if (overhead != null && !NativeItemStateBoundary.TrySerialize(
+                        overhead, ItemOwnershipContext.SessionActorProjection,
+                        out snapshot.OverheadItemJson, out string overheadError))
+                    throw new InvalidDataException(overheadError);
                 snapshot.HasOverhead = !string.IsNullOrEmpty(snapshot.OverheadItemJson);
             }
 
             BuildFingerprints(snapshot);
+            // Recheck the source the body capacity came from: the custody, or for
+            // a fresh new-game host the released world's live value.
+            bool bodyCapacityStillCurrent = bodyCapacityCustody != null
+                ? bodyCapacityCustody.IsStillCurrentPassive(allowWorldRootTransition: false) &&
+                  MixedCharacterStatComposition.SameFloatBits(
+                      bodyCapacityCustody.BodyCapacity.Value, campaignBodyCapacity)
+                : TryCaptureReleasedFreshHostBodyCapacity(
+                      player, save, out float recheckedBodyCapacity) &&
+                  MixedCharacterStatComposition.SameFloatBits(
+                      recheckedBodyCapacity, campaignBodyCapacity);
+            if (!bodyCapacityStillCurrent)
+                throw new InvalidDataException(
+                    "The live campaign body-capacity custody changed during parity capture");
+
+            // Stamp the frame with the generic lane's owner kind, the movement
+            // action it was captured under (zero when there is none yet) and the
+            // next pose counter. Both publish and revision recovery capture here.
+            snapshot.PoseSequence = PlayerParityPoseStampCodec.NextPoseSequence(localPoseSequence);
+            snapshot.OwnerKind = PlayerParityPoseStampCodec.OwnerKindGeneric;
+            snapshot.ActionSequence = SteamP2PManager.Instance?.CurrentLocalActionSequence() ?? 0U;
+            localPoseSequence = snapshot.PoseSequence;
             return snapshot;
         }
 
-        private static GameRes GetSharedPlayerParamsForSnapshot(WorldGameObject player)
+        private static GameRes GetCampaignParamsForSnapshot(WorldGameObject player)
         {
-            GameRes sharedParams = player.data.GetParams().Clone();
-            PersonalBuffState.SubtractContributions(
-                sharedParams,
-                MainGame.me?.save?.buffs);
-            ScrubLocalOnlyPlayerParams(sharedParams);
-            return sharedParams;
+            RequireMixedPayloadCoverage();
+            GameRes source = player.data.GetParams();
+            RequireParameterBagCoverage(source);
+            return ProjectCampaignParams(
+                source.Clone(),
+                includeRegisteredDefaults: true);
         }
 
-        private static void ScrubLocalOnlyPlayerParams(GameRes playerParams)
+        private static GameRes ProjectCampaignParams(
+            GameRes source,
+            bool includeRegisteredDefaults)
         {
-            if (playerParams == null)
-                return;
+            if (source == null)
+                throw new InvalidDataException("Campaign parameter source is null");
 
-            for (int i = 0; i < LocalOnlyPlayerParams.Length; i++)
+            List<string> types = source.Types;
+            if (types == null || types.Count > MaxCampaignParamCount)
             {
-                playerParams.Set(LocalOnlyPlayerParams[i], 0f);
-            }
-        }
-
-        private static float[] CaptureLocalOnlyPlayerParamValues(GameRes playerParams)
-        {
-            var values = new float[LocalOnlyPlayerParams.Length];
-            for (int i = 0; i < LocalOnlyPlayerParams.Length; i++)
-            {
-                float defaultValue = LocalOnlyPlayerParams[i] == "speed"
-                    ? LazyConsts.PLAYER_SPEED
-                    : 0f;
-                values[i] = playerParams.Get(LocalOnlyPlayerParams[i], defaultValue);
+                throw new InvalidDataException(
+                    $"Invalid local player parameter count {types?.Count ?? -1}");
             }
 
-            return values;
-        }
-
-        private static void RestoreLocalOnlyPlayerParamValues(
-            GameRes playerParams,
-            float[] values)
-        {
-            if (playerParams == null || values == null)
-                return;
-
-            int count = Math.Min(LocalOnlyPlayerParams.Length, values.Length);
-            for (int i = 0; i < count; i++)
+            var sourceValues = new List<StateOwnershipValue>(types.Count);
+            for (int i = 0; i < types.Count; i++)
             {
-                playerParams.Set(LocalOnlyPlayerParams[i], values[i]);
+                string sourceType = types[i];
+                sourceValues.Add(
+                    new StateOwnershipValue(
+                        sourceType,
+                        source.Get(sourceType)));
             }
+
+            StateOwnershipValue[] projected =
+                StateOwnershipPolicy.ProjectPlayerGameResCampaignValues(
+                    sourceValues,
+                    includeRegisteredDefaults,
+                    MaxCampaignParamCount);
+            var campaign = new GameRes();
+            for (int i = 0; i < projected.Length; i++)
+                campaign.Set(projected[i].Key, projected[i].Value);
+
+            if (campaign.Types == null ||
+                campaign.Types.Count > MaxCampaignParamCount)
+            {
+                throw new InvalidDataException(
+                    $"Projected campaign parameter count " +
+                    $"{campaign.Types?.Count ?? -1} exceeds " +
+                    $"{MaxCampaignParamCount}");
+            }
+
+            return campaign;
         }
 
         private static int GetGlobalState(BaseCharacterComponent character)
@@ -903,11 +1954,64 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private static string BuildStatsFingerprint(PlayerParitySnapshot snapshot)
         {
-            var builder = new StringBuilder(1024);
-            builder.Append(snapshot.PlayerParamsJson).Append('|');
-            builder.Append(snapshot.MaxHp).Append('|');
-            builder.Append(snapshot.MaxEnergy).Append('|');
-            builder.Append(snapshot.MaxSanity).Append('|');
+            // Personal maximum stats remain in the legacy wire layout but must
+            // neither trigger campaign sends nor be applied by updated receivers.
+            string campaignFingerprint = snapshot.CampaignFingerprint;
+            if (campaignFingerprint == null)
+            {
+                GameRes campaign = ProjectCampaignParams(
+                    PlayerGameResJsonBoundary.Deserialize(
+                        snapshot.PlayerParamsJson ?? string.Empty),
+                    includeRegisteredDefaults: true);
+                campaignFingerprint =
+                    BuildCampaignValueFingerprint(campaign);
+                snapshot.CampaignFingerprint = campaignFingerprint;
+            }
+
+            return campaignFingerprint +
+                   "|campaign_revision:" + snapshot.CampaignRevision;
+        }
+
+        private static string BuildCampaignValueFingerprint(GameRes campaign)
+        {
+            if (campaign?.Types == null ||
+                campaign.Types.Count > MaxCampaignParamCount)
+            {
+                throw new InvalidDataException(
+                    $"Invalid campaign fingerprint parameter count " +
+                    $"{campaign?.Types?.Count ?? -1}");
+            }
+
+            var keys = new List<string>(campaign.Types.Count);
+            for (int i = 0; i < campaign.Types.Count; i++)
+            {
+                string key =
+                    StateOwnershipPolicy.CanonicalizePlayerGameResParameterKey(
+                        campaign.Types[i]);
+                if (!keys.Contains(key))
+                    keys.Add(key);
+            }
+            keys.Sort(StringComparer.Ordinal);
+
+            var builder = new StringBuilder(keys.Count * 24);
+            for (int i = 0; i < keys.Count; i++)
+            {
+                string key = keys[i];
+                float value = campaign.Get(key, 0f);
+                if (!StateOwnershipPolicy.IsFiniteReplicatedValue(value))
+                {
+                    throw new InvalidDataException(
+                        $"Campaign parameter '{key}' is not finite");
+                }
+
+                if (value == 0f)
+                    value = 0f; // Canonicalize negative zero.
+                int bits = BitConverter.ToInt32(BitConverter.GetBytes(value), 0);
+                builder.Append(key)
+                    .Append('=')
+                    .Append(bits.ToString("X8"))
+                    .Append(';');
+            }
 
             return builder.ToString();
         }
@@ -959,13 +2063,35 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private static byte[] SerializeSnapshot(PlayerParitySnapshot snapshot)
         {
+            RequireMixedPayloadCoverage();
             using (var stream = new MemoryStream(2048))
             using (var writer = new BinaryWriter(stream, Encoding.UTF8))
             {
                 writer.Write(snapshot.Version);
                 writer.Write(snapshot.OriginSteamId);
+                writer.Write(snapshot.TransportSessionNonce);
                 writer.Write(snapshot.Sequence);
+                PlayerParityPoseStampCodec.Write(
+                    writer,
+                    snapshot.PoseSequence,
+                    snapshot.OwnerKind,
+                    snapshot.ActionSequence);
                 writer.Write(snapshot.GameTime);
+                writer.Write(snapshot.CampaignRevision);
+                writer.Write(snapshot.CampaignBodyCapacity);
+                writer.Write(snapshot.CampaignAcknowledgements.Count);
+                for (int i = 0;
+                     i < snapshot.CampaignAcknowledgements.Count;
+                     i++)
+                {
+                    writer.Write(
+                        snapshot.CampaignAcknowledgements[i].OriginSteamId);
+                    writer.Write(
+                        snapshot.CampaignAcknowledgements[i]
+                            .OriginTransportSessionNonce);
+                    writer.Write(
+                        snapshot.CampaignAcknowledgements[i].Sequence);
+                }
                 writer.Write(snapshot.PlayerParamsJson ?? string.Empty);
                 writer.Write(snapshot.MaxHp);
                 writer.Write(snapshot.MaxEnergy);
@@ -1017,6 +2143,7 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private static PlayerParitySnapshot DeserializeSnapshot(byte[] payload)
         {
+            RequireMixedPayloadCoverage();
             using (var stream = new MemoryStream(payload, writable: false))
             using (var reader = new BinaryReader(stream, Encoding.UTF8))
             {
@@ -1025,15 +2152,67 @@ namespace GraveyardKeeperCoop.Multiplayer
                     Version = reader.ReadByte()
                 };
 
-                if (snapshot.Version != LegacyPayloadVersion && snapshot.Version != PayloadVersion)
+                if (snapshot.Version != PayloadVersion)
                 {
                     throw new InvalidDataException($"Unsupported player parity payload version {snapshot.Version}");
                 }
 
                 snapshot.OriginSteamId = reader.ReadUInt64();
-                snapshot.Sequence = reader.ReadUInt32();
+                snapshot.TransportSessionNonce = reader.ReadUInt64();
+                snapshot.Sequence = reader.ReadUInt64();
+                // An invalid stamp is refused here, before the fields after it are read and before any state changes.
+                if (!PlayerParityPoseStampCodec.TryRead(
+                        reader,
+                        out snapshot.PoseSequence,
+                        out snapshot.OwnerKind,
+                        out snapshot.ActionSequence))
+                {
+                    throw new InvalidDataException("Invalid player parity pose stamp");
+                }
                 snapshot.GameTime = reader.ReadSingle();
-                snapshot.PlayerParamsJson = reader.ReadString();
+                snapshot.CampaignRevision = reader.ReadUInt64();
+                snapshot.CampaignBodyCapacity = reader.ReadSingle();
+                if (!PlayerCampaignBaselineCodec.IsValidBodyCapacity(
+                        snapshot.CampaignBodyCapacity))
+                    throw new InvalidDataException(
+                        "Invalid typed campaign body-capacity value");
+                int acknowledgementCount = reader.ReadInt32();
+                if (acknowledgementCount < 0 ||
+                    acknowledgementCount > MaxCampaignAcknowledgementCount)
+                {
+                    throw new InvalidDataException(
+                        $"Invalid campaign acknowledgement count " +
+                        acknowledgementCount);
+                }
+
+                snapshot.CampaignAcknowledgements =
+                    new List<CampaignSequenceAcknowledgement>(
+                        acknowledgementCount);
+                var acknowledgedOrigins = new HashSet<ulong>();
+                for (int i = 0; i < acknowledgementCount; i++)
+                {
+                    ulong originSteamId = reader.ReadUInt64();
+                    ulong originTransportSessionNonce = reader.ReadUInt64();
+                    ulong sequence = reader.ReadUInt64();
+                    if (originSteamId == 0UL ||
+                        originTransportSessionNonce == 0UL ||
+                        sequence == 0U ||
+                        !acknowledgedOrigins.Add(originSteamId))
+                    {
+                        throw new InvalidDataException(
+                            "Invalid campaign acknowledgement entry");
+                    }
+
+                    snapshot.CampaignAcknowledgements.Add(
+                        new CampaignSequenceAcknowledgement
+                        {
+                            OriginSteamId = originSteamId,
+                            OriginTransportSessionNonce =
+                                originTransportSessionNonce,
+                            Sequence = sequence
+                        });
+                }
+                snapshot.PlayerParamsJson = BoundedBinaryReads.ReadString(reader);
                 snapshot.MaxHp = reader.ReadInt32();
                 snapshot.MaxEnergy = reader.ReadInt32();
                 snapshot.MaxSanity = reader.ReadInt32();
@@ -1047,7 +2226,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 snapshot.BuffJsons = new List<string>(buffCount);
                 for (int i = 0; i < buffCount; i++)
                 {
-                    snapshot.BuffJsons.Add(reader.ReadString());
+                    snapshot.BuffJsons.Add(BoundedBinaryReads.ReadString(reader));
                 }
 
                 snapshot.AnimState = reader.ReadInt32();
@@ -1055,15 +2234,15 @@ namespace GraveyardKeeperCoop.Multiplayer
                 snapshot.GlobalState = reader.ReadInt32();
                 snapshot.Direction = new Vector2(reader.ReadSingle(), reader.ReadSingle());
                 snapshot.HasOverhead = reader.ReadBoolean();
-                snapshot.OverheadItemJson = reader.ReadString();
+                snapshot.OverheadItemJson = BoundedBinaryReads.ReadString(reader);
 
                 if (snapshot.Version >= PayloadVersion)
                 {
-                    snapshot.ZoneId = reader.ReadString();
-                    snapshot.SubZoneId = reader.ReadString();
+                    snapshot.ZoneId = BoundedBinaryReads.ReadString(reader);
+                    snapshot.SubZoneId = BoundedBinaryReads.ReadString(reader);
                     snapshot.IsInDungeon = reader.ReadBoolean();
                     snapshot.DungeonLevel = reader.ReadInt32();
-                    snapshot.DungeonPresetName = reader.ReadString();
+                    snapshot.DungeonPresetName = BoundedBinaryReads.ReadString(reader);
                     snapshot.ControlEnabled = reader.ReadBoolean();
                     snapshot.ToolIsUsing = reader.ReadBoolean();
                     snapshot.ToolPlayingAnimation = reader.ReadBoolean();
@@ -1075,8 +2254,8 @@ namespace GraveyardKeeperCoop.Multiplayer
                     snapshot.ToolActionElapsed = reader.ReadSingle();
                     snapshot.ToolCurrentType = reader.ReadInt32();
                     snapshot.ToolTargetUniqueId = reader.ReadInt64();
-                    snapshot.ToolTargetObjId = reader.ReadString();
-                    snapshot.ToolTargetCustomTag = reader.ReadString();
+                    snapshot.ToolTargetObjId = BoundedBinaryReads.ReadString(reader);
+                    snapshot.ToolTargetCustomTag = BoundedBinaryReads.ReadString(reader);
                     snapshot.ToolTargetPosition = ReadVector3(reader);
                     snapshot.AttackPerforming = reader.ReadBoolean();
                     snapshot.AttackType = reader.ReadInt32();
@@ -1086,9 +2265,24 @@ namespace GraveyardKeeperCoop.Multiplayer
                     snapshot.AttackStoppedElapsed = reader.ReadSingle();
                 }
 
+                if (stream.Position != stream.Length)
+                    throw new InvalidDataException("Player parity payload contains trailing fields");
                 BuildFingerprints(snapshot);
                 return snapshot;
             }
+        }
+
+        private static void RequireMixedPayloadCoverage()
+        {
+            if (!MixedPayloadManifestValid)
+                throw new InvalidDataException("Player parity or GameRes field manifest does not cover the record");
+        }
+
+        private static void RequireParameterBagCoverage(GameRes parameters)
+        {
+            if (parameters == null || !StateFieldRecordGuard.EnsureCoverage(
+                    StateFieldManifest.PlayerGameResPayloadId, parameters.GetType()))
+                throw new InvalidDataException("Player GameRes source or install target has unclassified fields");
         }
 
         private static void WriteVector3(BinaryWriter writer, Vector3 value)
@@ -1103,13 +2297,13 @@ namespace GraveyardKeeperCoop.Multiplayer
             return new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
         }
 
-        private sealed class PlayerParitySnapshot
+        internal sealed partial class PlayerParitySnapshot
         {
             public byte Version;
-            public ulong OriginSteamId;
-            public uint Sequence;
+            public uint PoseSequence;
+            public byte OwnerKind;
+            public uint ActionSequence;
             public float GameTime;
-            public string PlayerParamsJson;
             public int MaxHp;
             public int MaxEnergy;
             public int MaxSanity;
@@ -1145,9 +2339,7 @@ namespace GraveyardKeeperCoop.Multiplayer
             public bool AttackUsingItem;
             public bool AttackSuccessed;
             public float AttackStoppedElapsed = -1f;
-            public string StatsFingerprint;
-            public string ActionFingerprint;
-            public string Fingerprint;
         }
+
     }
 }

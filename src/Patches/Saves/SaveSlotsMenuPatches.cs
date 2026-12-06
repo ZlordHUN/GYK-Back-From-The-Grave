@@ -1,6 +1,8 @@
 using HarmonyLib;
+using GraveyardKeeperCoop.Features;
 using GraveyardKeeperCoop.LocalCoop;
 using GraveyardKeeperCoop.Multiplayer;
+using GraveyardKeeperCoop.Multiplayer.Ownership;
 using GraveyardKeeperCoop.UI;
 using System;
 using System.Collections.Generic;
@@ -13,8 +15,45 @@ namespace GraveyardKeeperCoop.Patches
     /// Patches for SaveSlotsMenuGUI to properly restore cameras when exiting game.
     /// </summary>
     [HarmonyPatch(typeof(SaveSlotsMenuGUI))]
-    public class SaveSlotsMenuPatches
+    public partial class SaveSlotsMenuPatches
     {
+        [ThreadStatic] private static long menuOpenStartedTicks;
+
+        private static void LogMenuOpenStep(string name)
+        {
+            if (menuOpenStartedTicks == 0L) return;
+            long elapsed = System.Diagnostics.Stopwatch.GetTimestamp() -
+                menuOpenStartedTicks;
+            CoopMod.Logger.LogInfo("[MenuTiming] SaveSlotsMenuGUI " + name + ": " +
+                elapsed * 1000L / System.Diagnostics.Stopwatch.Frequency + "ms");
+        }
+
+        internal static void PresentDamagedSlot(GameObject slotObject)
+        {
+            if (slotObject == null) return;
+            foreach (UILabel label in slotObject.GetComponentsInChildren<UILabel>(true))
+            {
+                string name = label?.name ?? string.Empty;
+                if (name == "txt_realtime" || name.IndexOf("realtime",
+                        StringComparison.OrdinalIgnoreCase) >= 0)
+                    label.text = "[c][FF4444]" +
+                        CheckpointNativeMaterializationPatches.DamagedSlotDisplayText +
+                        "[-][/c]";
+                else if (name == "txt_stats" || name.IndexOf("stats",
+                             StringComparison.OrdinalIgnoreCase) >= 0)
+                    label.text = CheckpointNativeMaterializationPatches
+                        .DamagedSlotDetailsText;
+                else if (name == "txt_descr" || name.IndexOf("descr",
+                             StringComparison.OrdinalIgnoreCase) >= 0)
+                    label.text = "Unavailable";
+            }
+
+            foreach (Transform child in slotObject.GetComponentsInChildren<Transform>(true))
+                if (child != null && string.Equals(child.name, "delete_button",
+                        StringComparison.OrdinalIgnoreCase))
+                    child.gameObject.SetActive(false);
+        }
+
         // Store references to the header label and its LocalizedLabel so we can disable/enable (NOT destroy)
         private static UILabel _headerLabel;
         private static LocalizedLabel _headerLocalizedLabel;
@@ -33,13 +72,58 @@ namespace GraveyardKeeperCoop.Patches
             }
         }
 
+
+        // Some third-party mods (GYKHelper) clear MainGame.game_started in a
+        // SaveSlotsMenuGUI.Open prefix, because the vanilla menu only opens
+        // from the main menu. Our Save Game menu opens over a running world,
+        // and the manual save refuses to write when no game is running, so a
+        // new save from the pause menu always failed. When the menu was
+        // opened from a running game in Save Game mode, the game is still
+        // running: turn the flag back on. Load Game is left alone; loading a
+        // slot restarts the world anyway.
+        private static void RestoreRunningGameForSaveMenu()
+        {
+            if (MainGame.game_started || !MainMenuPatches.IsSaveGameMode ||
+                !MainMenuPatches.WasInGame)
+                return;
+            MainGame game = MainGame.me;
+            if (game == null || game.save == null || game.player == null) return;
+            MainGame.game_started = true;
+            CoopMod.Logger.LogInfo(
+                "[SaveSlotsMenuPatch] Another mod marked the game as not running when the save menu opened; restored it so the game can be saved.");
+        }
+
+        [HarmonyPatch("Hide")]
+        [HarmonyPrefix]
+        public static bool Hide_Prefix(SaveSlotsMenuGUI __instance)
+        {
+            // The lobby host start hands its exact slot to LoadingGUI and then
+            // calls Hide on a menu that was never opened. Hiding a hidden menu
+            // has no rows to clear; skip the native reposition/buff work that
+            // otherwise runs on the click.
+            if (__instance != null && !__instance.is_shown) return false;
+            return true;
+        }
+
         /// <summary>
         /// Intercepts the Open method to potentially show custom slots
         /// </summary>
         [HarmonyPatch("Open")]
         [HarmonyPrefix]
-        public static void Open_Prefix(SaveSlotsMenuGUI __instance)
+        public static bool Open_Prefix(SaveSlotsMenuGUI __instance)
         {
+            if (IsHostStartMenuWarmOpen(__instance))
+            {
+                // A lobby host start already holds the exact selected slot and
+                // hands it straight to LoadingGUI; this menu is hidden in the
+                // same frame, so opening and laying out rows nobody sees is
+                // pure click latency.
+                CoopMod.Logger.LogInfo(
+                    "[SaveSlotsMenuPatch] Host start skips the native save menu open");
+                return false;
+            }
+            menuOpenStartedTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+            NoteLegacyMenuOpened(__instance);
             CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] Open_Prefix called - IsModsMode={MainMenuPatches.IsModsMode}, IsLoadGameMode={MainMenuPatches.IsLoadGameMode}");
             
             // Always clean up leftover ModEntry_ objects (they survive Clear() since they're not in _slots)
@@ -85,6 +169,7 @@ namespace GraveyardKeeperCoop.Patches
             {
                 CoopMod.Logger.LogInfo("[SaveSlotsMenuPatch] In custom mode - will intercept slot loading");
             }
+            return true;
         }
         
         /// <summary>
@@ -94,6 +179,10 @@ namespace GraveyardKeeperCoop.Patches
         [HarmonyPostfix]
         public static void Open_Postfix(SaveSlotsMenuGUI __instance)
         {
+            LogMenuOpenStep("open total");
+            menuOpenStartedTicks = 0L;
+            RestoreRunningGameForSaveMenu();
+            ManualSaveNewSaveFlow.NoteMenuOpened(__instance);
             CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] Open_Postfix - IsLoadGameMode={MainMenuPatches.IsLoadGameMode}, IsSaveGameMode={MainMenuPatches.IsSaveGameMode}, WasInGame={MainMenuPatches.WasInGame}, IsModsMode={MainMenuPatches.IsModsMode}");
             
             // Only modify header when in Mods mode
@@ -168,26 +257,14 @@ namespace GraveyardKeeperCoop.Patches
         }
 
         /// <summary>
-        /// Clear the transient save/load menu state after a completed manual save.
-        /// Leaving IsSaveGameMode set would cause a later automatic save to inherit
-        /// manual-save naming behavior.
-        /// </summary>
-        private static void ResetSaveLoadModeAfterSave()
-        {
-            MainMenuPatches.IsLoadGameMode = false;
-            MainMenuPatches.IsSaveGameMode = false;
-            MainMenuPatches.IsModsMode = false;
-            MainMenuPatches.WasInGame = false;
-            MainMenuPatches.IsMultiplayerSaveMode = false;
-        }
-        
-        /// <summary>
         /// Intercept OnClosePressed to prevent returning to main menu when opened from in-game
         /// </summary>
         [HarmonyPatch("OnClosePressed")]
         [HarmonyPrefix]
         public static bool OnClosePressed_Prefix(SaveSlotsMenuGUI __instance)
         {
+            SaveSystemPatches.CancelLocalLoadSelection(__instance);
+            ManualSaveNewSaveFlow.NoteMenuClosed(__instance);
             CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] OnClosePressed - WasInGame={MainMenuPatches.WasInGame}");
             
             // If we opened from in-game (pause menu), don't go to main menu
@@ -237,6 +314,8 @@ namespace GraveyardKeeperCoop.Patches
         [HarmonyPrefix]
         public static bool OnPressedBack_Prefix(SaveSlotsMenuGUI __instance)
         {
+            SaveSystemPatches.CancelLocalLoadSelection(__instance);
+            ManualSaveNewSaveFlow.NoteMenuClosed(__instance);
             CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] OnPressedBack (ESC) - WasInGame={MainMenuPatches.WasInGame}");
             
             // If we opened from in-game (pause menu), don't go to main menu
@@ -288,6 +367,7 @@ namespace GraveyardKeeperCoop.Patches
         [HarmonyPrefix]
         public static bool OnSlotsLoaded_Prefix(SaveSlotsMenuGUI __instance, ref List<SaveSlotData> slots)
         {
+            LogMenuOpenStep("slots callback (" + (slots?.Count ?? 0) + ")");
             // Check if we should show custom manual save slots
             if (ManualSaveSlotsGUI.Instance != null && ManualSaveSlotsGUI.Instance.IsInCustomMode())
             {
@@ -334,6 +414,10 @@ namespace GraveyardKeeperCoop.Patches
         [HarmonyPrefix]
         public static bool RedrawSlots_Prefix(SaveSlotsMenuGUI __instance, List<SaveSlotData> slot_datas)
         {
+            // The lobby host start opens this menu only to hand its exact
+            // selected slot to LoadingGUI; the rows are hidden immediately and
+            // must not be built on the click.
+            if (IsHostStartMenuWarmOpen(__instance)) return false;
             // Only intercept in Mods mode - let Play, Load Game, Save Game run normally
             if (!MainMenuPatches.IsModsMode)
                 return true;
@@ -451,6 +535,8 @@ namespace GraveyardKeeperCoop.Patches
                     if (slotGUI == null || !(bool)slotGUI) continue;
                     
                     var slotData = dataField?.GetValue(slotGUI) as SaveSlotData;
+                    if (CheckpointNativeMaterializationPatches.IsDamagedSlot(slotData))
+                        PresentDamagedSlot(slotGUI.gameObject);
                     if (slotData == null)
                     {
                         // This is the "New Game" COPY - hide it, NEVER destroy!
@@ -505,213 +591,14 @@ namespace GraveyardKeeperCoop.Patches
             }
         }
 
-        /// <summary>
-        /// Intercepts slot selection to handle Save Game mode and manual saves
-        /// </summary>
-        [HarmonyPatch("OnSelectSlotPressed")]
-        [HarmonyPrefix]
-        public static bool OnSelectSlotPressed_Prefix(SaveSlotsMenuGUI __instance, SaveSlotData slot)
+        [HarmonyPatch("Hide")]
+        [HarmonyPostfix]
+        public static void Hide_Postfix(SaveSlotsMenuGUI __instance)
         {
-            CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] OnSelectSlotPressed - IsSaveGameMode={MainMenuPatches.IsSaveGameMode}, IsLoadGameMode={MainMenuPatches.IsLoadGameMode}, slot null={slot == null}");
-            
-            // Check if we're in Save Game mode (either new save or overwrite existing)
-            if (MainMenuPatches.IsSaveGameMode)
-            {
-                if (slot == null)
-                {
-                    CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] Save Game mode - prompting for save name");
-
-                    // Default name: current real-time timestamp + " - Manual" so the user
-                    // can see what the autogenerated label would have been and edit it.
-                    string defaultName = System.DateTime.Now.ToString("HH:mm, dd MMM yyyy") + " - Manual";
-
-                    // Keep the save slots menu visible in the background; open the rename
-                    // dialog modally on top (same window used for host-disconnect popups).
-                    GraveyardKeeperCoop.UI.RenameSaveDialog.Show(
-                        defaultName,
-                        onConfirm: customName =>
-                        {
-                            SaveSlotDataPatches.PendingCustomName = customName;
-                            CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] Creating new save with name: '{customName}'");
-                            bool saveCompletionPending = true;
-                            ManualSaveIndicatorSync.BeginLocal();
-
-                            try
-                            {
-                                // Capture current position, inventory, and player state
-                                // after the user confirms the save and while the shared
-                                // vanilla saving indicator is already visible.
-                                MainGame.me.save.PrepareForSave();
-                                CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] Called PrepareForSave() - player position: {MainGame.me.save.player_position}");
-
-                                // Let the game's SaveGame handle filename allocation. Our
-                                // SaveSlotDataPatches postfix will overwrite real_time with
-                                // the user's custom name.
-                                PlatformSpecific.SaveGame(null, MainGame.me.save, delegate (SaveSlotData savedSlot)
-                                {
-                                    try
-                                    {
-                                        try
-                                        {
-                                            if (savedSlot != null)
-                                            {
-                                                CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] Save callback - slot filename: {savedSlot.filename_no_extension}, game_time: {savedSlot.game_time}");
-
-                                                // If game_time is 0, the slot wasn't fully prepared
-                                                // (happens when PlatformSpecific.SaveGame creates a
-                                                // brand-new slot). Force a PrepareForSave + info rewrite.
-                                                if (savedSlot.game_time <= 0.001f)
-                                                {
-                                                    CoopMod.Logger.LogWarning($"[SaveSlotsMenuPatch] Detected zero game_time! Updating slot info...");
-                                                    savedSlot.PrepareForSave();
-                                                }
-
-                                                // Ensure the custom name sticks even if the postfix
-                                                // didn't fire for some reason (e.g. PrepareForSave
-                                                // was skipped internally).
-                                                if (!string.IsNullOrEmpty(customName))
-                                                    savedSlot.real_time = customName;
-
-                                                // Re-save the .info file so the updated real_time +
-                                                // game_time are persisted.
-                                                string saveFolder = UnityEngine.Application.persistentDataPath + "/";
-                                                string infoPath = saveFolder + savedSlot.filename_no_extension + ".info";
-                                                System.IO.File.WriteAllText(infoPath, savedSlot.ToJSON());
-
-                                                CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] Saved with real_time='{savedSlot.real_time}' game_time={savedSlot.game_time}");
-                                                MultiplayerSavePositions.CaptureCurrentSession(savedSlot);
-                                            }
-                                        }
-                                        finally
-                                        {
-                                            SaveSlotDataPatches.PendingCustomName = null;
-                                        }
-
-                                        // Close save menu and return to pause menu
-                                        ResetSaveLoadModeAfterSave();
-                                        __instance.Hide(true);
-                                        GUIElements.me.ingame_menu.Open();
-                                    }
-                                    finally
-                                    {
-                                        if (saveCompletionPending)
-                                        {
-                                            saveCompletionPending = false;
-                                            ManualSaveIndicatorSync.EndLocal();
-                                        }
-                                    }
-                                });
-                            }
-                            catch
-                            {
-                                SaveSlotDataPatches.PendingCustomName = null;
-                                if (saveCompletionPending)
-                                {
-                                    saveCompletionPending = false;
-                                    ManualSaveIndicatorSync.EndLocal();
-                                }
-                                throw;
-                            }
-                        },
-                        onCancel: () =>
-                        {
-                            CoopMod.Logger.LogInfo("[SaveSlotsMenuPatch] Save name prompt cancelled - returning to save slots menu");
-                            // Save slots menu is still open behind the dialog; nothing to do.
-                        });
-                }
-                else
-                {
-                    // Overwrite existing slot
-                    CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] Save Game mode - overwriting existing slot: {slot.real_time}");
-                    bool saveCompletionPending = true;
-                    ManualSaveIndicatorSync.BeginLocal();
-
-                    try
-                    {
-                        MainGame.me.save.PrepareForSave();
-                        CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] Called PrepareForSave() - player position: {MainGame.me.save.player_position}");
-
-                        // Update the linked save to the current game state instead of
-                        // writing the state captured when this slot was first created.
-                        slot.linked_save = MainGame.me.save;
-
-                        PlatformSpecific.SaveGame(slot, MainGame.me.save, delegate(SaveSlotData savedSlot)
-                        {
-                            try
-                            {
-                                CoopMod.Logger.LogInfo("[SaveSlotsMenuPatch] Game saved successfully, overwriting existing slot");
-                                if (savedSlot != null)
-                                    MultiplayerSavePositions.CaptureCurrentSession(savedSlot);
-
-                                ResetSaveLoadModeAfterSave();
-                                __instance.Hide(true);
-                                GUIElements.me.ingame_menu.Open();
-                            }
-                            finally
-                            {
-                                if (saveCompletionPending)
-                                {
-                                    saveCompletionPending = false;
-                                    ManualSaveIndicatorSync.EndLocal();
-                                }
-                            }
-                        });
-                    }
-                    catch
-                    {
-                        if (saveCompletionPending)
-                        {
-                            saveCompletionPending = false;
-                            ManualSaveIndicatorSync.EndLocal();
-                        }
-                        throw;
-                    }
-                }
-                
-                // Prevent original method from running (which would load the game instead)
-                return false;
-            }
-            
-            // If we're in Load Game mode, let the original method run to load the game
-            if (MainMenuPatches.IsLoadGameMode)
-            {
-                CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] Load Game mode - allowing original load method to run for slot: {(slot != null ? slot.real_time : "NEW GAME")}");
-                CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] MainGame.loaded_from_scene_main = {MainGame.loaded_from_scene_main}, MainGame.game_started = {MainGame.game_started}");
-
-                if (MainMenuPatches.WasInGame && slot != null)
-                {
-                    SaveLoadPatches.MarkInGameLoadStarting();
-                }
-                
-                // Reset flags before loading (load will change scenes)
-                MainMenuPatches.IsLoadGameMode = false;
-                MainMenuPatches.IsSaveGameMode = false;
-                MainMenuPatches.WasInGame = false;
-                MainMenuPatches.IsMultiplayerSaveMode = false;
-                
-                // Allow original method to run (will load the game)
-                return true;
-            }
-            
-            // Check if we're in custom mode
-            if (ManualSaveSlotsGUI.Instance != null && ManualSaveSlotsGUI.Instance.IsInCustomMode())
-            {
-                CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] Intercepting slot selection - manual save mode");
-                
-                // Handle the slot selection through our custom GUI
-                ManualSaveSlotsGUI.Instance.OnSlotSelected(slot);
-                
-                // Close the menu
-                __instance.Hide(true);
-                
-                // Return false to prevent the original method from running
-                return false;
-            }
-
-            // Not in custom mode, let the original method run
-            return true;
+            NoteLegacyMenuHidden(__instance);
+            ManualSaveNewSaveFlow.NoteMenuClosed(__instance);
         }
-        
+
         /// <summary>
         /// Creates a mod entry in the save slots list by cloning a save slot template
         /// </summary>
@@ -779,37 +666,4 @@ namespace GraveyardKeeperCoop.Patches
         }
     }
 
-    /// <summary>
-    /// Patches SaveSlotData.PrepareForSave to append " - Manual" to the real_time
-    /// field when the player is doing a manual save (via the Save Game button).
-    /// This allows players to distinguish manual saves from automatic ones in the save slot list.
-    /// </summary>
-    [HarmonyPatch(typeof(SaveSlotData))]
-    public class SaveSlotDataPatches
-    {
-        /// <summary>
-        /// When non-null, <see cref="PrepareForSave_Postfix"/> overwrites real_time with
-        /// this value instead of appending " - Manual". Set by the rename dialog flow.
-        /// </summary>
-        public static string PendingCustomName;
-
-        [HarmonyPatch("PrepareForSave")]
-        [HarmonyPostfix]
-        public static void PrepareForSave_Postfix(SaveSlotData __instance)
-        {
-            if (MainMenuPatches.IsSaveGameMode)
-            {
-                if (!string.IsNullOrEmpty(PendingCustomName))
-                {
-                    __instance.real_time = PendingCustomName;
-                    CoopMod.Logger.LogInfo($"[SaveSlotDataPatch] Applied custom save name: {__instance.real_time}");
-                }
-                else
-                {
-                    __instance.real_time += " - Manual";
-                    CoopMod.Logger.LogInfo($"[SaveSlotDataPatch] Marked save as manual: {__instance.real_time}");
-                }
-            }
-        }
-    }
 }

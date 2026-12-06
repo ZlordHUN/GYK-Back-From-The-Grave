@@ -13,6 +13,13 @@ namespace GraveyardKeeperCoop.Patches
     [HarmonyPatch]
     internal static class WorkIndicatorSyncPatches
     {
+        private sealed class ToolUseFrameState
+        {
+            internal CraftSync Sync;
+            internal CraftSync.HostWorkFrameToken HostWorkFrame;
+            internal bool RunOriginal = true;
+        }
+
         private sealed class ToolUseLeaseResume
         {
             private readonly ToolComponent tool;
@@ -147,9 +154,9 @@ namespace GraveyardKeeperCoop.Patches
         private static bool UseCurrentTool_Prefix(
             ToolComponent __instance,
             bool placed_on_dock_point,
-            out bool __state)
+            out ToolUseFrameState __state)
         {
-            __state = true;
+            __state = new ToolUseFrameState();
             WorldGameObject target =
                 __instance?.wgo?.components?.interaction?.nearest;
             if (target == null)
@@ -161,8 +168,9 @@ namespace GraveyardKeeperCoop.Patches
             if (craft == null || sync == null)
                 return true;
 
+            __state.Sync = sync;
             CraftSync.StationLeaseDisposition disposition =
-                sync.PrepareStationLease(craft, craft.current_craft);
+                sync.PrepareStationLeaseForToolWorkFrame(craft, craft.current_craft, out __state.HostWorkFrame);
             if (disposition == CraftSync.StationLeaseDisposition.Granted)
                 return true;
 
@@ -179,7 +187,7 @@ namespace GraveyardKeeperCoop.Patches
                     resume.Invoke);
             }
 
-            __state = false;
+            __state.RunOriginal = false;
             return false;
         }
 
@@ -189,12 +197,36 @@ namespace GraveyardKeeperCoop.Patches
             ToolComponent __instance,
             WorldGameObject ____target_obj,
             bool ____is_using_tool,
-            bool __state)
+            ToolUseFrameState __state)
         {
-            if (!__state || !____is_using_tool || ____target_obj == null)
+            if (__state == null || !__state.RunOriginal || !____is_using_tool || ____target_obj == null)
                 return;
 
             WorkIndicatorSync.NotifyLocalToolStarted(__instance, ____target_obj);
+        }
+
+        [HarmonyPatch(typeof(ToolComponent), "UseCurrentTool")]
+        [HarmonyFinalizer]
+        private static Exception UseCurrentTool_Finalizer(
+            ToolUseFrameState __state,
+            WorldGameObject ____target_obj,
+            bool ____is_using_tool,
+            Exception __exception)
+        {
+            try
+            {
+                __state?.Sync?.SettleHostWorkFrame(
+                    __state.HostWorkFrame,
+                    ____target_obj,
+                    ____is_using_tool);
+            }
+            catch (Exception cleanup)
+            {
+                CoopMod.Logger.LogWarning(
+                    $"[WorkIndicatorSync] Could not settle host tool-work frame: {cleanup.Message}");
+                if (__exception == null) return cleanup;
+            }
+            return __exception;
         }
 
         private static void ResumeGrantedToolUse(

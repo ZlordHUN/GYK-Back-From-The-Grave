@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using GraveyardKeeperCoop.Multiplayer.Persistence;
 using GraveyardKeeperCoop.Network;
 using Steamworks;
 using UnityEngine;
@@ -18,7 +19,41 @@ namespace GraveyardKeeperCoop.Multiplayer
     {
         private const int CurrentVersion = 1;
         private const string SidecarExtension = ".coop_positions.json";
+        private const string SidecarStageSuffix = ".new";
         private const float PositionZRepairEpsilon = 0.001f;
+        private static readonly UTF8Encoding SidecarEncoding = new UTF8Encoding(false);
+
+        /// <summary>
+        /// The file operations of the atomic sidecar writer. The default is the
+        /// local file system with the checkpoint store's durable flush and rename;
+        /// a test replaces it to inject stage, write, flush and promotion faults.
+        /// </summary>
+        internal interface IPositionSidecarFiles
+        {
+            Stream CreateStage(string path);
+            void FlushStage(Stream stage);
+            void Promote(string stagePath, string sidecarPath, bool replaceExisting);
+        }
+
+        private sealed class LocalPositionSidecarFiles : IPositionSidecarFiles
+        {
+            public Stream CreateStage(string path) => new FileStream(path,
+                FileMode.CreateNew, FileAccess.Write, FileShare.None);
+
+            public void FlushStage(Stream stage)
+                => CheckpointPublicationDurability.FlushFile(stage);
+
+            public void Promote(string stagePath, string sidecarPath, bool replaceExisting)
+            {
+                if (replaceExisting)
+                    CheckpointPublicationDurability.Replace(stagePath, sidecarPath);
+                else
+                    CheckpointPublicationDurability.MoveNoReplace(stagePath, sidecarPath);
+            }
+        }
+
+        internal static IPositionSidecarFiles SidecarFiles { get; set; } =
+            new LocalPositionSidecarFiles();
 
         [Serializable]
         public class PositionFile
@@ -46,10 +81,22 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         public static bool CaptureCurrentSession(SaveSlotData slot)
         {
-            return CaptureCurrentSession(slot?.filename_no_extension);
+            return CaptureCurrentSession(slot?.filename_no_extension, null);
+        }
+
+        public static bool CaptureCurrentSession(SaveSlotData slot,
+            Func<bool> isCurrent)
+        {
+            return CaptureCurrentSession(slot?.filename_no_extension, isCurrent);
         }
 
         public static bool CaptureCurrentSession(string slotFilename)
+        {
+            return CaptureCurrentSession(slotFilename, null);
+        }
+
+        public static bool CaptureCurrentSession(string slotFilename,
+            Func<bool> isCurrent)
         {
             if (string.IsNullOrEmpty(slotFilename))
             {
@@ -57,10 +104,22 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return false;
             }
 
+            // A campaign checkpoint slot's position sidecar is written by its own
+            // materialization, from the positions the checkpoint carries, and its receipt
+            // names those exact bytes. A capture here would replace them and unbind the slot.
+            if (CheckpointNativeMaterializationCodec.IsReservedBasename(slotFilename))
+            {
+                CoopMod.Logger.LogInfo(
+                    $"[MultiplayerSavePositions] Not writing positions for campaign checkpoint slot '{slotFilename}': its checkpoint carries them");
+                return false;
+            }
+
             if (!IsInMultiplayerLobby())
             {
                 return false;
             }
+            if (isCurrent != null && !isCurrent())
+                return false;
 
             try
             {
@@ -136,7 +195,19 @@ namespace GraveyardKeeperCoop.Multiplayer
                     return false;
                 }
 
-                File.WriteAllText(GetSidecarPath(slotFilename), json);
+                if (isCurrent != null && !isCurrent())
+                {
+                    CoopMod.Logger.LogWarning(
+                        $"[MultiplayerSavePositions] Session changed before writing positions for '{slotFilename}'");
+                    return false;
+                }
+                if (!TryPublishSidecar(GetSidecarPath(slotFilename), json,
+                        out string publishError))
+                {
+                    CoopMod.Logger.LogWarning(
+                        $"[MultiplayerSavePositions] Could not publish the positions of '{slotFilename}': {publishError}");
+                    return false;
+                }
                 CoopMod.Logger.LogInfo($"[MultiplayerSavePositions] Wrote {data.players.Length} player position(s) for slot '{slotFilename}' ({json.Length} bytes)");
                 return true;
             }
@@ -241,6 +312,22 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         public static bool WriteSidecarJson(string slotFilename, string json)
         {
+            try
+            {
+                return WriteSidecarJson(PlatformSpecific.GetSaveFolder(),
+                    slotFilename, json, null);
+            }
+            catch (Exception ex)
+            {
+                CoopMod.Logger.LogWarning(
+                    $"[MultiplayerSavePositions] Failed to resolve save folder for '{slotFilename}': {ex.Message}");
+                return false;
+            }
+        }
+
+        internal static bool WriteSidecarJson(string saveFolder,
+            string slotFilename, string json, Func<bool> isCurrent)
+        {
             if (string.IsNullOrEmpty(slotFilename))
             {
                 return false;
@@ -248,14 +335,19 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             try
             {
+                if (isCurrent != null && !isCurrent())
+                    return false;
+
                 if (string.IsNullOrEmpty(json))
                 {
-                    DeleteSidecar(slotFilename);
+                    DeleteSidecar(saveFolder, slotFilename, isCurrent);
                     return true;
                 }
 
                 // Validate before writing so corrupted transfer data does not poison a cached slot.
-                if (!TryDeserializePositionFile(json, out PositionFile data) || data.players == null)
+                if (!TryGetJsonArray(json, "players", out string playersJson) ||
+                    !TryDeserializePositionFile(json, out PositionFile data) ||
+                    data.players == null)
                 {
                     CoopMod.Logger.LogWarning($"[MultiplayerSavePositions] Refusing invalid sidecar JSON for '{slotFilename}'");
                     return false;
@@ -263,13 +355,27 @@ namespace GraveyardKeeperCoop.Multiplayer
 
                 if (data.players.Length == 0)
                 {
+                    if (!string.IsNullOrWhiteSpace(playersJson))
+                    {
+                        CoopMod.Logger.LogWarning($"[MultiplayerSavePositions] Refusing unrecognized sidecar player entries for '{slotFilename}'");
+                        return false;
+                    }
                     CoopMod.Logger.LogWarning($"[MultiplayerSavePositions] Refusing empty sidecar JSON for '{slotFilename}'");
-                    DeleteSidecar(slotFilename);
+                    DeleteSidecar(saveFolder, slotFilename, isCurrent);
                     return false;
                 }
 
                 string normalizedJson = SerializePositionFile(data);
-                File.WriteAllText(GetSidecarPath(slotFilename), normalizedJson);
+                string path = GetSidecarPath(saveFolder, slotFilename);
+                if ((isCurrent != null && !isCurrent()) ||
+                    !IsSafeSidecarTarget(saveFolder, slotFilename, path))
+                    return false;
+                if (!TryPublishSidecar(path, normalizedJson, out string publishError))
+                {
+                    CoopMod.Logger.LogWarning(
+                        $"[MultiplayerSavePositions] Could not publish the transferred sidecar of '{slotFilename}': {publishError}");
+                    return false;
+                }
                 CoopMod.Logger.LogInfo($"[MultiplayerSavePositions] Wrote transferred position sidecar for slot '{slotFilename}' ({data.players.Length} player(s), {normalizedJson.Length} bytes)");
                 return true;
             }
@@ -280,7 +386,79 @@ namespace GraveyardKeeperCoop.Multiplayer
             }
         }
 
+        /// <summary>
+        /// Publishes one sidecar as a unit. The bytes are written and flushed to a
+        /// stage beside it, promoted over the previous sidecar with one rename, and
+        /// read back; the previous sidecar is never truncated or half-written, so a
+        /// failure at any step leaves it exactly as it was. A stage that exists when
+        /// a step fails is kept: after an interrupted promotion it is the only copy
+        /// of the new bytes. The bytes are the ones <c>File.WriteAllText</c> wrote.
+        /// </summary>
+        private static bool TryPublishSidecar(string path, string json, out string error)
+        {
+            error = null;
+            byte[] bytes = SidecarEncoding.GetBytes(json);
+            string stagePath = path + "." + Guid.NewGuid().ToString("N").Substring(0, 12) +
+                SidecarStageSuffix;
+            IPositionSidecarFiles files = SidecarFiles;
+            try
+            {
+                bool replaceExisting = File.Exists(path);
+                using (Stream stage = files.CreateStage(stagePath))
+                {
+                    stage.Write(bytes, 0, bytes.Length);
+                    files.FlushStage(stage);
+                }
+                files.Promote(stagePath, path, replaceExisting);
+            }
+            catch (Exception exception)
+            {
+                error = "the sidecar was not replaced (" + exception.GetType().Name + ")";
+                return false;
+            }
+
+            // A completed rename is not proof of the bytes: read them back.
+            try
+            {
+                byte[] published = File.ReadAllBytes(path);
+                if (published.Length != bytes.Length)
+                {
+                    error = "the published sidecar has a different length";
+                    return false;
+                }
+                for (int index = 0; index < bytes.Length; index++)
+                {
+                    if (published[index] != bytes[index])
+                    {
+                        error = "the published sidecar differs from the bytes written";
+                        return false;
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                error = "the published sidecar could not be read back (" +
+                    exception.GetType().Name + ")";
+                return false;
+            }
+            return true;
+        }
+
         public static void DeleteSidecar(string slotFilename)
+        {
+            try
+            {
+                DeleteSidecar(PlatformSpecific.GetSaveFolder(), slotFilename, null);
+            }
+            catch (Exception ex)
+            {
+                CoopMod.Logger.LogWarning(
+                    $"[MultiplayerSavePositions] Failed to resolve save folder for '{slotFilename}': {ex.Message}");
+            }
+        }
+
+        internal static void DeleteSidecar(string saveFolder, string slotFilename,
+            Func<bool> isCurrent)
         {
             if (string.IsNullOrEmpty(slotFilename))
             {
@@ -289,9 +467,14 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             try
             {
-                string path = GetSidecarPath(slotFilename);
+                if (isCurrent != null && !isCurrent())
+                    return;
+                string path = GetSidecarPath(saveFolder, slotFilename);
                 if (File.Exists(path))
                 {
+                    if (!IsSafeSidecarTarget(saveFolder, slotFilename, path) ||
+                        (isCurrent != null && !isCurrent()))
+                        return;
                     File.Delete(path);
                     CoopMod.Logger.LogInfo($"[MultiplayerSavePositions] Deleted stale position sidecar for slot '{slotFilename}'");
                 }
@@ -305,6 +488,79 @@ namespace GraveyardKeeperCoop.Multiplayer
         private static string GetSidecarPath(string slotFilename)
         {
             return PlatformSpecific.GetSaveFolder() + slotFilename + SidecarExtension;
+        }
+
+        private static string GetSidecarPath(string saveFolder, string slotFilename)
+        {
+            return Path.Combine(saveFolder ?? string.Empty,
+                slotFilename + SidecarExtension);
+        }
+
+        private static bool IsSafeSidecarTarget(string saveFolder,
+            string slotFilename, string path)
+        {
+            if (string.IsNullOrWhiteSpace(saveFolder) ||
+                string.IsNullOrWhiteSpace(slotFilename) || slotFilename == "." ||
+                slotFilename == ".." || slotFilename.IndexOfAny(new[]
+                    { '/', '\\', ':', '*', '?', '"', '<', '>', '|', '\0' }) >= 0)
+                return false;
+
+            try
+            {
+                string folder = Path.GetFullPath(saveFolder);
+                if (!Path.IsPathRooted(saveFolder) || !Directory.Exists(folder))
+                    return false;
+                FileAttributes folderAttributes = File.GetAttributes(folder);
+                if ((folderAttributes & FileAttributes.Directory) == 0 ||
+                    (folderAttributes & (FileAttributes.ReparsePoint |
+                        FileAttributes.Device)) != 0)
+                    return false;
+
+                string fullPath = Path.GetFullPath(path);
+                string expectedParent = folder.TrimEnd(Path.DirectorySeparatorChar,
+                    Path.AltDirectorySeparatorChar);
+                string actualParent = (Path.GetDirectoryName(fullPath) ?? string.Empty)
+                    .TrimEnd(Path.DirectorySeparatorChar,
+                        Path.AltDirectorySeparatorChar);
+                StringComparison comparison = Path.DirectorySeparatorChar == '\\'
+                    ? StringComparison.OrdinalIgnoreCase
+                    : StringComparison.Ordinal;
+                if (!string.Equals(expectedParent, actualParent, comparison))
+                    return false;
+
+                try
+                {
+                    FileAttributes attributes = File.GetAttributes(fullPath);
+                    return (attributes & (FileAttributes.Directory |
+                        FileAttributes.ReparsePoint | FileAttributes.Device)) == 0;
+                }
+                catch (FileNotFoundException)
+                {
+                    return true;
+                }
+                catch (DirectoryNotFoundException)
+                {
+                    return false;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        internal static bool IsSafeReceivedSidecarTarget(string saveFolder,
+            string slotFilename)
+        {
+            try
+            {
+                return IsSafeSidecarTarget(saveFolder, slotFilename,
+                    GetSidecarPath(saveFolder, slotFilename));
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static bool TryReadPositionFile(string slotFilename, out PositionFile data)
@@ -374,10 +630,22 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             try
             {
+                // A sidecar without a version key is the first beta's file and reads as version
+                // 1. A sidecar that names a version has to name the one this build writes: a
+                // newer build's file (or any value no build wrote, or one that is not an
+                // integer) may mean something this build cannot read, so it is refused and
+                // stays on disk as it is. A refused sidecar reads as absent.
                 int version = CurrentVersion;
-                if (!TryGetJsonInt(json, "version", out version))
+                if (TryFindVersionKey(json, out int versionIndex))
                 {
-                    version = CurrentVersion;
+                    int versionEnd = ReadJsonTokenEnd(json, versionIndex);
+                    if (!int.TryParse(json.Substring(versionIndex, versionEnd - versionIndex), NumberStyles.Integer,
+                            CultureInfo.InvariantCulture, out version) || version != CurrentVersion)
+                    {
+                        CoopMod.Logger.LogWarning(
+                            "[MultiplayerSavePositions] Ignoring a position sidecar whose version is not " + CurrentVersion);
+                        return false;
+                    }
                 }
 
                 TryGetJsonString(json, "slot", out string slot);
@@ -668,6 +936,32 @@ namespace GraveyardKeeperCoop.Multiplayer
                         return true;
                     }
                 }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Finds the value of the top-level "version" key: a key token that follows "{" or ",", not a
+        /// string value that happens to read "version". False when the sidecar names no version.
+        /// </summary>
+        private static bool TryFindVersionKey(string json, out int valueIndex)
+        {
+            valueIndex = -1;
+            const string token = "\"version\"";
+            for (int at = json.IndexOf(token, StringComparison.Ordinal); at >= 0;
+                 at = json.IndexOf(token, at + token.Length, StringComparison.Ordinal))
+            {
+                int before = at - 1;
+                while (before >= 0 && char.IsWhiteSpace(json[before])) before--;
+                if (before >= 0 && json[before] != '{' && json[before] != ',') continue;
+                int index = at + token.Length;
+                while (index < json.Length && char.IsWhiteSpace(json[index])) index++;
+                if (index >= json.Length || json[index] != ':') continue;
+                index++;
+                while (index < json.Length && char.IsWhiteSpace(json[index])) index++;
+                valueIndex = index;
+                return index < json.Length;
             }
 
             return false;

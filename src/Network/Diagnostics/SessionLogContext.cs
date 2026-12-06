@@ -40,6 +40,8 @@ namespace GraveyardKeeperCoop.Network
 
         public static void InitializeProcess()
         {
+            // Phase D d-save1b2: CoopMod.Awake runs on the Unity main thread and calls this first; the main thread is recorded here.
+            GraveyardKeeperCoop.Multiplayer.Persistence.CheckpointNativeCaptureGate.RecordUnityMainThread();
             if (processLogged) return;
             processLogged = true;
 
@@ -56,6 +58,7 @@ namespace GraveyardKeeperCoop.Network
                 " boot=" + Field(BootId) +
                 " version=" + Field(PluginInfo.PLUGIN_VERSION) +
                 " protocol=" + Field(CoopProtocol.Revision) +
+                " game_build=" + Field(SteamLobbyManager.LocalGameBuildToken) +
                 " steam_id=" + steamId +
                 " player=" + Field(playerName));
         }
@@ -223,6 +226,7 @@ namespace GraveyardKeeperCoop.Network
             line.Append(" boot=").Append(Field(BootId));
             line.Append(" version=").Append(Field(PluginInfo.PLUGIN_VERSION));
             line.Append(" protocol=").Append(Field(CoopProtocol.Revision));
+            line.Append(" game_build=").Append(Field(SteamLobbyManager.LocalGameBuildToken));
             if (!string.IsNullOrEmpty(reason))
                 line.Append(" reason=").Append(Field(reason));
             CoopMod.Logger.LogInfo(line.ToString());

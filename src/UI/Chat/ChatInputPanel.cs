@@ -344,6 +344,9 @@ namespace GraveyardKeeperCoop.UI
 
         private void Update()
         {
+            // Hidden under the loading screen during a party reload: no clicks.
+            if (GraveyardKeeperCoop.Network.PartyReload.VeilsLobby)
+                return;
             // Check for clicks on the input field (even when not focused - this is how we focus it)
             if (UnityEngine.Input.GetMouseButtonDown(0) && uiCamera != null)
             {

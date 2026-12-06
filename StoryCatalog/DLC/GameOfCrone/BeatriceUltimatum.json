@@ -1,8 +1,12 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.beatrice-ultimatum",
   "campaign": "GameOfCrone",
   "chapter": "GuardAmbushThroughBeatriceBranchAftermath",
+  "playerParameters": [
+    {"key": "event_s39_complete", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_player_agreed_help_beatrice", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_s40",
@@ -54,7 +58,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "is_player_agreed_help_beatrice", "value": 1.0 }
+        { "key": "is_player_agreed_help_beatrice", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "player", "taskId": "s_ev_41_player", "state": "Visible" },
@@ -79,7 +83,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "is_player_agreed_help_beatrice", "value": 1.0 }
+        { "key": "is_player_agreed_help_beatrice", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_master_alarich", "taskId": "s_ev_41_alarich", "state": "Visible" },
@@ -104,7 +108,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "is_player_agreed_help_beatrice", "value": 1.0 }
+        { "key": "is_player_agreed_help_beatrice", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_master_alarich", "taskId": "s_ev_41_alarich", "state": "Visible" },
@@ -186,12 +190,25 @@
         "commit_gykmp_story_phase_game_of_crone_s39_to_s40_handoff_immediately_before_running_refugee_ev_s40_exactly_once",
         "do_not_enable_players_destroy_the_guards_or_restore_music_at_the_s39_handoff_because_s40_continues_the_same_cinematic",
         "late_joiners_observe_the_current_checkpoint_without_recreating_the_consumed_zone_or_replaying_the_entry_latch"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gykmp_story_dispatch_game_of_crone_s39_guard_ambush", "route": "placeholder"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "placeholder",
+        "sharedWriteKinds": [],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": []
+      }
     },
     {
       "cutsceneId": "game_of_crone_face_beatrices_s40_ultimatum",
       "linkedQuestIds": ["dlc_refugees_s40"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_s40_beatrice_ultimatum"],
+      "triggerScripts": ["refugee_ev_s40"],
       "actors": [
         "initiating_player",
         "beatrice_ev_s40",
@@ -227,12 +244,49 @@
         "do_not_execute_the_disconnected_TimeEnable_false_or_unconnected_goto_nodes_and_do_not_invent_player_enable_weather_restore_music_stop_Beatrice_cleanup_or_a_stable_vanilla_s40_terminal",
         "keep_this_lobby_host_policy_bound_only_to_the_synthetic_initiator_aware_dispatch_until_remote_player_binding_and_remote_multi_answer_choice_return_are_implemented",
         "transfer_the_live_cinematic_locks_Beatrice_actor_dungeon_music_and_environment_baseline_to_the_committed_s41_or_s61_handoff_instead_of_cleaning_them_up_inside_this_catalogue_batch"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s40", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddPhraseToBlacklist",
+          "Flow_ChangeEnvironment",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisablePlayerAnimation",
+          "Flow_DisableWeather",
+          "Flow_DoDamageToWGO",
+          "Flow_GoTo",
+          "Flow_RevealCrafth",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetTaskState",
+          "Flow_SetWeatherForced",
+          "Flow_SetWeatherGlobalState",
+          "Flow_SpawnNPC",
+          "Flow_SpawnWGO",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_s40",
+          "refugee_ev_s41",
+          "refugee_ev_s61"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_accept_beatrice_and_open_three_leads",
       "linkedQuestIds": ["dlc_refugees_s40"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_s41_acceptance"],
+      "triggerScripts": ["refugee_ev_s41"],
       "actors": [
         "initiating_player",
         "beatrice_ev_s40"
@@ -258,12 +312,37 @@
         "commit_gykmp_story_phase_game_of_crone_s41_complete_only_after_control_camera_weather_environment_and_music_cleanup_are_terminal_and_never_infer_it_from_the_early_agreement_param",
         "do_not_grant_an_item_for_death_emulsion_because_the_source_only_reveals_and_unlocks_its_craft",
         "keep_the_raw_refugee_ev_s41_script_as_story_provenance_only_and_leave_this_synthetic_policy_dormant_until_initiator_bound_host_dispatch_and_per_profile_param_reconciliation_exist"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s41", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_ChangeEnvironment",
+          "Flow_DestroyWGO",
+          "Flow_DisableWeather",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SetWeatherGlobalState",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_s41"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_refuse_beatrice_and_die",
       "linkedQuestIds": ["dlc_refugees_s40"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_s61_refusal_death"],
+      "triggerScripts": ["refugee_ev_s61"],
       "actors": [
         "initiating_player",
         "beatrice_ev_s40",
@@ -289,12 +368,33 @@
         "commit_gykmp_story_phase_game_of_crone_s61_world_cleanup_complete_only_after_the_death_scenes_shared_world_cleanup_converges_but_keep_the_branch_and_participant_presentation_nonterminal_until_the_scoped_resurrection_handoff_and_part_two_tail_finish",
         "do_not_register_suppress_or_host_execute_the_generic_player_ressurection_script_and_expose_only_its_is_need_activate_s61_part_2_branch_to_the_synthetic_initiator_aware_dispatch",
         "do_not_treat_any_other_resurrection_flag_death_count_first_death_dialogue_or_event_s39_fallback_as_refusal_evidence_and_do_not_grant_any_item_or_reward"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s61", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_DisablePlayerAnimation",
+          "Flow_DisableWeather",
+          "Flow_DoDamageToWGO",
+          "Flow_SpawnWGO",
+          "Flow_TeleportWGOToGDPoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_s61"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_finish_beatrice_refusal_after_resurrection",
       "linkedQuestIds": ["dlc_refugees_s40"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_s61_part_2"],
+      "triggerScripts": ["refugee_ev_s61_part_2"],
       "actors": [
         "initiating_player",
         "beatrice_ev_s40",
@@ -317,12 +417,31 @@
         "commit_gykmp_story_phase_game_of_crone_s61_complete_only_after_regular_music_shared_environment_weather_actor_cleanup_task_topic_and_all_participant_control_camera_receipts_are_converged",
         "treat_neither_the_visible_Koukol_task_nor_unlocked_typoed_topic_as_evidence_that_the_followup_conversation_finished",
         "keep_refugee_ev_s61_part_2_and_the_scoped_player_ressurection_branch_as_provenance_only_until_durable_clear_before_run_interception_and_remote_initiator_binding_are_implemented"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s61_part_2", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_DestroyWGO",
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_s61_part_2"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_report_beatrices_refusal_to_koukol",
       "linkedQuestIds": ["dlc_refugees_s40"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_s62_koukol_refusal_report"],
+      "triggerScripts": ["npc_hunchback:@refguee_s62_1"],
       "actors": [
         "initiating_player",
         "npc_hunchback"
@@ -342,7 +461,40 @@
         "show_npc_hunchback_dlc_refugees_s_ev_62_1_unlock_refugee_s68_and_restore_the_dialogue_owners_control_only_after_all_fourteen_lines_finish",
         "commit_gykmp_story_phase_game_of_crone_s62_koukol_complete_only_after_the_old_task_is_complete_the_typoed_topic_is_blacklisted_the_next_task_is_visible_refugee_s68_is_unlocked_and_participant_control_is_restored",
         "do_not_grant_a_scroll_or_any_other_inventory_item_because_the_Scroll_of_ghoul_raising_is_dialogue_and_task_intent_only_and_both_source_task_reward_triples_are_zero"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_hunchback:@refguee_s62_1", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DestroyWGO",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_hunchback",
+          "refugee_ev_s50",
+          "refugee_ev_s51_prepare",
+          "refugee_ev_s81"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -575,7 +727,7 @@
         "game_of_crone_beatrice_refusal_koukol_lead_opened",
         "game_of_crone_beatrice_refusal_koukol_report_completed"
       ],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_s62_koukol_refusal_report"],
+      "triggerScripts": ["npc_hunchback:@refguee_s62_1"],
       "triggerKeys": [
         "npc_hunchback:@refguee_s62_1",
         "gykmp_story_dispatch_game_of_crone_s62_koukol_refusal_report",

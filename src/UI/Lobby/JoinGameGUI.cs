@@ -1,5 +1,6 @@
 using UnityEngine;
 using GraveyardKeeperCoop.Network;
+using GraveyardKeeperCoop.Patches;
 
 namespace GraveyardKeeperCoop.UI
 {
@@ -20,6 +21,9 @@ namespace GraveyardKeeperCoop.UI
         private UIWidget refreshButtonWidget;
         private GameObject connectButtonObj;
         private UIWidget connectButtonWidget;
+        private GameObject joinByIdButtonObj;
+        private UIWidget joinByIdButtonWidget;
+        private GamepadNavigationItem joinByIdNavigationItem;
         private GamepadNavigationItem backNavigationItem;
         private GamepadNavigationItem refreshNavigationItem;
         private GamepadNavigationItem connectNavigationItem;
@@ -54,6 +58,19 @@ namespace GraveyardKeeperCoop.UI
                 -175f,
                 190f,
                 Vector3.one,
+                true,
+                DEFAULT_BROWSER_BUTTON_GAP),
+            // Below 900 pixels tall the game shrinks its own GUIs by height / 900; this is the 1080p
+            // layout scaled the same way (720 / 900 = 0.8).
+            new JoinGameResolutionLayout(
+                "1280x720",
+                1280,
+                720,
+                new Vector3(0f, 285f, 0f),
+                new Vector3(0f, 20f, 0f),
+                -175f,
+                260f,
+                new Vector3(0.80f, 0.80f, 1f),
                 true,
                 DEFAULT_BROWSER_BUTTON_GAP),
             new JoinGameResolutionLayout(
@@ -660,9 +677,15 @@ namespace GraveyardKeeperCoop.UI
             connectButtonObj.SetActive(true);
             SetButtonWidgetDepth(connectButtonObj, JOIN_BUTTON_WIDGET_DEPTH);
 
+            joinByIdButtonObj = CreateVisibleButton(buttonParent, template, font,
+                "btn_join_by_id", "Join by Code", Vector3.zero, out joinByIdButtonWidget);
+            joinByIdButtonObj.SetActive(true);
+            SetButtonWidgetDepth(joinByIdButtonObj, JOIN_BUTTON_WIDGET_DEPTH);
+
             refreshNavigationItem = ConfigureControllerButton(refreshButtonObj, OnRefreshButtonPressed);
             backNavigationItem = ConfigureControllerButton(backButtonObj, OnBackButtonPressed);
             connectNavigationItem = ConfigureControllerButton(connectButtonObj, OnConnectButtonPressed);
+            joinByIdNavigationItem = ConfigureControllerButton(joinByIdButtonObj, OnJoinByIdButtonPressed);
 
             CoopMod.Logger.LogInfo("Created Refresh and Connect buttons next to Back");
             ApplyResolutionLayout();
@@ -697,7 +720,8 @@ namespace GraveyardKeeperCoop.UI
 
         private void ConfigureGamepadNavigation()
         {
-            if (refreshNavigationItem == null || backNavigationItem == null || connectNavigationItem == null)
+            if (refreshNavigationItem == null || backNavigationItem == null ||
+                connectNavigationItem == null || joinByIdNavigationItem == null)
                 return;
 
             GamepadNavigationItem[] tabs = serverBrowser?.GetTabNavigationItems() ??
@@ -731,6 +755,7 @@ namespace GraveyardKeeperCoop.UI
             {
                 backNavigationItem,
                 refreshNavigationItem,
+                joinByIdNavigationItem,
                 connectNavigationItem
             };
             for (int i = 0; i < buttons.Length; i++)
@@ -812,6 +837,9 @@ namespace GraveyardKeeperCoop.UI
             {
                 label.bitmapFont = font;
                 label.text = text;
+                // Include the complete single-line label in the measured visual
+                // before the responsive row fits its mouse/controller target.
+                label.overflowMethod = UILabel.Overflow.ResizeFreely;
                 label.depth = JOIN_BUTTON_LABEL_DEPTH;
                 label.MarkAsChanged();
             }
@@ -928,6 +956,10 @@ namespace GraveyardKeeperCoop.UI
                 serverBrowser.ApplyResolutionLayout();
             }
 
+            PlaceTitleAboveServerBrowser();
+
+            if (backButtonObj != null)
+                backButtonObj.transform.localScale = Vector3.one;
             float buttonY = GetButtonY(layout);
             float buttonSideOffset = GetButtonSideOffset(layout);
 
@@ -939,7 +971,7 @@ namespace GraveyardKeeperCoop.UI
 
             if (refreshButtonObj != null)
             {
-                refreshButtonObj.transform.localPosition = new Vector3(0f, buttonY, 0f);
+                refreshButtonObj.transform.localPosition = new Vector3(-buttonSideOffset / 3f, buttonY, 0f);
                 SetButtonWidgetDepth(refreshButtonObj, JOIN_BUTTON_WIDGET_DEPTH);
             }
 
@@ -948,6 +980,21 @@ namespace GraveyardKeeperCoop.UI
                 connectButtonObj.transform.localPosition = new Vector3(buttonSideOffset, buttonY, 0f);
                 SetButtonWidgetDepth(connectButtonObj, JOIN_BUTTON_WIDGET_DEPTH);
             }
+
+            if (joinByIdButtonObj != null)
+            {
+                joinByIdButtonObj.transform.localPosition = new Vector3(buttonSideOffset / 3f, buttonY, 0f);
+                SetButtonWidgetDepth(joinByIdButtonObj, JOIN_BUTTON_WIDGET_DEPTH);
+            }
+
+            // Four buttons share the existing responsive row. Fit the complete
+            // cloned visuals to their slots so compact resolutions cannot overlap,
+            // using one scale for all four so they stay the same size.
+            float availableWidth = Mathf.Max(1f, buttonSideOffset * 2f / 3f - 10f);
+            GameObject[] rowButtons = { backButtonObj, refreshButtonObj, joinByIdButtonObj, connectButtonObj };
+            UIWidget[] rowWidgets = { backButtonWidget, refreshButtonWidget, joinByIdButtonWidget, connectButtonWidget };
+            EqualizeButtonWidths(rowButtons, rowWidgets);
+            FitButtonsToWidth(availableWidth, rowButtons, rowWidgets);
 
             CoopMod.Logger.LogInfo(
                 $"[JoinGameGUI] Applied layout {layout.Name}: " +
@@ -968,6 +1015,83 @@ namespace GraveyardKeeperCoop.UI
                 return layout.BottomButtonY;
 
             return browserBottom - layout.BrowserButtonGap - buttonHeight * 0.5f;
+        }
+
+        // The button backgrounds follow their label's width, so give every label the widest label's width
+        // (text centred) and every click area the widest background's width: all four buttons match.
+        private static void EqualizeButtonWidths(GameObject[] buttons, UIWidget[] widgets)
+        {
+            var labels = new UILabel[buttons.Length];
+            int labelWidth = 0;
+            int widgetWidth = 0;
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] == null)
+                    continue;
+                labels[i] = buttons[i].GetComponentInChildren<UILabel>(true);
+                if (labels[i] != null)
+                {
+                    labels[i].overflowMethod = UILabel.Overflow.ResizeFreely;
+                    labelWidth = Mathf.Max(labelWidth, Mathf.CeilToInt(labels[i].printedSize.x));
+                }
+                if (widgets[i] != null && widgets[i] != labels[i])
+                    widgetWidth = Mathf.Max(widgetWidth, widgets[i].width);
+            }
+
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (labels[i] != null && labelWidth > 0)
+                {
+                    labels[i].overflowMethod = UILabel.Overflow.ClampContent;
+                    labels[i].alignment = NGUIText.Alignment.Center;
+                    labels[i].width = labelWidth;
+                    labels[i].MarkAsChanged();
+                }
+
+                BoxCollider2D collider = buttons[i] != null ? buttons[i].GetComponent<BoxCollider2D>() : null;
+                if (collider != null && widgets[i] != null && widgetWidth > 0)
+                    collider.size = new Vector2(widgetWidth, widgets[i].height);
+            }
+        }
+
+        private void FitButtonsToWidth(float availableWidth, GameObject[] buttons, UIWidget[] widgets)
+        {
+            float scale = 1f;
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] == null || widgets[i] == null)
+                    continue;
+                buttons[i].transform.localScale = Vector3.one;
+                float width = GetWidgetWidthInLocalSpace(widgets[i]);
+                if (width > 0f)
+                    scale = Mathf.Min(scale, availableWidth / width);
+            }
+
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] != null && widgets[i] != null)
+                    buttons[i].transform.localScale = new Vector3(scale, scale, 1f);
+            }
+        }
+
+        // Lifts the "Join a Game" banner clear of the browser frame (its tabs and border are taller than the
+        // panel itself), with the same gap the buttons keep below it. Never lowers it.
+        private void PlaceTitleAboveServerBrowser()
+        {
+            if (titleBannerObj == null || !TryGetServerBrowserTop(out float browserTop))
+                return;
+
+            Bounds title = NGUIMath.CalculateRelativeWidgetBounds(transform, titleBannerObj.transform);
+            if (title.size.y <= 0f)
+                return;
+
+            float lift = browserTop + DEFAULT_BROWSER_BUTTON_GAP - title.min.y;
+            if (lift <= 0f)
+                return; // already clear; never move it down
+
+            Vector3 position = titleBannerObj.transform.localPosition;
+            position.y += lift;
+            titleBannerObj.transform.localPosition = position;
         }
 
         private float GetButtonSideOffset(JoinGameResolutionLayout layout)
@@ -1020,6 +1144,39 @@ namespace GraveyardKeeperCoop.UI
                 }
             }
 
+            return found;
+        }
+
+        private bool TryGetServerBrowserTop(out float top)
+        {
+            top = 0f;
+            if (serverBrowser == null)
+                return false;
+
+            bool found = false;
+            float maxY = 0f;
+            foreach (var widget in serverBrowser.GetComponentsInChildren<UIWidget>(true))
+            {
+                if (widget == null || !widget.enabled || !widget.gameObject.activeInHierarchy)
+                    continue;
+
+                // Labels and tiny widgets should not define the browser frame.
+                if (widget is UILabel || Mathf.Abs(widget.width * widget.height) < 100)
+                    continue;
+
+                Vector3[] corners = widget.worldCorners;
+                for (int i = 0; i < corners.Length; i++)
+                {
+                    float y = transform.InverseTransformPoint(corners[i]).y;
+                    if (!found || y > maxY)
+                    {
+                        maxY = y;
+                        found = true;
+                    }
+                }
+            }
+
+            top = maxY;
             return found;
         }
 
@@ -1152,8 +1309,17 @@ namespace GraveyardKeeperCoop.UI
             serverBrowser?.TryJoinSelected();
         }
 
+        private void OnJoinByIdButtonPressed()
+        {
+            if (serverBrowser == null || GUIElements.me?.dialog?.is_shown == true)
+                return;
+            Sounds.OnGUIClick();
+            LobbyJoinIdDialog.Show(input => serverBrowser?.TryJoinLobbyId(input));
+        }
+
         public new void Open()
         {
+            long timingStarted = MenuTiming.Begin();
             CoopMod.Logger.LogInfo("Opening JoinGameGUI");
 
             // Hide main menu
@@ -1193,6 +1359,7 @@ namespace GraveyardKeeperCoop.UI
             */
 
             CoopMod.Logger.LogInfo("JoinGameGUI opened");
+            MenuTiming.End("JoinGameGUI.Open", timingStarted);
         }
 
         /// <summary>
@@ -1267,6 +1434,8 @@ namespace GraveyardKeeperCoop.UI
         public override void Hide(bool play_sound = true)
         {
             CoopMod.Logger.LogInfo("Hiding JoinGameGUI");
+            LobbyJoinIdDialog.CloseActive();
+            serverBrowser?.CancelPendingJoin();
             
             // Clean up both Gerry instances and any active dialogue when closing the screen
             if (gerryInviteNotifier != null)
@@ -1293,12 +1462,25 @@ namespace GraveyardKeeperCoop.UI
                 serverBrowser.gameObject.SetActive(visible);
                 CoopMod.Logger.LogInfo($"[UI] Server browser visibility set to: {visible}");
             }
+            // The button row belongs to the browser: Gerry's invitation replaces both.
+            if (buttonLayerObj != null)
+                buttonLayerObj.SetActive(visible);
         }
 
         private new void Update()
         {
             // Call base Update first
             base.Update();
+
+            if (GUIElements.me?.dialog?.is_shown == true)
+                return;
+            // In a running co-op world the join screen has no use; a copy left
+            // open under the game must not take the player's dialogue clicks.
+            if (MainGame.game_started && OnlineCoopManager.Instance?.IsOnlineCoopEnabled == true)
+                return;
+            // Hidden buttons (Gerry's invitation is showing) take no clicks.
+            if (buttonLayerObj != null && !buttonLayerObj.activeSelf)
+                return;
             
             // Manual click detection for Back button (same pattern as lobby)
             if (Input.GetMouseButtonDown(0) && uiCamera != null)
@@ -1335,6 +1517,12 @@ namespace GraveyardKeeperCoop.UI
                 }
 
                 // Check Connect button click
+                if (joinByIdButtonWidget != null && WidgetContainsScreenPoint(joinByIdButtonWidget, mousePos))
+                {
+                    OnJoinByIdButtonPressed();
+                    return;
+                }
+
                 if (connectButtonWidget != null && WidgetContainsScreenPoint(connectButtonWidget, mousePos))
                 {
                     CoopMod.Logger.LogInfo("Connect button clicked!");

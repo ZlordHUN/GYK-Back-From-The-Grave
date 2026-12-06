@@ -1,8 +1,12 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.refugee-cook",
   "campaign": "GameOfCrone",
   "chapter": "RefugeeCookKitchenHivesAndFinalVendor",
+  "playerParameters": [
+    {"key": "has_refugee_cooking_table", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_cook_asks_for_build_kitchen", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_cook",
@@ -54,7 +58,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "is_cook_asks_for_build_kitchen", "value": 1.0 }
+        { "key": "is_cook_asks_for_build_kitchen", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -74,7 +78,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "has_refugee_cooking_table", "value": 1.0 }
+        { "key": "has_refugee_cooking_table", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -92,7 +96,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "has_refugee_cooking_table", "value": 1.0 }
+        { "key": "has_refugee_cooking_table", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -161,7 +165,6 @@
       "cutsceneId": "game_of_crone_initialize_refugee_cook",
       "linkedQuestIds": ["dlc_refugees_cook"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_cook_initialize",
         "npc_refugee_cook:initialize"
       ],
       "actors": ["npc_refugee_cook"],
@@ -176,13 +179,47 @@
         "persist-one-durable-four-hundred-fifty-second-event_cook_1_unlock-arm-and-never-create-one-timer-per-peer",
         "when-a-first-cooking-table-already-exists_set-the-cooks-personal_cook-WGO-param-to-zero-without-changing-the-opening-route",
         "add-event_cook_1-exactly-once-when-the-authoritative-delay-expires_and-adopt-an-already-present-interaction-on-recovery"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_cook:initialize", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_cook",
+          "refugee_unlock_cooking_table",
+          "refugee_unlock_cooking_table_2",
+          "refugee_unlock_hives"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_meet_refugee_cook",
       "linkedQuestIds": ["dlc_refugees_cook"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_cook_1",
         "npc_refugee_cook:event_cook_1"
       ],
       "actors": ["initiating_player", "npc_refugee_cook"],
@@ -199,13 +236,47 @@
         "on-the-no-table-route_set-is_cook_asks_for_build_kitchen-one_present-1_4a_1-through-1_4a_4_unlock-only-the-first-table-and-show-only-task-1_1",
         "on-the-prebuilt-route_do-not-show-or-complete-task-1_1_parallel-unlock-recipe-tier-one-and-run-1_4b_1-through-1_4b_3_table-two_vendor-one_relation-and-task-1_2-effects",
         "present-common-lines-1_5-through-1_6-only-after-the-selected-route-is-durable_and-restore-the-initiators-control-facing-and-interaction-lock"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_cook:event_cook_1", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_cook",
+          "refugee_unlock_cooking_table",
+          "refugee_unlock_cooking_table_2",
+          "refugee_unlock_hives"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_build_refugee_cooking_table_one",
       "linkedQuestIds": ["dlc_refugees_cook"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_cooking_table_one",
         "place_refugee_cooking_table",
         "on_refugee_cooking_table_placed"
       ],
@@ -223,13 +294,37 @@
         "enable-gd_refugees_road_kitchen_1-then-gd_refugee_wc-in-source-order_and-restore-camera-and-control",
         "on-the-completion-callback_set-has_refugee_cooking_table-one_and-only-for-the-requested-route-unlock-refugee_cook_2",
         "if-strict-npc_refugee_8-exists_set-personal_cook-zero_but-do-not-block-completion-when-that-WGO-is-unloaded-or-absent"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_build_refugee_cooking_table_one",
+        "triggers": [
+          {"trigger": "place_refugee_cooking_table", "route": "named"},
+          {"trigger": "on_refugee_cooking_table_placed", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AlwaysEnableChunk",
+          "Flow_DisableGDPoint",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_refugee_cooking_table_placed",
+          "place_refugee_cooking_table"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_advance_refugee_cook_two",
       "linkedQuestIds": ["dlc_refugees_cook"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_cook_2",
         "npc_refugee_cook:@refugee_cook_2"
       ],
       "actors": ["initiating_player", "npc_refugee_cook", "vendor_refugee_cook"],
@@ -246,13 +341,47 @@
         "converge-the-independent-story-and-tier-one-recipe-split-branches_before-terminal",
         "spawn-or-adopt-exactly-one-vendor_refugee_cook_1-with-tag-vendor_refugee_cook_at-default_destroy_point_and-set-the-cook-personal_cook-param-zero",
         "unlock-table-two_vendor-inventory-one_and-show-task-1_2-once_then-restore-every-participant-state"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_cook:@refugee_cook_2", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_cook",
+          "refugee_unlock_cooking_table",
+          "refugee_unlock_cooking_table_2",
+          "refugee_unlock_hives"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_build_refugee_cooking_table_two",
       "linkedQuestIds": ["dlc_refugees_cook"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_cooking_table_two",
         "place_refugee_cooking_table_2"
       ],
       "actors": ["initiating_player", "npc_refugee_cook", "refugee_camp_cooking_table"],
@@ -268,13 +397,32 @@
         "find-the-single-refugee_camp_cooking_table-tag_and-change-it-once-to-refugee_camp_cooking_table_2_without-spawning-a-second-table",
         "always-enable-the-upgraded-tables-chunk_disable-gd_refugees_road_kitchen_1_then-enable-gd_refugees_road_kitchen_2",
         "restore-the-initiators-camera-control-facing-and-build-state_after-the-shared-upgrade-receipt-is-durable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "place_refugee_cooking_table_2", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AlwaysEnableChunk",
+          "Flow_ChangeWGO",
+          "Flow_DisableGDPoint",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "place_refugee_cooking_table_2"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_advance_refugee_cook_three",
       "linkedQuestIds": ["dlc_refugees_cook"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_cook_3",
         "npc_refugee_cook:@refugee_cook_3"
       ],
       "actors": ["initiating_player", "npc_refugee_cook", "vendor_refugee_cook"],
@@ -292,13 +440,47 @@
         "unlock-the-hive-craft_show-task-cook-3_and-replace-the-tagged-level-one-vendor-with-exactly-one-vendor_refugee_cook_2",
         "collapse-the-duplicated-vendor-two-spawn-point-value-binding_without-omitting-the-single-source-replacement",
         "restore-control-facing-camera-and-interaction-state_only-after-dialogue-task-recipes-hives-and-vendor-branches-are-durable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_cook:@refugee_cook_3", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_cook",
+          "refugee_unlock_cooking_table",
+          "refugee_unlock_cooking_table_2",
+          "refugee_unlock_hives"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_build_refugee_cook_hives",
       "linkedQuestIds": ["dlc_refugees_cook"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_cook_hive",
         "place_refugee_camp_hive_place",
         "place_refugee_hive"
       ],
@@ -317,13 +499,37 @@
         "collapse-each-duplicated-Found-control-and-Stock-WGO-value-edge_to-one-semantic-idle-reset",
         "derive-the-two-hive-gate-from-two-unique-completed-hive-receipts_not-a-blind-replay-of-the-additive-hives_build_count-param",
         "when-two-or-more-real-receipts-exist_unlock-refugee_cook_4-before-completing-task-cook-3_once"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_build_refugee_cook_hives",
+        "triggers": [
+          {"trigger": "place_refugee_camp_hive_place", "route": "named"},
+          {"trigger": "place_refugee_hive", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FlowScript_Blocks.Actions.Refugees.Flow_UpdateRefugeeHappiness",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_StartCraftByName",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "place_refugee_camp_hive_place",
+          "place_refugee_hive"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_complete_refugee_cook",
       "linkedQuestIds": ["dlc_refugees_cook"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_cook_4",
         "npc_refugee_cook:@refugee_cook_4"
       ],
       "actors": ["initiating_player", "npc_refugee_cook", "vendor_refugee_cook"],
@@ -344,13 +550,47 @@
         "treat-the-later-asynchronous-on_talk_end-event-as-NPC-despawn-or-idle-point-cleanup-only_not-participant-control-cleanup",
         "keep-shared-achievement-eligibility-separate-from-per-profile-platform-delivery_and-never-block-the-shared-terminal-on-an-offline-platform-result",
         "only-for-LateSaveFixer-saves-with-rounded-game-version-at-most-1301_reproduce-the-overbroad-cook_vendor_inventory_1-platform-repair-heuristic_per-profile_never-as-proof-of-vendor-three-recipes-technologies-or-shared-finale-completion"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_refugee_cook:@refugee_cook_4", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_cook",
+          "refugee_unlock_cooking_table",
+          "refugee_unlock_cooking_table_2",
+          "refugee_unlock_hives"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_unlock_refugee_cook_technologies",
       "linkedQuestIds": ["dlc_refugees_cook"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_cook_tech",
         "tech_vegetables_set",
         "tech_milk_processing",
         "tech_in_lentils_we_trust",
@@ -376,7 +616,55 @@
         "on-disconnect-programmatic-dismiss-or-recovery_release-the-function-callback_without-replaying-shared-tech-state_and-leave-the-topic-retryable-when-the-exact-tech-is-absent",
         "apply-each-technology-as-shared-durable-state_then-restore-only-the-selecting-players-interaction-state",
         "preserve-the-zero-price-hidden-TechDefinitions_and-use-forced-UnlockTech-never-BuyTech-or-any-gratitude-resource-debit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_unlock_refugee_cook_technologies",
+        "triggers": [
+          {"trigger": "tech_vegetables_set", "route": "named"},
+          {"trigger": "tech_milk_processing", "route": "named"},
+          {"trigger": "tech_in_lentils_we_trust", "route": "named"},
+          {"trigger": "tech_honey_cake", "route": "named"},
+          {"trigger": "npc_refugee_cook:@vegetable_set", "route": "open"},
+          {"trigger": "npc_refugee_cook:@milk_processing", "route": "open"},
+          {"trigger": "npc_refugee_cook:@in_lentils_we_trust", "route": "open"},
+          {"trigger": "npc_refugee_cook:@honey_cake", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_refugee_cook",
+          "refugee_unlock_cooking_table",
+          "refugee_unlock_cooking_table_2",
+          "refugee_unlock_hives",
+          "tech_honey_cake",
+          "tech_in_lentils_we_trust",
+          "tech_milk_processing",
+          "tech_vegetables_set"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -386,7 +674,7 @@
       "linkedQuestIds": ["dlc_refugees_cook"],
       "linkedTaskMilestoneIds": ["game_of_crone_cook_first_kitchen_requested", "game_of_crone_cook_second_kitchen_requested"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_cook_initialize",
+        "npc_refugee_cook:initialize",
         "gykmp_story_dispatch_game_of_crone_refugee_cook_1"
       ],
       "triggerKeys": [
@@ -574,7 +862,7 @@
       "title": "Complete the first-kitchen route and establish the level-one cook vendor",
       "linkedQuestIds": ["dlc_refugees_cook"],
       "linkedTaskMilestoneIds": ["game_of_crone_cook_second_topic_entered", "game_of_crone_cook_second_kitchen_requested"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_refugee_cook_2"],
+      "triggerScripts": ["npc_refugee_cook:@refugee_cook_2"],
       "triggerKeys": [
         "@refugee_cook_2",
         "refugee_cook_2_1",
@@ -730,7 +1018,7 @@
       "title": "Establish the level-two cook vendor and unlock beekeeping",
       "linkedQuestIds": ["dlc_refugees_cook"],
       "linkedTaskMilestoneIds": ["game_of_crone_cook_third_topic_entered", "game_of_crone_cook_hives_requested"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_refugee_cook_3"],
+      "triggerScripts": ["npc_refugee_cook:@refugee_cook_3"],
       "triggerKeys": [
         "@refugee_cook_3",
         "refugee_cook_3_1",
@@ -933,7 +1221,7 @@
       "title": "Complete the cook's vendor and achievement progression",
       "linkedQuestIds": ["dlc_refugees_cook"],
       "linkedTaskMilestoneIds": ["game_of_crone_cook_two_hives_completed"],
-      "triggerScripts": ["gykmp_story_dispatch_game_of_crone_refugee_cook_4"],
+      "triggerScripts": ["npc_refugee_cook:@refugee_cook_4"],
       "triggerKeys": [
         "@refugee_cook_4",
         "_rel:30",
@@ -1057,7 +1345,6 @@
       "linkedQuestIds": ["dlc_refugees_cook"],
       "linkedTaskMilestoneIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_refugee_cook_tech",
         "tech_vegetables_set",
         "tech_milk_processing",
         "tech_in_lentils_we_trust",

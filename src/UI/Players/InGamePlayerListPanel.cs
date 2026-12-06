@@ -135,6 +135,25 @@ namespace GraveyardKeeperCoop.UI
             }
         }
 
+        public void RemovePlayerBySteamID(CSteamID steamID)
+        {
+            if (steamID == CSteamID.Nil)
+                return;
+
+            for (int i = connectedPlayers.Count - 1; i >= 0; i--)
+            {
+                if (connectedPlayers[i].SteamID != steamID)
+                    continue;
+
+                DestroyRow(connectedPlayers[i]);
+                connectedPlayers.RemoveAt(i);
+                RebuildRows();
+                CoopMod.Logger.LogInfo(
+                    $"Player removed from in-game list for Steam ID: {steamID}");
+                return;
+            }
+        }
+
         public void ClearPlayers()
         {
             foreach (var player in connectedPlayers)
@@ -152,11 +171,17 @@ namespace GraveyardKeeperCoop.UI
 
         private void Update()
         {
-            if (Time.realtimeSinceStartup < nextPingRefreshAt)
-                return;
-
-            nextPingRefreshAt = Time.realtimeSinceStartup + 1f;
-            UpdatePingLabels();
+            long __hotSection = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            try
+            {
+                if (Time.realtimeSinceStartup < nextPingRefreshAt)
+                    return;
+    
+                nextPingRefreshAt = Time.realtimeSinceStartup + 1f;
+                UpdatePingLabels();
+            
+            }
+            finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("Hot.PlayerListPanel", __hotSection); }
         }
 
         private void RebuildRows()
@@ -306,7 +331,13 @@ namespace GraveyardKeeperCoop.UI
             bool pending;
             int pingMs;
             if (!indicator.TryGetPing(steamID, out pingMs, out pending))
-                return pending ? "[B8B8C6]...[-]" : "[B8B8C6]-- ms[-]";
+            {
+                if (indicator.IsStalled(steamID))
+                    return "[FF5252]stalled[-]";
+                return pending
+                    ? "[B8B8C6]measuring[-]"
+                    : "[B8B8C6]no reply[-]";
+            }
 
             return $"{GetPingColorTag(pingMs)}{PingIndicator.FormatPingText(pingMs)}[-]";
         }

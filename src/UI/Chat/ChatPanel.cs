@@ -1,5 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
+using ChatMessageKind = GraveyardKeeperCoop.Utils.ChatMessageKind;
+using ChatMessageRecord = GraveyardKeeperCoop.Utils.ChatMessageRecord;
+using PlayerIdentificationColors = GraveyardKeeperCoop.Multiplayer.PlayerIdentificationColors;
+using PlayerIdentificationRgb = GraveyardKeeperCoop.Multiplayer.PlayerIdentificationRgb;
 
 namespace GraveyardKeeperCoop.UI
 {
@@ -12,7 +16,15 @@ namespace GraveyardKeeperCoop.UI
         private UIPanel scrollPanel;
         private GameObject labelContainer;
         private BoxCollider scrollCollider;
-        private List<string> chatMessages = new List<string>();
+        // Records, not strings: each line keeps the sender it was stored with.
+        private List<ChatMessageRecord> chatMessages = new List<ChatMessageRecord>();
+        // The sender's outline tone at the moment each record was added (null
+        // when it had none), kept in step with chatMessages: existing lines
+        // keep the presentation they were written with.
+        private List<string> chatOutlines = new List<string>();
+        // Draws the label through the sender-only outline mask shared with the
+        // in-game overlay.
+        private ChatHistoryRenderer historyRenderer;
         private const int MAX_CHAT_MESSAGES = 50; // Increased since we have scrolling
         private int maxVisibleLines = 10;
         private int wrapCharsPerLine = 45;
@@ -76,6 +88,14 @@ namespace GraveyardKeeperCoop.UI
             chatLabel.enabled = true;
             
             chatLabel.transform.localPosition = new Vector3(contentX, contentTopY, 0);
+
+            // The mask is a disabled companion in the same clip panel. Only the
+            // lines that fit are ever handed to the renderer, so it needs no
+            // off-viewport culling of its own.
+            var maskGO = NGUITools.AddChild(labelContainer);
+            maskGO.name = "ChatSenderOutlineMask";
+            historyRenderer = new ChatHistoryRenderer(
+                chatLabel, maskGO.AddComponent<UILabel>(), float.MinValue, float.MaxValue);
             
             // Wait for next frame to get accurate screen positions
             CoopMod.Instance.StartCoroutine(LogPositionsNextFrame());
@@ -189,7 +209,7 @@ namespace GraveyardKeeperCoop.UI
                         if (!mouseInPanel)
                             return;
 
-                        List<string> lines = BuildDisplayLines();
+                        List<ChatHistoryEntry> lines = BuildDisplayLines();
                         int maxOffset = Mathf.Max(0, lines.Count - renderedVisibleLineCapacity);
                         if (maxOffset <= 0)
                             return;
@@ -209,13 +229,25 @@ namespace GraveyardKeeperCoop.UI
         
         public void AddMessage(string message)
         {
+            // Text-only callers carry no sender; the line stays unattributed.
+            AddMessage(ChatMessageRecord.FromLegacy(message));
+        }
+
+        public void AddMessage(ChatMessageRecord record)
+        {
+            if (record == null)
+                return;
+
+            string message = record.LegacyText;
             CoopMod.Logger.LogDebug($"[ChatPanel] AddMessage called: '{message}'");
             CoopMod.Logger.LogDebug($"[ChatPanel] Current message count before add: {chatMessages.Count}");
             
-            chatMessages.Add(message);
+            chatMessages.Add(record);
+            chatOutlines.Add(SnapshotOutline(record));
             if (chatMessages.Count > MAX_CHAT_MESSAGES)
             {
                 chatMessages.RemoveAt(0);
+                chatOutlines.RemoveAt(0);
             }
             
             CoopMod.Logger.LogDebug($"[ChatPanel] Message count after add: {chatMessages.Count}");
@@ -229,6 +261,7 @@ namespace GraveyardKeeperCoop.UI
         {
             CoopMod.Logger.LogDebug($"[ChatPanel] ClearMessages called! Was {chatMessages.Count} messages");
             chatMessages.Clear();
+            chatOutlines.Clear();
             scrollLineOffset = 0;
             UpdateDisplay(scrollToBottom: false);
             CoopMod.Logger.LogDebug($"[ChatPanel] Messages cleared, now {chatMessages.Count}");
@@ -238,13 +271,13 @@ namespace GraveyardKeeperCoop.UI
         
         private void UpdateDisplay(bool scrollToBottom = false)
         {
-            if (chatLabel == null)
+            if (chatLabel == null || historyRenderer == null)
             {
                 CoopMod.Logger.LogWarning("UpdateDisplay: chatLabel is null!");
                 return;
             }
 
-            List<string> lines = BuildDisplayLines();
+            List<ChatHistoryEntry> lines = BuildDisplayLines();
             int visibleLineCapacity = Mathf.Clamp(renderedVisibleLineCapacity, 1, maxVisibleLines);
             int maxOffset = Mathf.Max(0, lines.Count - visibleLineCapacity);
             scrollLineOffset = scrollToBottom ? 0 : Mathf.Clamp(scrollLineOffset, 0, maxOffset);
@@ -287,62 +320,41 @@ namespace GraveyardKeeperCoop.UI
                 $"scrollOffset={scrollLineOffset}, labelHeight={chatLabel.height}, topY={activeTopY}");
         }
 
-        private void SetVisibleLines(List<string> lines, int start, int end)
+        private void SetVisibleLines(List<ChatHistoryEntry> lines, int start, int end)
         {
             int count = Mathf.Max(0, end - start);
-            string[] visibleLines = new string[count];
-            for (int i = 0; i < count; i++)
-            {
-                visibleLines[i] = lines[start + i];
-            }
-
-            chatLabel.text = string.Join("\n", visibleLines);
+            // One entry per wrapped line: the renderer joins them exactly as the
+            // single label did, and writes the matching sender-only mask.
+            historyRenderer.SetEntries(lines.GetRange(start, count));
         }
 
-        private List<string> BuildDisplayLines()
+        private List<ChatHistoryEntry> BuildDisplayLines()
         {
-            List<string> lines = new List<string>();
-            foreach (var msg in chatMessages)
+            List<ChatHistoryEntry> lines = new List<ChatHistoryEntry>();
+            for (int i = 0; i < chatMessages.Count; i++)
             {
-                string wrappedMsg = WrapText(msg, wrapCharsPerLine);
+                ChatMessageRecord record = chatMessages[i];
+                // ChatRecordMarkup colours a player line from its record, and
+                // keeps the legacy markup for system and unattributed lines.
+                string wrappedMsg = WrapText(ChatRecordMarkup.WrapSource(record), wrapCharsPerLine);
                 string[] wrappedLines = wrappedMsg.Split('\n');
-
-                if (wrappedMsg.StartsWith("[System]"))
-                {
-                    for (int i = 0; i < wrappedLines.Length; i++)
-                    {
-                        string line = wrappedLines[i];
-                        if (i == 0)
-                        {
-                            string body = line.Length > 8 ? line.Substring(8).TrimStart() : "";
-                            lines.Add($"[DFAA6C][System][-] [A4A2AC]{body}[-]");
-                        }
-                        else
-                        {
-                            lines.Add($"[A4A2AC]{line}[-]");
-                        }
-                    }
-                }
-                else
-                {
-                    foreach (string line in wrappedLines)
-                    {
-                        int colonIndex = line.IndexOf(':');
-                        if (colonIndex > 0)
-                        {
-                            string username = line.Substring(0, colonIndex);
-                            string messageBody = line.Substring(colonIndex);
-                            lines.Add($"[DFAA6C]{username}[-][A4A2AC]{messageBody}[-]");
-                        }
-                        else
-                        {
-                            lines.Add($"[A4A2AC]{line}[-]");
-                        }
-                    }
-                }
+                ChatRecordMarkup.AppendLobbyEntries(record, chatOutlines[i], wrappedLines, lines);
             }
 
             return lines;
+        }
+
+        /// <summary>
+        /// The outline tone comes from the Steam ID retained with the record,
+        /// never from the name shown in the line: two players may share a name.
+        /// </summary>
+        private static string SnapshotOutline(ChatMessageRecord record)
+        {
+            return record.Kind == ChatMessageKind.Player &&
+                PlayerIdentificationColors.TryGetOutlineRgb(
+                    record.SenderSteamId, out PlayerIdentificationRgb outline)
+                ? outline.ToHexRgb()
+                : null;
         }
         
         /// <summary>

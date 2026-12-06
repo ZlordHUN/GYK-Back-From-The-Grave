@@ -53,71 +53,77 @@ namespace GraveyardKeeperCoop.UI
         /// </summary>
         private void Update()
         {
-            // Check for resolution changes and reposition button
-            if (hasCreatedButton && chatButtonObject != null && cachedHud != null)
+            long __hotSection = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            try
             {
-                if (Screen.width != lastScreenWidth || Screen.height != lastScreenHeight)
+                // Check for resolution changes and reposition button
+                if (hasCreatedButton && chatButtonObject != null && cachedHud != null)
                 {
-                    CoopMod.Logger.LogInfo($"[InGameChat] Resolution changed from {lastScreenWidth}x{lastScreenHeight} to {Screen.width}x{Screen.height}");
-                    RepositionChatButton(cachedHud);
-                    lastScreenWidth = Screen.width;
-                    lastScreenHeight = Screen.height;
+                    if (Screen.width != lastScreenWidth || Screen.height != lastScreenHeight)
+                    {
+                        CoopMod.Logger.LogInfo($"[InGameChat] Resolution changed from {lastScreenWidth}x{lastScreenHeight} to {Screen.width}x{Screen.height}");
+                        RepositionChatButton(cachedHud);
+                        lastScreenWidth = Screen.width;
+                        lastScreenHeight = Screen.height;
+                    }
                 }
+    
+                // Hide button if local co-op is enabled
+                if (hasCreatedButton && chatButtonObject != null)
+                {
+                    var localCoopManager = LocalCoopManager.Instance;
+                    bool shouldShow = localCoopManager == null || !localCoopManager.IsLocalCoopEnabled;
+    
+                    if (chatButtonObject.activeSelf != shouldShow)
+                    {
+                        chatButtonObject.SetActive(shouldShow);
+                        CoopMod.Logger.LogInfo($"[InGameChat] Chat button visibility changed: {shouldShow}");
+                    }
+                }
+    
+                // Manual click detection for chat button
+                if (hasCreatedButton && chatButtonWidget != null && Input.GetMouseButtonDown(0))
+                {
+                    // Re-find camera if it's null (might have been destroyed)
+                    if (uiCamera == null)
+                    {
+                        uiCamera = NGUITools.FindCameraForLayer(13);
+                        if (uiCamera == null) return;
+                    }
+    
+                    Vector3 mousePos = Input.mousePosition;
+                    Vector3[] corners = chatButtonWidget.worldCorners;
+                    Vector2 min = uiCamera.WorldToScreenPoint(corners[0]);
+                    Vector2 max = uiCamera.WorldToScreenPoint(corners[2]);
+    
+                    if (mousePos.x >= min.x && mousePos.x <= max.x &&
+                        mousePos.y >= min.y && mousePos.y <= max.y)
+                    {
+                        OnChatButtonClicked();
+                        return; // Exit early since we handled the click
+                    }
+                }
+    
+                // If button already created, nothing more to do
+                if (hasCreatedButton)
+                    return;
+    
+                // Only check every CHECK_INTERVAL frames to minimize performance impact
+                framesSinceLastCheck++;
+                if (framesSinceLastCheck < CHECK_INTERVAL)
+                    return;
+    
+                framesSinceLastCheck = 0;
+    
+                // Check if we're in-game
+                if (!IsInGame())
+                    return;
+    
+                // Try to create button
+                TryCreateButton();
+            
             }
-
-            // Hide button if local co-op is enabled
-            if (hasCreatedButton && chatButtonObject != null)
-            {
-                var localCoopManager = LocalCoopManager.Instance;
-                bool shouldShow = localCoopManager == null || !localCoopManager.IsLocalCoopEnabled;
-
-                if (chatButtonObject.activeSelf != shouldShow)
-                {
-                    chatButtonObject.SetActive(shouldShow);
-                    CoopMod.Logger.LogInfo($"[InGameChat] Chat button visibility changed: {shouldShow}");
-                }
-            }
-
-            // Manual click detection for chat button
-            if (hasCreatedButton && chatButtonWidget != null && Input.GetMouseButtonDown(0))
-            {
-                // Re-find camera if it's null (might have been destroyed)
-                if (uiCamera == null)
-                {
-                    uiCamera = NGUITools.FindCameraForLayer(13);
-                    if (uiCamera == null) return;
-                }
-
-                Vector3 mousePos = Input.mousePosition;
-                Vector3[] corners = chatButtonWidget.worldCorners;
-                Vector2 min = uiCamera.WorldToScreenPoint(corners[0]);
-                Vector2 max = uiCamera.WorldToScreenPoint(corners[2]);
-
-                if (mousePos.x >= min.x && mousePos.x <= max.x &&
-                    mousePos.y >= min.y && mousePos.y <= max.y)
-                {
-                    OnChatButtonClicked();
-                    return; // Exit early since we handled the click
-                }
-            }
-
-            // If button already created, nothing more to do
-            if (hasCreatedButton)
-                return;
-
-            // Only check every CHECK_INTERVAL frames to minimize performance impact
-            framesSinceLastCheck++;
-            if (framesSinceLastCheck < CHECK_INTERVAL)
-                return;
-
-            framesSinceLastCheck = 0;
-
-            // Check if we're in-game
-            if (!IsInGame())
-                return;
-
-            // Try to create button
-            TryCreateButton();
+            finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("Hot.InGameChatOverlay", __hotSection); }
         }
 
         /// <summary>
@@ -334,8 +340,10 @@ namespace GraveyardKeeperCoop.UI
                 hasCreatedButton = false;
             }
 
-            // Leave lobby if we're in one
-            if (SteamLobbyManager.Instance != null && SteamLobbyManager.Instance.IsInLobby)
+            // Leave lobby if we're in one; a host loading another save for its
+            // party keeps it for the members to come back to.
+            if (!PartyReload.HostKeepsLobbyOnExit &&
+                SteamLobbyManager.Instance != null && SteamLobbyManager.Instance.IsInLobby)
             {
                 CoopMod.Logger.LogInfo("[InGameChat] Leaving lobby on return to menu");
                 SteamLobbyManager.Instance.LeaveLobby();

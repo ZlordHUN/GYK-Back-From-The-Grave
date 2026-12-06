@@ -1,4 +1,6 @@
 using HarmonyLib;
+using System.Collections.Generic;
+using System.Reflection.Emit;
 using UnityEngine;
 
 namespace GraveyardKeeperCoop.Patches
@@ -51,6 +53,25 @@ namespace GraveyardKeeperCoop.Patches
         {
             private static long __start;
 
+            [HarmonyTranspiler]
+            public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            {
+                // Vanilla assigns vSyncCount=1 every Update. Rewriting only that
+                // call avoids toggling the driver setting twice per frame while
+                // the explicit user override is enabled.
+                var setter = AccessTools.PropertySetter(typeof(QualitySettings), nameof(QualitySettings.vSyncCount));
+                var replacement = AccessTools.Method(typeof(PerformanceSmoothingPatches), nameof(ApplyVanillaVSync));
+                foreach (var instruction in instructions)
+                {
+                    if (instruction.Calls(setter))
+                    {
+                        instruction.opcode = OpCodes.Call;
+                        instruction.operand = replacement;
+                    }
+                    yield return instruction;
+                }
+            }
+
             [HarmonyPrefix]
             public static void Prefix()
             {
@@ -67,6 +88,13 @@ namespace GraveyardKeeperCoop.Patches
                 }
                 ApplyConfiguredFramePacing(forceLog: false);
             }
+        }
+
+        private static void ApplyVanillaVSync(int value)
+        {
+            int desired = ModConfig.OverrideFramePacing?.Value == true ? 0 : value;
+            if (QualitySettings.vSyncCount != desired)
+                QualitySettings.vSyncCount = desired;
         }
 
         private static void ApplyLocalPlayerInterpolation(WorldGameObject player)
@@ -126,7 +154,7 @@ namespace GraveyardKeeperCoop.Patches
                 Application.targetFrameRate = targetFrameRate;
             }
 
-            if (forceLog || needsApply || lastAppliedVSyncCount != 0 || lastAppliedTargetFrameRate != targetFrameRate)
+            if (forceLog || lastAppliedVSyncCount != 0 || lastAppliedTargetFrameRate != targetFrameRate)
             {
                 lastAppliedVSyncCount = 0;
                 lastAppliedTargetFrameRate = targetFrameRate;

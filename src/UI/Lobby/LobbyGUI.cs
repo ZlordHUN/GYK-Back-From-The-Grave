@@ -12,7 +12,7 @@ namespace GraveyardKeeperCoop.UI
     /// <summary>
     /// Lobby GUI - Created by cloning SaveSlotsMenuGUI for proper rendering
     /// </summary>
-    public class LobbyGUI : BaseMenuGUI
+    public partial class LobbyGUI : BaseMenuGUI
     {
         private static LobbyGUI _instance;
         public static LobbyGUI Instance => _instance;
@@ -31,6 +31,8 @@ namespace GraveyardKeeperCoop.UI
         private bool isHost = false;
         // Track local ready state for button text
         private bool isLocalReady = false;
+        private bool pendingRunningGameJoin;
+        private float nextLobbyStatusRefreshAt;
         // Label reference for dynamic button text
         private UILabel startButtonLabel;
 
@@ -55,6 +57,9 @@ namespace GraveyardKeeperCoop.UI
         private GamepadNavigationItem startNavigationItem;
         private GamepadNavigationItem keepersNavigationItem;
         private GamepadNavigationItem inviteNavigationItem;
+        private GameObject showLobbyIdButtonObj;
+        private UIWidget showLobbyIdButtonWidget;
+        private GamepadNavigationItem showLobbyIdNavigationItem;
         private ChatInputPanel chatInputPanel;
         private Coroutine pendingResolutionLayoutRefresh;
         private int appliedLayoutWidth = -1;
@@ -195,6 +200,8 @@ namespace GraveyardKeeperCoop.UI
         private static readonly LobbyResolutionLayout[] ResolutionLayouts =
         {
             CreateCompactResolutionLayout("SteamDeck1280x800", 1280, 800, 0.94f, 12f),
+            // 720p: the 900p entry scaled by 720 / 900, as the game scales its own GUIs below 900 pixels tall.
+            CreateCompactResolutionLayout("1280x720", 1280, 720, 0.752f),
             CreateCompactResolutionLayout("1366x768", 1366, 768, 0.90f, 12f),
             CreateCompactResolutionLayout("1440x900", 1440, 900, 0.94f),
             CreateCompactResolutionLayout("1600x900", 1600, 900, 0.94f),
@@ -401,7 +408,16 @@ namespace GraveyardKeeperCoop.UI
         private void OnDestroy()
         {
             CoopMod.Logger.LogWarning($"[LobbyGUI] OnDestroy called! Clearing _instance. Was: {(_instance != null ? "not null" : "null")}");
+            OnHostStartLobbyDestroyed(this);
             UnsubscribeLobbyKick();
+            if (pendingRunningGameJoin)
+                Network.SteamP2PManager.Instance?.CancelPendingRunningGameJoin();
+            if (Network.SteamP2PManager.Instance != null)
+            {
+                Network.SteamP2PManager.Instance.OnGameStartReceived -= OnGameStartReceived;
+                Network.SteamP2PManager.Instance.OnRunningGameJoinResolved -=
+                    OnRunningGameJoinResolved;
+            }
             if (saveSelectorPanel != null)
             {
                 saveSelectorPanel.OnSlotSelected -= OnSaveSlotSelected;
@@ -1116,6 +1132,20 @@ namespace GraveyardKeeperCoop.UI
             ApplyTransform(startButtonObj, layout.StartButtonPosition, Vector3.one);
             ApplyTransform(keepersButtonObj, layout.KeepersButtonPosition, Vector3.one);
             ApplyTransform(inviteButtonObj, layout.InviteButtonPosition, Vector3.one);
+            if (showLobbyIdButtonObj != null)
+            {
+                showLobbyIdButtonObj.SetActive(isHost);
+                ApplyTransform(showLobbyIdButtonObj,
+                    layout.InviteButtonPosition + new Vector3(85f, 0f, 0f), Vector3.one);
+                if (isHost)
+                {
+                    ApplyTransform(keepersButtonObj,
+                        layout.KeepersButtonPosition - new Vector3(70f, 0f, 0f), Vector3.one);
+                    ApplyTransform(inviteButtonObj,
+                        layout.InviteButtonPosition - new Vector3(70f, 0f, 0f), Vector3.one);
+                }
+                ConfigureGamepadNavigation();
+            }
 
             if (playerListPanel != null)
             {
@@ -1287,9 +1317,12 @@ namespace GraveyardKeeperCoop.UI
                 string playerName = SteamHelper.GetLocalPlayerName();
                 string formattedMessage = $"{playerName}: {message}";
                 
-                // Add to centralized chat manager (will sync to both lobby and in-game chat)
-                ChatManager.AddMessage(formattedMessage);
-                
+                // Add to centralized chat manager (will sync to both lobby and in-game chat).
+                // The local Steam ID is retained with the line; without Steam the
+                // line is stored as plain text, exactly as before.
+                ulong localSteamId = SteamManager.Initialized ? SteamUser.GetSteamID().m_SteamID : 0UL;
+                ChatManager.AddPlayerMessage(localSteamId, playerName, message);
+
                 // Broadcast to other players in the lobby
                 LobbyChatSync.BroadcastChatMessage(formattedMessage);
             }
@@ -1440,6 +1473,25 @@ namespace GraveyardKeeperCoop.UI
             }
 
             inviteButtonObj = inviteObj;
+            showLobbyIdButtonObj = Object.Instantiate(inviteObj, parent);
+            showLobbyIdButtonObj.name = "btn_show_lobby_id";
+            // Destroy is deferred: cloning the invite visual in this same frame
+            // can still copy its native click components. Retire those too.
+            foreach (var button in showLobbyIdButtonObj.GetComponentsInChildren<DialogButtonGUI>(true))
+                Object.Destroy(button);
+            foreach (var button in showLobbyIdButtonObj.GetComponentsInChildren<UIButton>(true))
+                Object.Destroy(button);
+            var idLabel = showLobbyIdButtonObj.GetComponentInChildren<UILabel>(true);
+            if (idLabel != null)
+            {
+                idLabel.text = "Show Lobby Code";
+                idLabel.overflowMethod = UILabel.Overflow.ResizeFreely;
+            }
+            showLobbyIdButtonWidget = showLobbyIdButtonObj.GetComponent<UIWidget>() ??
+                                      showLobbyIdButtonObj.GetComponentInChildren<UIWidget>(true);
+            if (showLobbyIdButtonWidget != null)
+                showLobbyIdButtonWidget.width = Mathf.Max(showLobbyIdButtonWidget.width, 192);
+            showLobbyIdNavigationItem = ConfigureControllerButton(showLobbyIdButtonObj, OnShowLobbyIdPressed);
             backNavigationItem = ConfigureControllerButton(backButtonObj, OnBackPressed);
             startNavigationItem = ConfigureControllerButton(
                 startButtonObj,
@@ -1515,6 +1567,18 @@ namespace GraveyardKeeperCoop.UI
             inviteNavigationItem.SetCustomDirectionItem(keepersNavigationItem, Direction.Left);
             inviteNavigationItem.SetCustomDirectionItem(startNavigationItem, Direction.Right);
 
+            if (showLobbyIdNavigationItem != null)
+            {
+                showLobbyIdNavigationItem.active = isHost;
+                if (isHost)
+                {
+                    inviteNavigationItem.SetCustomDirectionItem(showLobbyIdNavigationItem, Direction.Right);
+                    showLobbyIdNavigationItem.SetCustomDirectionItem(inviteNavigationItem, Direction.Left);
+                    showLobbyIdNavigationItem.SetCustomDirectionItem(keepersNavigationItem, Direction.Right);
+                    showLobbyIdNavigationItem.SetCustomDirectionItem(startNavigationItem, Direction.Down);
+                }
+            }
+
             backNavigationItem.active = true;
             backNavigationItem.SetCustomDirectionItem(lastSlot ?? keepersNavigationItem, Direction.Up);
             backNavigationItem.SetCustomDirectionItem(startNavigationItem, Direction.Right);
@@ -1537,8 +1601,34 @@ namespace GraveyardKeeperCoop.UI
 
         private new void Update()
         {
+            // While a reload for the whole party runs, the screen is hidden
+            // under the loading screen and takes no input.
+            bool veiled = is_shown && Network.PartyReload.VeilsLobby;
+            ApplyPartyReloadVeil(veiled);
+            if (veiled)
+            {
+                if (GUIElements.me?.dialog?.is_shown != true)
+                    RefreshHostStartNewcomerCache();
+                return;
+            }
+
             // Call base Update first
             base.Update();
+
+            if (GUIElements.me?.dialog?.is_shown == true)
+                return;
+
+            // Newcomer detection only depends on the lobby roster and the
+            // selected campaign, so keep its result warm while the host waits.
+            RefreshHostStartNewcomerCache();
+
+            if (is_shown && !isHost &&
+                Time.realtimeSinceStartup >= nextLobbyStatusRefreshAt)
+            {
+                nextLobbyStatusRefreshAt = Time.realtimeSinceStartup + 0.5f;
+                isLocalReady = LobbyReadySystem.IsLocalPlayerReady();
+                UpdateStartButtonText();
+            }
 
             if (is_shown && gameObject.activeInHierarchy &&
                 (Screen.width != appliedLayoutWidth || Screen.height != appliedLayoutHeight) &&
@@ -1565,6 +1655,20 @@ namespace GraveyardKeeperCoop.UI
             if (Input.GetMouseButtonDown(0) && uiCamera != null)
             {
                 Vector3 mousePos = Input.mousePosition;
+
+                if (isHost && showLobbyIdButtonWidget != null &&
+                    showLobbyIdButtonObj.activeInHierarchy)
+                {
+                    Vector3[] corners = showLobbyIdButtonWidget.worldCorners;
+                    Vector2 min = uiCamera.WorldToScreenPoint(corners[0]);
+                    Vector2 max = uiCamera.WorldToScreenPoint(corners[2]);
+                    if (mousePos.x >= Mathf.Min(min.x, max.x) && mousePos.x <= Mathf.Max(min.x, max.x) &&
+                        mousePos.y >= Mathf.Min(min.y, max.y) && mousePos.y <= Mathf.Max(min.y, max.y))
+                    {
+                        OnShowLobbyIdPressed();
+                        return;
+                    }
+                }
                 
                 // Check Back button click
                 if (backButtonWidget != null)
@@ -1603,6 +1707,9 @@ namespace GraveyardKeeperCoop.UI
                         mousePos.y >= minY && mousePos.y <= maxY)
                     {
                         CoopMod.Logger.LogInfo("Start button clicked!");
+                        // Start/Ready opens no window, so nothing else plays a
+                        // sound for it; use the game's own button click.
+                        Sounds.OnGUIClick();
                         OnStartPressed();
                         return;
                     }
@@ -1655,6 +1762,8 @@ namespace GraveyardKeeperCoop.UI
         private void OnBackPressed()
         {
             CoopMod.Logger.LogInfo("[UI] Back button pressed - leaving lobby");
+            Network.SteamP2PManager.Instance?.CancelPendingRunningGameJoin();
+            pendingRunningGameJoin = false;
             
             // Leave the Steam lobby
             if (Network.SteamLobbyManager.Instance != null && Network.SteamLobbyManager.Instance.IsInLobby)
@@ -1683,6 +1792,8 @@ namespace GraveyardKeeperCoop.UI
             if (Network.SteamP2PManager.Instance != null)
             {
                 Network.SteamP2PManager.Instance.OnGameStartReceived -= OnGameStartReceived;
+                Network.SteamP2PManager.Instance.OnRunningGameJoinResolved -=
+                    OnRunningGameJoinResolved;
             }
             
             // Mark multiplayer session as inactive
@@ -1716,7 +1827,38 @@ namespace GraveyardKeeperCoop.UI
             // If we're a client, this button toggles ready state
             if (!isHost)
             {
-                OnReadyPressed();
+                if (pendingRunningGameJoin)
+                    return;
+
+                isLocalReady = LobbyReadySystem.IsLocalPlayerReady();
+                if (!Network.SteamLobbyManager.IsRunningGameStatus(
+                        Network.SteamLobbyManager.Instance?.GetLobbyData("status")))
+                {
+                    OnReadyPressed();
+                    return;
+                }
+
+                if (!isLocalReady)
+                {
+                    OnReadyPressed();
+                    return;
+                }
+
+                pendingRunningGameJoin = true;
+                UpdateStartButtonText();
+                // Ensure the host observes Ready before this request on the
+                // same reliable ordered lane, including when the first Ready
+                // arrived while host-side admission was still deferred.
+                LobbyReadySystem.ReannounceLocalReadyState();
+                bool requestSent =
+                    Network.SteamP2PManager.Instance?.RequestRunningGameJoin() == true;
+                if (!requestSent && pendingRunningGameJoin)
+                    pendingRunningGameJoin = false;
+                if (!requestSent)
+                    ChatManager.AddMessage(
+                        "[System] Could not request a running-game join yet. " +
+                        "Please wait and try again.");
+                UpdateStartButtonText();
                 return;
             }
             
@@ -1726,7 +1868,7 @@ namespace GraveyardKeeperCoop.UI
             // If host is alone, just start the game
             if (totalCount <= 1)
             {
-                OnHostStartGame();
+                RunHostStartWithReceiptScope();
                 return;
             }
             
@@ -1741,7 +1883,7 @@ namespace GraveyardKeeperCoop.UI
             // Host is ready - check if all players are ready to start
             if (LobbyReadySystem.CheckAllPlayersReady())
             {
-                OnHostStartGame();
+                RunHostStartWithReceiptScope();
             }
             else
             {
@@ -1766,278 +1908,38 @@ namespace GraveyardKeeperCoop.UI
             UpdateStartButtonText();
         }
         
-        /// <summary>
-        /// Called when the host clicks Start Game
-        /// </summary>
-        private void OnHostStartGame()
-        {
-            CoopMod.Logger.LogInfo("[UI] Host starting game...");
-            
-            int totalCount = Network.SteamLobbyManager.Instance?.GetLobbyMemberCount() ?? 0;
-            
-            // Mark that we're loading a game in multiplayer context
-            MainMenuPatches.IsMultiplayerSaveMode = true;
-            
-            // If there are other players, check if all are ready
-            if (totalCount > 1 && !LobbyReadySystem.CheckAllPlayersReady())
-            {
-                int readyCount = LobbyReadySystem.GetReadyPlayerCount();
-                ChatManager.AddMessage($"[System] Waiting for players to ready up ({readyCount}/{totalCount} ready)");
-                return;
-            }
-            
-            // Check if a save slot is selected
-            if (saveSelectorPanel != null)
-            {
-                if (!saveSelectorPanel.HasSelection())
-                {
-                    ChatManager.AddMessage("[System] Please select a save slot first!");
-                    return;
-                }
-
-                var selectedSlot = saveSelectorPanel.GetSelectedSlot();
-                string saveSlotName = selectedSlot?.real_time ?? "NEW_GAME";
-                CoopMod.Logger.LogInfo($"[UI] Selected save slot: {saveSlotName}");
-
-                // Advertise that this lobby has transitioned into a joinable running game.
-                Network.SteamLobbyManager.Instance?.MarkGameRunning();
-                
-                // Store the save slot for transfer to clients
-                if (selectedSlot != null && totalCount > 1)
-                {
-                    Multiplayer.SaveTransferManager.SetHostSaveSlot(selectedSlot);
-                }
-                
-                // Start game load sync if multiplayer
-                if (totalCount > 1)
-                {
-                    CoopMod.Logger.LogInfo("[UI] Starting GameLoadSync for multiplayer");
-                    Multiplayer.GameLoadSync.Instance?.StartWaitingForPlayers(totalCount);
-                    if (selectedSlot != null)
-                        Multiplayer.GameLoadSync.Instance?.NotifyHostSaveTransferStarted();
-                }
-                
-                // Broadcast game start to all clients before starting
-                if (totalCount > 1)
-                {
-                    CoopMod.Logger.LogInfo("[UI] Broadcasting GAME_START to all clients");
-                    Network.SteamP2PManager.Instance?.BroadcastGameStart(saveSlotName);
-                }
-                
-                // Hide the lobby first
-                Hide(false);
-                
-                // Open the SaveSlotsMenuGUI which will handle the game start
-                if (GUIElements.me != null && GUIElements.me.saves != null)
-                {
-                    CoopMod.Logger.LogInfo("[UI] Triggering game start via SaveSlotsMenuGUI");
-                    
-                    // Open the saves menu first (this initializes it)
-                    GUIElements.me.saves.Open();
-                    
-                    // Immediately trigger the save slot selection
-                    if (selectedSlot != null)
-                    {
-                        CoopMod.Logger.LogInfo($"[UI] Starting game with existing save: {selectedSlot.real_time}");
-                        GUIElements.me.saves.OnSelectSlotPressed(selectedSlot);
-                    }
-                    else
-                    {
-                        CoopMod.Logger.LogInfo("[UI] Starting new game");
-                        // Pass null to start a new game
-                        GUIElements.me.saves.OnSelectSlotPressed(null);
-                    }
-                }
-                else
-                {
-                    CoopMod.Logger.LogError("[UI] GUIElements.me.saves is null!");
-                }
-            }
-            else
-            {
-                CoopMod.Logger.LogWarning("[UI] Save selector panel not available");
-                ChatManager.AddMessage("[System] Please select a save slot first!");
-            }
-        }
-        
-        /// <summary>
-        /// Called when the client receives GAME_START from the host
-        /// </summary>
-        private void OnGameStartReceived(CSteamID hostID, string saveSlotName)
-        {
-            CoopMod.Logger.LogInfo($"[UI] Received GAME_START from host! Save slot: {saveSlotName}");
-            CharacterCustomizationGUI.Instance?.CloseForLobbyTransition();
-            
-            // Get total player count for sync
-            int totalCount = Network.SteamLobbyManager.Instance?.GetLobbyMemberCount() ?? 2;
-
-            // Host hot-reload case: the client is already in a multiplayer game session.
-            // Tear down coop state now so that when our player respawns after the reload,
-            // OnlineCoopManager rebuilds against the fresh world. Without this the old
-            // remote-player reference and hasActivated latch block re-activation.
-            bool alreadyInGame = MainGame.game_started;
-            if (alreadyInGame)
-            {
-                CoopMod.Logger.LogInfo("[UI] GAME_START received mid-game (host hot-reload) - tearing down coop state");
-                try
-                {
-                    Network.OnlineCoopManager.Instance?.PrepareHotReload();
-                }
-                catch (System.Exception ex)
-                {
-                    CoopMod.Logger.LogWarning($"[UI] PrepareHotReload on client failed: {ex.Message}");
-                }
-            }
-            
-            // Check if host is starting a new game
-            if (saveSlotName == "NEW_GAME")
-            {
-                CoopMod.Logger.LogInfo("[UI] Host starting NEW_GAME - client will also start new game");
-                ChatManager.AddMessage($"[System] Host is starting a new game...");
-                
-                // Hide the lobby UI
-                Hide(false);
-                
-                // Start game load sync AFTER hiding lobby but BEFORE game starts
-                // This ensures the sync is tracking before the game begins loading
-                CoopMod.Logger.LogInfo("[UI] Starting GameLoadSync for client");
-                Multiplayer.GameLoadSync.Instance?.StartWaitingForPlayers(totalCount);
-                
-                // Start a new game for client too
-                if (GUIElements.me?.saves != null)
-                {
-                    CoopMod.Logger.LogInfo("[UI] Opening SaveSlotsMenuGUI to start new game");
-                    GUIElements.me.saves.Open();
-                    CoopMod.Logger.LogInfo("[UI] Triggering OnSelectSlotPressed(null) for new game");
-                    GUIElements.me.saves.OnSelectSlotPressed(null); // null = new game
-                }
-                else
-                {
-                    CoopMod.Logger.LogError("[UI] GUIElements.me.saves is null - cannot start new game!");
-                }
-                return;
-            }
-            
-            // For existing saves, start sync tracking
-            CoopMod.Logger.LogInfo("[UI] Starting GameLoadSync for client (existing save)");
-            Multiplayer.GameLoadSync.Instance?.StartWaitingForPlayers(totalCount);
-
-            // Leave the lobby as soon as GAME_START arrives. Save transfer is the
-            // first phase of the loading screen, not a lobby-side prerequisite.
-            Hide(false);
-            Multiplayer.GameLoadSync.Instance?.BeginClientSaveTransferPresentation();
-            
-            // Show message to user
-            ChatManager.AddMessage($"[System] Host is starting the game...");
-            ChatManager.AddMessage($"[System] Requesting save data from host...");
-            
-            // Store host ID for later use
-            pendingHostID = hostID;
-            
-            // Subscribe to save transfer events
-            SubscribeToSaveTransferEvents();
-            
-            // Request save data from host
-            Multiplayer.SaveTransferManager.RequestSaveFromHost(hostID);
-        }
-
-        /// <summary>
-        /// Client path for joining a host that is already in-game. This skips the
-        /// pre-game lobby ready sync because the host is already loaded and will not
-        /// send another initial ready signal.
-        /// </summary>
-        public void JoinRunningGameFromHost(CSteamID hostID, string hostName)
-        {
-            CoopMod.Logger.LogInfo($"[UI] Joining running game hosted by {hostName} ({hostID})");
-
-            MarkMultiplayerSessionActive();
-            isHost = false;
-            isLocalReady = false;
-            pendingHostID = hostID;
-
-            LobbyReadySystem.ResetReadyStates();
-            SubscribeToGameStartReceived();
-            SubscribeToSaveTransferEvents();
-
-            if (JoinGameGUI.Instance != null && JoinGameGUI.Instance.is_shown)
-            {
-                JoinGameGUI.Instance.Hide();
-            }
-
-            if (GUIElements.me?.main_menu != null)
-            {
-                GUIElements.me.main_menu.Hide(true);
-            }
-
-            gameObject.SetActive(false);
-
-            ChatManager.AddMessage("[System] Joining running game...");
-            ChatManager.AddMessage("[System] Requesting save data from host...");
-            Multiplayer.GameLoadSync.Instance?.BeginClientSaveTransferPresentation();
-            Multiplayer.SaveTransferManager.RequestSaveFromHost(hostID);
-        }
-
         private void SubscribeToGameStartReceived()
         {
             if (Network.SteamP2PManager.Instance != null)
             {
                 Network.SteamP2PManager.Instance.OnGameStartReceived -= OnGameStartReceived;
+                Network.SteamP2PManager.Instance.OnRunningGameJoinResolved -=
+                    OnRunningGameJoinResolved;
                 Network.SteamP2PManager.Instance.OnGameStartReceived += OnGameStartReceived;
+                Network.SteamP2PManager.Instance.OnRunningGameJoinResolved +=
+                    OnRunningGameJoinResolved;
                 CoopMod.Logger.LogInfo("[UI] Subscribed to OnGameStartReceived event");
             }
         }
 
-        private void SubscribeToSaveTransferEvents()
+        private void OnRunningGameJoinResolved(
+            Network.RunningGameJoinResponse response)
         {
-            Multiplayer.SaveTransferManager.OnSaveReceived -= OnSaveDataReceived;
-            Multiplayer.SaveTransferManager.OnSaveReceived += OnSaveDataReceived;
-            Multiplayer.SaveTransferManager.OnTransferProgress -= OnSaveTransferProgress;
-            Multiplayer.SaveTransferManager.OnTransferProgress += OnSaveTransferProgress;
-            Multiplayer.SaveTransferManager.OnTransferError -= OnSaveTransferError;
-            Multiplayer.SaveTransferManager.OnTransferError += OnSaveTransferError;
-        }
-        
-        private CSteamID pendingHostID;
-        
-        private void OnSaveTransferProgress(float progress)
-        {
-            Multiplayer.GameLoadSync.Instance?.ReportClientSaveTransferProgress(progress);
+            Network.SteamLobbyManager lobby = Network.SteamLobbyManager.Instance;
+            if (response == null || !pendingRunningGameJoin ||
+                lobby?.IsInLobby != true ||
+                response.LobbyId != lobby.CurrentLobbyID.m_SteamID ||
+                response.ActorSteamId != SteamUser.GetSteamID().m_SteamID ||
+                response.HostSteamId != lobby.GetLobbyOwner().m_SteamID)
+                return;
 
-            int percent = (int)(progress * 100);
-            if (percent % 25 == 0) // Log every 25%
-            {
-                CoopMod.Logger.LogInfo($"[UI] Save transfer progress: {percent}%");
-            }
+            pendingRunningGameJoin = false;
+            if (response.Status != Network.RunningGameJoinResponseStatus.Accepted)
+                ChatManager.AddMessage("[System] " +
+                    Network.RunningGameJoinRefusal.Message(response.Status));
+            UpdateStartButtonText();
         }
-        
-        private void OnSaveTransferError(string error)
-        {
-            CoopMod.Logger.LogError($"[UI] Save transfer error: {error}");
-            ChatManager.AddMessage($"[System] Error: {error}");
-            
-            // Unsubscribe from events
-            Multiplayer.SaveTransferManager.OnSaveReceived -= OnSaveDataReceived;
-            Multiplayer.SaveTransferManager.OnTransferProgress -= OnSaveTransferProgress;
-            Multiplayer.SaveTransferManager.OnTransferError -= OnSaveTransferError;
-        }
-        
-        private void OnSaveDataReceived(SaveSlotData slotData)
-        {
-            CoopMod.Logger.LogInfo($"[UI] Save data received! Loading game: {slotData.filename_no_extension}");
-            ChatManager.AddMessage($"[System] Save received! Loading game...");
-            
-            // Unsubscribe from events
-            Multiplayer.SaveTransferManager.OnSaveReceived -= OnSaveDataReceived;
-            Multiplayer.SaveTransferManager.OnTransferProgress -= OnSaveTransferProgress;
-            Multiplayer.SaveTransferManager.OnTransferError -= OnSaveTransferError;
-            
-            // Hide the lobby UI
-            Hide(false);
-            
-            // Load the received save
-            Multiplayer.SaveTransferManager.LoadReceivedSave(slotData);
-        }
-        
+
         /// <summary>
         /// Update the start button text based on host/client and ready state
         /// </summary>
@@ -2076,9 +1978,21 @@ namespace GraveyardKeeperCoop.UI
             }
             else
             {
-                // Client button action toggles the local ready state.
-                startButtonLabel.text = isLocalReady ? "Unready" : "Ready";
-                CoopMod.Logger.LogInfo($"[UI] UpdateStartButtonText: Client, isLocalReady={isLocalReady}");
+                bool running = Network.SteamLobbyManager.IsRunningGameStatus(
+                    Network.SteamLobbyManager.Instance?.GetLobbyData("status"));
+                string desiredText = pendingRunningGameJoin
+                    ? "Requesting..."
+                    : running
+                        ? isLocalReady ? "Join Game" : "Ready"
+                        : isLocalReady ? "Unready" : "Ready";
+                if (!string.Equals(startButtonLabel.text, desiredText,
+                        System.StringComparison.Ordinal))
+                {
+                    startButtonLabel.text = desiredText;
+                    CoopMod.Logger.LogInfo(
+                        $"[UI] Client lobby action changed to '{desiredText}' " +
+                        $"(running={running}, ready={isLocalReady})");
+                }
             }
         }
         
@@ -2088,6 +2002,8 @@ namespace GraveyardKeeperCoop.UI
         private void OnPlayerReadyChanged(CSteamID playerID, bool isReady)
         {
             CoopMod.Logger.LogInfo($"[UI] Player {playerID} ready state changed to: {isReady}");
+            if (!isHost && playerID == SteamUser.GetSteamID())
+                isLocalReady = isReady;
             
             // Update the player avatar's golden outline
             if (playerListPanel != null)
@@ -2125,6 +2041,23 @@ namespace GraveyardKeeperCoop.UI
                 // Re-open lobby if creation failed
                 Open();
             }
+        }
+
+        private void OnShowLobbyIdPressed()
+        {
+            var lobby = Network.SteamLobbyManager.Instance;
+            string failure = "Create a Steam lobby before showing its code.";
+            if (lobby == null || !lobby.TryGetHostedLobbyJoinCode(out string lobbyCode, out failure))
+            {
+                GUIElements.me?.dialog?.OpenOK(failure);
+                return;
+            }
+
+            // Display only: this action must not depend on or change the OS clipboard.
+            GUIElements.me?.dialog?.OpenOK(
+                "Your Lobby Code is:\n" + lobbyCode + "\n\n" +
+                "Share this code with your players. They can enter it in Join by Code.\n" +
+                "You can stay Invisible on Steam. Private lobbies still require a Steam invite.");
         }
 
         private void OnKeepersPressed()
@@ -2282,6 +2215,8 @@ namespace GraveyardKeeperCoop.UI
             if (Network.SteamP2PManager.Instance != null)
             {
                 Network.SteamP2PManager.Instance.OnGameStartReceived -= OnGameStartReceived;
+                Network.SteamP2PManager.Instance.OnRunningGameJoinResolved -=
+                    OnRunningGameJoinResolved;
             }
 
             isMultiplayerSessionActive = false;
@@ -2347,6 +2282,7 @@ namespace GraveyardKeeperCoop.UI
 
         public override void Open()
         {
+            long timingStarted = MenuTiming.Begin();
             CoopMod.Logger.LogInfo("[UI] ========== LobbyGUI.Open() ==========");
             CoopMod.Logger.LogInfo($"[UI] SteamManager.Initialized = {SteamManager.Initialized}");
             
@@ -2388,19 +2324,152 @@ namespace GraveyardKeeperCoop.UI
             InitializeAsHost();
             ApplyResolutionLayout();
             QueueResolutionLayoutRefresh();
+            ApplyPartyReloadVeil(Network.PartyReload.VeilsLobby);
             CoopMod.Logger.LogInfo("[UI] LobbyGUI opened successfully");
+            MenuTiming.End("LobbyGUI.Open", timingStarted);
+        }
+
+        private float nextNewcomerCheckRefreshAt;
+
+        /// <summary>
+        /// Keeps the host's newcomer decision warm while it waits for players:
+        /// the roster and the selected campaign only change in the lobby. The
+        /// warmed facts are reused by exactly one later detection for the same
+        /// receipt, roster, host and file adapter; any mismatch, a refused read
+        /// or a second use takes the ordinary storage path, which re-verifies
+        /// the selected head.
+        /// </summary>
+        private void RefreshHostStartNewcomerCache()
+        {
+            if (!isHost || !is_shown || GUIElements.me == null)
+            {
+                GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CampaignNewcomerEnrollmentPublication.ClearWarmHostStartFacts();
+                return;
+            }
+            if (Time.realtimeSinceStartup < nextNewcomerCheckRefreshAt) return;
+            nextNewcomerCheckRefreshAt = Time.realtimeSinceStartup + 0.5f;
+
+            GraveyardKeeperCoop.Network.SteamLobbyManager lobby =
+                GraveyardKeeperCoop.Network.SteamLobbyManager.Instance;
+            SaveSelectorPanel selector = saveSelectorPanel;
+            if (lobby?.IsInLobby != true || selector == null)
+            {
+                GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CampaignNewcomerEnrollmentPublication.ClearWarmHostStartFacts();
+                return;
+            }
+            int count;
+            try { count = lobby.GetLobbyMemberCount(); }
+            catch
+            {
+                GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CampaignNewcomerEnrollmentPublication.ClearWarmHostStartFacts();
+                return;
+            }
+            if (count <= 1 || count > WorldEntryLoadAttempt.MaxRosterCount)
+            {
+                GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CampaignNewcomerEnrollmentPublication.ClearWarmHostStartFacts();
+                return;
+            }
+            SaveSlotData slot = selector.GetSelectedSlot();
+            if (slot == null || !GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CheckpointNativeMaterializationStore
+                    .MustUseMaterializationIndex(slot.filename_no_extension))
+            {
+                GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CampaignNewcomerEnrollmentPublication.ClearWarmHostStartFacts();
+                return;
+            }
+            string folder;
+            try
+            {
+                folder = SaveSystemPatches.NormalizeLoadFolder(
+                    PlatformSpecific.GetSaveFolder());
+            }
+            catch
+            {
+                GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CampaignNewcomerEnrollmentPublication.ClearWarmHostStartFacts();
+                return;
+            }
+            if (folder == null || !CheckpointNativeMaterializationPatches
+                    .TryGetDiscoveredReceipt(slot, folder,
+                        out GraveyardKeeperCoop.Multiplayer.Persistence
+                            .CheckpointNativeMaterializationReadReceipt receipt))
+            {
+                GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CampaignNewcomerEnrollmentPublication.ClearWarmHostStartFacts();
+                return;
+            }
+
+            ulong hostSteamId = SteamUser.GetSteamID().m_SteamID;
+            ulong[] roster = ReadLobbyRoster(lobby, count);
+            if (hostSteamId == 0UL || roster == null ||
+                System.Array.BinarySearch(roster, hostSteamId) < 0)
+            {
+                GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CampaignNewcomerEnrollmentPublication.ClearWarmHostStartFacts();
+                return;
+            }
+            GraveyardKeeperCoop.Multiplayer.Persistence.ICheckpointPublicationFiles files =
+                GraveyardKeeperCoop.Multiplayer.Persistence.CheckpointPublicationStore
+                    .DefaultFilesForAuxiliaryStores;
+            if (GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CampaignNewcomerEnrollmentPublication.HasWarmHostStartFacts(
+                        receipt, roster, hostSteamId, files))
+                return;
+            if (!GraveyardKeeperCoop.Multiplayer.Persistence
+                    .CampaignNewcomerEnrollmentPublication.TryDetectNewcomers(receipt,
+                        roster, hostSteamId, CampaignNewcomerStartPoint.TryRead, files,
+                        out GraveyardKeeperCoop.Multiplayer.Persistence
+                            .CampaignNewcomerEnrollmentPublication.NewcomerBaseFacts facts,
+                        out _))
+                return;
+            GraveyardKeeperCoop.Multiplayer.Persistence
+                .CampaignNewcomerEnrollmentPublication
+                .WarmHostStartFactsForNextDetection(
+                    receipt, roster, hostSteamId, files, facts);
+        }
+
+        private static ulong[] ReadLobbyRoster(
+            GraveyardKeeperCoop.Network.SteamLobbyManager lobby, int count)
+        {
+            var members = new HashSet<ulong>();
+            try
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    CSteamID peer = SteamMatchmaking.GetLobbyMemberByIndex(
+                        lobby.CurrentLobbyID, i);
+                    if (peer == CSteamID.Nil) return null;
+                    if (!members.Add(peer.m_SteamID)) return null;
+                }
+            }
+            catch { return null; }
+            if (members.Count != count) return null;
+            var ordered = new ulong[members.Count];
+            members.CopyTo(ordered);
+            System.Array.Sort(ordered);
+            return ordered;
         }
 
         public override void Hide(bool play_sound = true)
         {
             CoopMod.Logger.LogInfo("Hiding LobbyGUI");
-            
+
+            // A warmed newcomer decision belongs to the lobby that produced it.
+            GraveyardKeeperCoop.Multiplayer.Persistence
+                .CampaignNewcomerEnrollmentPublication.ClearWarmHostStartFacts();
+
             // Hide chat input panel
             if (chatInputPanel != null)
             {
                 chatInputPanel.SetActive(false);
             }
-            
+
+            ApplyPartyReloadVeil(false);
             base.Hide(play_sound);
         }
 
@@ -2534,8 +2603,16 @@ namespace GraveyardKeeperCoop.UI
         /// </summary>
         private void AddLocalPlayer2()
         {
+            // Owner decision 71: refuse before the player list or Player 2 is touched.
+            if (!LocalCoopOnlineMixPolicy.Allows(LocalCoopManager.CurrentOnlineMixState(), LocalCoopOnlineEntry.AddLocalPlayer2))
+            {
+                CoopMod.Logger.LogWarning("[LocalCoop] Refusing to add Player 2: online players are present.");
+                ChatManager.AddMessage("[System] " + LocalCoopOnlineMixPolicy.RefusalMessage);
+                return;
+            }
+
             CoopMod.Logger.LogInfo("[LocalCoop] Adding Player 2 to lobby...");
-            
+
             // Add Player 2 to the player list with same Steam name but (2) suffix
             if (playerListPanel != null)
             {
@@ -2565,7 +2642,27 @@ namespace GraveyardKeeperCoop.UI
                 CoopMod.Logger.LogWarning("[LobbyGUI] chatPanel is null, cannot add message!");
             }
         }
-        
+
+        /// <summary>
+        /// Adds a retained chat line with the sender identity it was stored with.
+        /// </summary>
+        public void AddChatMessage(ChatMessageRecord record)
+        {
+            if (record == null)
+                return;
+
+            CoopMod.Logger.LogInfo($"[LobbyGUI] AddChatMessage called: {record.LegacyText}");
+            CoopMod.Logger.LogInfo($"[LobbyGUI] chatPanel is {(chatPanel != null ? "not null" : "NULL")}");
+            if (chatPanel != null)
+            {
+                chatPanel.AddMessage(record);
+            }
+            else
+            {
+                CoopMod.Logger.LogWarning("[LobbyGUI] chatPanel is null, cannot add message!");
+            }
+        }
+
         public void ClearChatMessages()
         {
             if (chatPanel != null)
@@ -2578,7 +2675,16 @@ namespace GraveyardKeeperCoop.UI
         {
             CoopMod.Logger.LogInfo("[UI] ========== InitializeAsHost() ==========");
             CoopMod.Logger.LogInfo($"[UI] ModConfig.EnableLocalCoop.Value = {ModConfig.EnableLocalCoop.Value}");
-            
+
+            // Every Host Game click is a new lobby session. The cached UI is
+            // reused for speed, but the previous session's chat history and
+            // save selection must not come back with it.
+            ChatManager.ClearMessages();
+            if (saveSelectorPanel != null)
+            {
+                saveSelectorPanel.ClearSelection();
+            }
+
             // Set host flag
             isHost = true;
             isLocalReady = false;
@@ -2596,8 +2702,10 @@ namespace GraveyardKeeperCoop.UI
             LobbyReadySystem.OnPlayerReadyChanged -= OnPlayerReadyChanged;
             LobbyReadySystem.OnPlayerReadyChanged += OnPlayerReadyChanged;
             
-            // Create Steam lobby if we're not in local co-op mode
-            if (!ModConfig.EnableLocalCoop.Value)
+            // Create Steam lobby if we're not in local co-op mode. A host
+            // loading another save for its party reopens this screen over the
+            // lobby it kept, whose new session is already open.
+            if (!ModConfig.EnableLocalCoop.Value && !openOverExistingLobby)
             {
                 CoopMod.Logger.LogInfo($"[UI] Creating Steam lobby ({ModConfig.HostedSessionVisibility.Value}, max players: {ModConfig.MaxPlayers.Value})...");
                 Network.SteamLobbyManager.Instance.CreateLobby(ModConfig.MaxPlayers.Value);
@@ -2611,17 +2719,37 @@ namespace GraveyardKeeperCoop.UI
                 string localPlayerName = SteamHelper.GetLocalPlayerName();
                 CoopMod.Logger.LogInfo($"[UI] Local player name: {localPlayerName}");
                 playerListPanel.AddPlayer(localPlayerName);
+                if (openOverExistingLobby)
+                {
+                    // Anyone still in the kept lobby; players who come back
+                    // are added as they join, as in any hosted lobby.
+                    var lobbyManager = Network.SteamLobbyManager.Instance;
+                    CSteamID self = SteamUser.GetSteamID();
+                    int memberCount = lobbyManager?.GetLobbyMemberCount() ?? 0;
+                    for (int i = 0; i < memberCount; i++)
+                    {
+                        CSteamID memberID = SteamMatchmaking.GetLobbyMemberByIndex(lobbyManager.CurrentLobbyID, i);
+                        if (memberID == self || memberID == CSteamID.Nil)
+                            continue;
+                        playerListPanel.AddPlayer(SteamFriends.GetFriendPersonaName(memberID), memberID);
+                    }
+                }
             }
             
             // Update button text for host
             UpdateStartButtonText();
             
-            // Add system messages via ChatManager (don't clear - messages persist across sessions)
+            // Add system messages for this new lobby. The previous session's
+            // history was cleared at the top of this method.
             // Add appropriate messages based on whether we're using local co-op or Steam multiplayer
             if (ModConfig.EnableLocalCoop.Value)
             {
                 ChatManager.AddMessage("[System] Local Co-op Session");
                 ChatManager.AddMessage("[System] Press [A] (Xbox) or [X] (PlayStation) to add Player 2");
+            }
+            else if (openOverExistingLobby)
+            {
+                ChatManager.AddMessage("[System] Loading a save for everyone; waiting for the other players to come back...");
             }
             else
             {
@@ -2739,6 +2867,7 @@ namespace GraveyardKeeperCoop.UI
             InitializeAsClient(hostName);
             ApplyResolutionLayout();
             QueueResolutionLayoutRefresh();
+            ApplyPartyReloadVeil(Network.PartyReload.VeilsLobby);
             CoopMod.Logger.LogInfo("[UI] LobbyGUI opened as client successfully");
         }
 
@@ -2759,6 +2888,10 @@ namespace GraveyardKeeperCoop.UI
         public static void ClearMultiplayerSession()
         {
             isMultiplayerSessionActive = false;
+            if (Instance != null)
+            {
+                Instance.pendingWorldEntryAttempt = null;
+            }
             CoopMod.Logger.LogInfo("[LobbyGUI] Multiplayer session cleared");
         }
     }

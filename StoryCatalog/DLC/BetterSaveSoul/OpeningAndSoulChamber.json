@@ -1,8 +1,12 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.better-save-soul.opening-and-soul-chamber",
   "campaign": "BetterSaveSoul",
   "chapter": "EuricArrivalThroughSoulChamberOpening",
+  "playerParameters": [
+    {"key": "ev_s_s1_dropped_euric", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ev_s_s1_started", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_souls_s_s_1",
@@ -105,8 +109,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "ev_s_s1_dropped_euric", "value": 1.0 },
-        { "key": "ev_s_s1_started", "value": 1.0 }
+        { "key": "ev_s_s1_dropped_euric", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s1_started", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -124,8 +128,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "ev_s_s1_dropped_euric", "value": 1.0 },
-        { "key": "ev_s_s1_started", "value": 1.0 }
+        { "key": "ev_s_s1_dropped_euric", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s1_started", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "player", "taskId": "dlc_souls_s1", "state": "Visible" }
@@ -145,8 +149,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "ev_s_s1_dropped_euric", "value": 1.0 },
-        { "key": "ev_s_s1_started", "value": 1.0 }
+        { "key": "ev_s_s1_dropped_euric", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s1_started", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "player", "taskId": "dlc_souls_s1", "state": "Complete" },
@@ -167,8 +171,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "ev_s_s1_dropped_euric", "value": 1.0 },
-        { "key": "ev_s_s1_started", "value": 1.0 }
+        { "key": "ev_s_s1_dropped_euric", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "ev_s_s1_started", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "player", "taskId": "dlc_souls_s1", "state": "Complete" },
@@ -189,7 +193,6 @@
       "cutsceneId": "better_save_soul_meet_euric",
       "linkedQuestIds": ["dlc_souls_s_s_1"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s1",
         "ev_s_s1"
       ],
       "actors": ["initiating_player", "body_lying", "npc_euric"],
@@ -210,13 +213,35 @@
         "resume-or-converge-from-an-entered-receipt-because-the-source-sets-ev_s_s1_started-before-running-the-scene",
         "on-success-leave-the-initiator-facing-Right-and-Euric-facing-Left_as-the-source-does_and-restore-pre-scene-facing-only-on-abort",
         "restore-the-initiators-animator-camera-cinematic-state-and-control-on-success-disconnect-timeout-or-recovery"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "ev_s_s1", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_GoTo",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SpawnNPC",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "ev_s_s1"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_ask_gerry_about_euric",
       "linkedQuestIds": ["dlc_souls_s_s_1"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s2_request",
         "crafting_skull_3:@souls_s_s2_ask"
       ],
       "actors": ["initiating_player", "crafting_skull_3"],
@@ -235,13 +260,45 @@
         "treat-the-blacklisted-opening-topic-as-an-entry-prefix_not-proof-that-the-dialogue-task-and-followup-topic-committed",
         "adopt-a-pre-receipt-blacklisted-opening-topic-as-an-irreversible-legacy-entered-prefix_and-converge-the-missing-dialogue-task-and-followup-topic-tail-without-replaying-the-blacklist",
         "return-to-one-Gerry-menu-only-for-a-still-connected-initiator-with-a-live-interaction_session_otherwise-clear-that-players-interaction-state-without-blocking-shared-completion"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:@souls_s_s2_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddLocalWeatherState",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DisableGDPoint",
+          "Flow_DisablePlayerAnimation",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "crafting_skull_3"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_receive_soul_chamber_key",
       "linkedQuestIds": ["dlc_souls_s_s_1"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s2_key",
         "crafting_skull_3:@souls_s_s2_1_ask"
       ],
       "actors": ["initiating_player", "crafting_skull_3"],
@@ -264,13 +321,45 @@
         "after-a-qualified-fresh-or-legacy-paid-entered-prefix_recreate-one-authoritative-world-token-only-when-global-reconciliation-proves-it-absent-from-the-world-every-loaded-or-offline-party-inventory-and-every-in-flight-transfer_and-no-S3-entry-reservation-consumption-open-chamber-complete-or-disabled-trigger-plus-Euric-complete-legacy-post-consume-evidence-exists",
         "do-not-infer-the-payer-key-holder-or-key-consumption-from-the-early-blacklist-or-completed-Gerry-task",
         "complete-player-dlc_souls_s1_show-npc_euric-dlc_souls_s2_1_and-restore-the-initiators-animation-and-control-only-after-the-key-tail-converges"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:@souls_s_s2_1_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddLocalWeatherState",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DisableGDPoint",
+          "Flow_DisablePlayerAnimation",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "crafting_skull_3"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_open_soul_chamber",
       "linkedQuestIds": ["dlc_souls_s_s_1"],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s3",
         "ev_s_s3"
       ],
       "actors": ["initiating_player", "npc_euric", "souls_zone_wall_closed"],
@@ -299,7 +388,30 @@
         "on-success-leave-the-initiator-facing-Right_as-the-source-does_and-restore-pre-scene-facing-only-on-abort",
         "start-or-adopt-dlc_souls_zone_theme-for-each-loaded-observer-while-S3-is-live_start-it-for-a-rejoining-observer-only-at-a-live-checkpoint_and-stop-or-clear-it-per-observer-on-exit-terminal-or-terminal-rejoin",
         "restore-the-initiators-camera-cinematic-state-and-control-on-every-exit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "ev_s_s3", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DisableGDPoint",
+          "Flow_GoTo",
+          "Flow_RemoveItemFromInventory",
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "do_preparings_before_souls_zone_activation",
+          "ev_s_s3"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -379,7 +491,7 @@
       "title": "Investigate the body and meet Euric",
       "linkedQuestIds": ["dlc_souls_s_s_1"],
       "linkedTaskMilestoneIds": ["better_save_soul_euric_met"],
-      "triggerScripts": ["gykmp_story_dispatch_better_save_soul_s1", "ev_s_s1"],
+      "triggerScripts": ["ev_s_s1"],
       "triggerKeys": [
         "ev_s_s1_started",
         "ev_s_s1_1",
@@ -509,7 +621,7 @@
       "title": "Ask Gerry how to help Euric",
       "linkedQuestIds": ["dlc_souls_s_s_1"],
       "linkedTaskMilestoneIds": ["better_save_soul_gerry_supplies_requested"],
-      "triggerScripts": ["gykmp_story_dispatch_better_save_soul_s2_request"],
+      "triggerScripts": ["crafting_skull_3:@souls_s_s2_ask"],
       "triggerKeys": [
         "crafting_skull_3:@souls_s_s2_ask",
         "souls_s_s2_1",
@@ -580,7 +692,7 @@
       "title": "Give Gerry beer and river sand for the soul chamber key",
       "linkedQuestIds": ["dlc_souls_s_s_1"],
       "linkedTaskMilestoneIds": ["better_save_soul_zone_key_issued"],
-      "triggerScripts": ["gykmp_story_dispatch_better_save_soul_s2_key"],
+      "triggerScripts": ["crafting_skull_3:@souls_s_s2_1_ask"],
       "triggerKeys": [
         "crafting_skull_3:@souls_s_s2_1_ask",
         "cup_beer:1",
@@ -717,7 +829,7 @@
       "title": "Use the key with Euric and open the soul chamber",
       "linkedQuestIds": ["dlc_souls_s_s_1"],
       "linkedTaskMilestoneIds": ["better_save_soul_chamber_opened"],
-      "triggerScripts": ["gykmp_story_dispatch_better_save_soul_s3", "ev_s_s3"],
+      "triggerScripts": ["ev_s_s3"],
       "triggerKeys": [
         "on_enter_ev_s_s1_gd_zone:souls_zone_key",
         "ev_s_s1_euric_spawn",

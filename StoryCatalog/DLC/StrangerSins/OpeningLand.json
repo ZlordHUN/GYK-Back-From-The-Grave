@@ -1,11 +1,16 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.stranger-sins.opening-land",
   "campaign": "StrangerSins",
   "chapter": "WineFollowupThroughTavernLandPurchase",
+  "playerParameters": [
+
+  ],
   "quests": [
     {
       "questId": "dlc_stories_buy_land",
+      "definitionKind": "AchievementDefinition",
+      "counter": 1,
       "title": "Purchase the tavern land",
       "vanilla": {
         "startTrigger": "",
@@ -205,7 +210,13 @@
         "leave_the_base_game_wine_cost_relation_and_story_point_effects_to_the_existing_wine_step",
         "preserve_the_cognac_lead_task_phrase_and_introduced_dlc_stories_world_flag",
         "restore_player_control_and_camera"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:@skull_8_2a_wine", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_wine_followup_recovery",
@@ -227,7 +238,13 @@
         "preserve_the_unique_skull_wine_2_1_new_and_skull_wine_2_2_new_opening_before_joining_skull_wine_3_through_skull_wine_8",
         "preserve_the_cognac_lead_task_phrase_and_introduced_dlc_stories_world_flag",
         "restore_player_control_and_camera"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:introduced_dlc_stories", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_cognac_pile_story",
@@ -245,7 +262,13 @@
         "never_duplicate_the_pile_contents_for_observers_or_late_joiners",
         "preserve_the_exact_numbered_pile_to_loot_mapping",
         "restore_player_control_and_camera"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:@cognac_about_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_machine_discovery",
@@ -264,7 +287,13 @@
         "preserve_the_talking_skull_and_fake_blacksmith_staging_and_movement",
         "destroy_both_temporary_story_actors_at_their_vanilla_boundaries",
         "restore_player_control_and_camera_while_leaving_the_initiator_facing_Down"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "on_pile_digged", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_machine_explanation",
@@ -282,7 +311,13 @@
         "do_not_open_the_land_lead_from_the_earlier_visible_machine_task",
         "preserve_one_dialogue_owner",
         "restore_player_control_and_camera"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:@gerry_about_machine_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_horadric_land_referral",
@@ -300,7 +335,13 @@
         "do_not_charge_for_the_land_during_this_conversation",
         "preserve_one_dialogue_owner",
         "restore_player_control_and_camera"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@horadric_land_deal_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_dig_land_referral",
@@ -318,7 +359,13 @@
         "do_not_start_or_complete_the_buy_land_key_quest_here",
         "preserve_one_dialogue_owner",
         "restore_player_control_and_camera"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_dig:@dig_land_purchase_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_horadric_land_purchase",
@@ -340,7 +387,14 @@
         "never_infer_payment_quest_completion_or_Cory_visibility_from_goal_buy_land_Complete",
         "preserve_the_deferred_retry_phrase_when_payment_is_declined",
         "restore_player_control_and_camera"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@horadric_land_buy_1", "route": "open"},
+          {"trigger": "npc_tavern owner:@horadric_land_buy_1_1", "route": "open"}
+        ]
+      }
     }
   ],
   "storySteps": [

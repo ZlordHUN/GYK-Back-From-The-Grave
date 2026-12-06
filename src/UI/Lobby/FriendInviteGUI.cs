@@ -92,6 +92,8 @@ namespace GraveyardKeeperCoop.UI
 
         private static readonly FriendInviteResolutionLayout[] ResolutionLayouts =
         {
+            // 720p: the 900p entry scaled by 720 / 900, as the game scales its own GUIs below 900 pixels tall.
+            CreateScaledResolutionLayout("1280x720", 1280, 720, 0.624f, 24f),
             CreateScaledResolutionLayout("1366x768", 1366, 768, 0.70f, 25f),
             CreateScaledResolutionLayout("1440x900", 1440, 900, 0.78f, 30f),
             CreateScaledResolutionLayout("1600x900", 1600, 900, 0.78f, 30f),
@@ -974,6 +976,13 @@ namespace GraveyardKeeperCoop.UI
                     CoopMod.Logger.LogInfo($"Skipping offline friend: {friendName}");
                     continue;
                 }
+
+                // A friend already in this lobby needs no invite.
+                if (SteamLobbyManager.Instance != null && SteamLobbyManager.Instance.IsCurrentLobbyMember(friendID))
+                {
+                    CoopMod.Logger.LogInfo($"Skipping friend already in the lobby: {friendName}");
+                    continue;
+                }
                 
                 friendSteamIDs.Add(friendID);
 
@@ -1767,6 +1776,15 @@ namespace GraveyardKeeperCoop.UI
 
                 // The invite is not sent automatically once the lobby is ready;
                 // the player can re-trigger it from the friends list afterwards.
+                return;
+            }
+
+            // A friend who joined while this list was open is no longer invitable.
+            if (SteamLobbyManager.Instance.IsCurrentLobbyMember(selectedFriendID))
+            {
+                CoopMod.Logger.LogInfo($"[UI] {friendName} is already in the lobby; refreshing the list");
+                ChatManager.AddMessage($"[System] {friendName} is already in the lobby");
+                OnRefreshPressed();
                 return;
             }
 

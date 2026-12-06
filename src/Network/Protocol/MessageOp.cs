@@ -60,9 +60,9 @@ namespace GraveyardKeeperCoop.Network
         CosmeticsRequest = 61,
 
         // Cutscene/FlowScript Sync (70-79)
-        CutsceneSync = 70,     // FlowScript name + optional origin/facing/zone scope for deferred activation
+        CutsceneSync = 70,     // FlowScript name + origin + facing + zone + sender run number (u32, non-zero) + flags byte (bit 0 = late join); every field required
         CutsceneWalkTo = 71,  // Tell remote player to walk to a position next to the local player and face a direction
-        CutsceneComplete = 76,    // FlowScript finished/remotely completed; deferred receivers should skip replay
+        CutsceneComplete = 76,    // FlowScript finished: name + origin + zone + the run number of the start it ends (u32, non-zero); ends only that run
         CutsceneCamera = 78,      // Mirror live cutscene CameraFlyTo/CameraFlyBack commands
 
         // Lobby host save slot mirror (72-74)
@@ -107,7 +107,7 @@ namespace GraveyardKeeperCoop.Network
         WorkIndicatorSync = 103,  // Remote player-owned HP/crafting progress indicator
         Heartbeat = 104,          // RNET v2 keepalive, delivered inside the reliable channel
         WorldEntryBarrier = 105,  // Prepare/ack/release barrier for synchronized world entry
-        JoinerProfileCommit = 106, // Host save slot + SHA-256 revision; commits joiner-owned inventory
+        JoinerProfileCommit = 106, // Legacy host slot + SHA-256 post-save notice; not atomic character certification
         NpcInteractionComplete = 107, // Temporary NPC visual authority returned after the player-bound flow ends
         SleepSync = 108,          // Host-arbitrated sleep roster, quorum, and synchronized wake
         PlayerTrade = 109,        // Host-coordinated invitations, escrow offers, readiness, and commit
@@ -116,9 +116,76 @@ namespace GraveyardKeeperCoop.Network
         DebugGiveGrant = 112,     // Host -> target client: grant item on its locally-owned player
         DebugGiveResult = 113,    // Host -> requesting client: request acceptance/rejection notice
         FishingPresentation = 114, // Player-owned fishing pose and passive minigame progress
+        StateBaseline = 115, // Targeted subsystem snapshots and exact applied/stale receipts
+        PlayerIdentificationColor = 116, // Host-authoritative campaign colour claims/assignments
+        DebugKillRequest = 117,   // Client -> host: request an authenticated kill of a named player
+        DebugKillGrant = 118,     // Host -> target client: kill its locally-owned player natively
+        DebugKillResult = 119,    // Host -> requesting client: request acceptance/rejection notice
+
+        // Running-world late join and host-authorized world participation roster
+        RunningGameJoinRequest = 120, // Ready lobby client -> host: request a targeted running-world load
+        RunningGameJoinResponse = 121, // Host -> requester: bounded accept/refuse for one request nonce
+        RunningGameJoinCancel = 122, // Requester -> host: cancel one exact accepted running-world attempt
+        WorldParticipantRoster = 123, // Host -> admitted clients: current world-visible actors
+        CheckpointTransfer = 124, // Authenticated preactivation passive checkpoint transfer
+        WorldGenerationEnvelope = 125, // Strict application frame for one active native world lifetime
+        CampaignBodyCapacityIntent = 126, // Host-arbitrated audited campaign body-capacity occurrence
+        NativeBootstrapEnrollment = 127, // Exact new-game H2 entrant prepare, fresh profile, and publication notice
+
+        // Liveness of a member reached over the native fallback route
+        PeerHealthProbe = 128, // Lobby/epoch-bound probe or answer; any member -> any member, unreliable
+
+        // Cutscene presentation commands, received in shadow mode
+        PresentationCommand = 129, // Initiator -> members in its world: one epoch-bound command, checkpointed, never applied
+
+        // Host-command transport (protocol 66, decisions 41 and 43). Byte 0 is the opcode and
+        // the envelope frame starts at offset 1. Members send requests on 130; the host sends
+        // results and checkpoint-head notices on 131.
+        HostCommandRequest = 130, // Member -> host: one host-command request frame
+        HostCommandResult = 131, // Host -> member: one host-command result frame
+
+        // Multiplayer save lane (protocol 61).
+        MultiplayerSave = 132, // World-generation lane: record-round ask, own-character upload, save request/result, cut release
+
+        // Story quest items (protocol 61): the host's record of what the story holds and has used up
+        StoryItemRecord = 133, // Member -> host: one observed story acquisition or consumption; host -> member: the campaign's current record
+
+        // /kill outcome (protocol 66, unreleased): the target reports, to the host alone, whether the
+        // grant it received started a death or was refused. The host answers the issuer on 119.
+        DebugKillOutcome = 134, // Target member -> host: executed or refused stage of one granted kill intent
+
+        // Guest dungeon entry (protocol 66, unreleased): request and host answer, entered and left notices,
+        // and the host's occupancy for members. One DungeonEntryCodec frame per opcode, kind checked inside.
+        DungeonEntry = 135,
+
+        // Scene teleport (protocol 66, unreleased, decisions 87-88): the runner of a cutscene reports the teleport
+        // of its own player. One SceneTeleportFrame body per frame; the receiver checks the sender and the scene.
+        SceneTeleport = 136,
+
+        // Platform achievement relay (protocol 66, unreleased, decision 114): the host sends each unlock it makes, and
+        // the unlocked ids to a member when it is admitted. One AchievementRelayFrame body per frame; the receiver
+        // checks the sender (the session's host), the epoch and the id.
+        AchievementRelay = 137,
+
+        // Guest presentation (protocol 66, unreleased, decisions B3 and D2): a client sends its own pose, carried item
+        // and area facts directly to the other non-host members, as movement already does, so a client that watches
+        // another client sees what that client does. One GuestPresentationFrame body per frame; the receiver checks the
+        // sender (a remote member that is not the host), the origin, the epoch, the sender's current nonce and a
+        // per-origin sequence floor. Presentation only: no campaign data, no buff, no acknowledgement.
+        GuestPresentation = 138,
+
+        // Scene facing (protocol 66, unreleased): the runner of a cutscene reports that the scene turned its own
+        // player, so each participant turns the same way. One SceneFacingFrame body per frame; the receiver checks
+        // the sender, the epoch and the scene, and turns only its own player while it participates.
+        SceneFacing = 139,
+
+        // Client log relay (protocol 66, unreleased, user decision 2026-12-06): a client sends batches of its own
+        // log lines to the host, which writes them into its own log behind the sender's nametag. Always on. One
+        // ClientLogRelay frame per batch; the receiver checks the sender (a validated member) and the frame's limits,
+        // and only writes text: no state, no acknowledgement.
+        ClientLogRelay = 140,
 
         // 0xFE and 0xFF are permanently reserved for RNET v2 wire frames and must
         // never be assigned as application Op values.
     }
 }
-

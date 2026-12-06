@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using Steamworks;
 using UnityEngine;
 using GraveyardKeeperCoop.Network;
+using GraveyardKeeperCoop.Multiplayer.Operations;
 using GraveyardKeeperCoop.Utils;
 
 namespace GraveyardKeeperCoop.Multiplayer
@@ -17,16 +17,16 @@ namespace GraveyardKeeperCoop.Multiplayer
     {
         public static PlayerVisualSync Instance => GetInstance<PlayerVisualSync>();
 
-        private const byte PayloadVersion = 1;
         private const float SendIntervalSeconds = 0.05f;
+        private const float CarryHeartbeatSeconds = 0.25f;
         // Full resend exists to recover from any dropped unreliable deltas.
         // We avoid sending it more often than necessary because the full payload
         // (~3.8KB) exceeds Steam P2P's unreliable limit (~1100 bytes) and falls
         // back to reliable delivery — flooding the reliable channel every 2s was
         // a major source of avoidable network pressure during normal play.
         private const float FullResendIntervalSeconds = 15f;
-        private const int MaxPayloadBytes = 128 * 1024;
-        private const int MaxEntries = 1024;
+        private const int MaxPayloadBytes = PlayerVisualPacketCodec.MaxPayloadBytes;
+        private const int MaxEntries = PlayerVisualPacketCodec.MaxEntries;
 
         private readonly Dictionary<uint, string> lastSpriteSnapshot = new Dictionary<uint, string>();
         private readonly Dictionary<uint, string> lastTransformSnapshot = new Dictionary<uint, string>();
@@ -36,18 +36,31 @@ namespace GraveyardKeeperCoop.Multiplayer
             public Transform Root;
             public Transform CharacterTransform;
             public VisualSyncHelpers.VisualHierarchyMap Map;
+            public DeferredPlayerVisualBuffer Deferred;
+            public bool DeferredAbandoned;
+            public ActorOperationSessionBinding Session;
+            public readonly PlayerCarryVisualCursor Carry = new PlayerCarryVisualCursor();
+            public readonly PlayerVisualDeltaCursor Visuals = new PlayerVisualDeltaCursor();
+            public Item CarryProjection;
         }
         private readonly Dictionary<ulong, RemoteVisualState> remoteStates =
             new Dictionary<ulong, RemoteVisualState>();
+        private readonly List<KeyValuePair<ulong, RemoteVisualState>> deferredDrainStates =
+            new List<KeyValuePair<ulong, RemoteVisualState>>();
+        private bool drainingDeferredVisuals;
         private Dictionary<string, Sprite> spriteLibrary;
 
         private float nextSendAt;
         private float nextFullResendAt;
+        private float nextCarryHeartbeatAt;
+        private string lastCarryItemId;
         private Transform localRoot;
         private Transform localCharacterTransform;
         private VisualSyncHelpers.VisualHierarchyMap localMap;
         private float lastCharacterScaleX = 1f;
         private int spriteLibrarySize;
+        // The pose counter of this sender's packets (payload version 4). It only moves forward.
+        private uint localPoseSequence;
 
         public int SpriteLibrarySize => spriteLibrarySize;
 
@@ -72,6 +85,7 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         protected override void OnSyncEnabled()
         {
+            ResetMaps();
             if (ModConfig.EnablePlayerVisualSync != null && !ModConfig.EnablePlayerVisualSync.Value)
             {
                 CoopMod.Logger.LogInfo($"{LogPrefix} Disabled by config");
@@ -80,12 +94,21 @@ namespace GraveyardKeeperCoop.Multiplayer
 
             nextSendAt = 0f;
             nextFullResendAt = 0f;
-            ResetMaps();
         }
 
         protected override void OnSyncDisabled()
         {
             ResetMaps();
+        }
+
+        // A released peer's hierarchy map, deferred buffer and carry cursor
+        // describe an avatar that is gone. Kept, they would be matched against
+        // the next membership of the same Steam ID until fresh data replaced
+        // them, and its restarted carry sequence would be refused.
+        protected override void OnPeerSequencesForgotten(ulong peerSteamId)
+        {
+            if (peerSteamId == 0UL || !ReferenceEquals(Instance, this)) return;
+            remoteStates.Remove(peerSteamId);
         }
 
         private void Update()
@@ -98,16 +121,44 @@ namespace GraveyardKeeperCoop.Multiplayer
         private void UpdateInternal()
         {
             if (!IsSyncEnabled || !IsOnline) return;
+            if (ModConfig.EnablePlayerVisualSync?.Value == false) return;
+            object sequenceOperation = CaptureSyncSequenceOperation();
+            if (sequenceOperation == null) return;
+
+            // Receive-side release is independent of this peer's send cadence.
+            DrainDeferredVisualStates();
+            if (!IsSyncSequenceOperationCurrent(sequenceOperation)) return;
+            if (OnlineCoopManager.Instance?.IsRedEyeIntroFormationActive == true)
+            {
+                nextFullResendAt = 0f;
+                return;
+            }
 
             if (Time.realtimeSinceStartup < nextSendAt) return;
 
             nextSendAt = Time.realtimeSinceStartup + SendIntervalSeconds;
-            SendLocalVisualState();
+            SendLocalVisualState(sequenceOperation);
         }
 
-        private void SendLocalVisualState()
+        private void SendLocalVisualState(object sequenceOperation)
         {
+            if (!IsSyncSequenceOperationCurrent(sequenceOperation)) return;
+            // The real local source is intentionally hidden during the formation.
+            // Do not publish its hidden renderers as the remote party avatar.
+            if (OnlineCoopManager.Instance?.IsRedEyeIntroFormationActive == true)
+            {
+                nextFullResendAt = 0f;
+                return;
+            }
             if (!EnsureLocalMap()) return;
+            var local = OnlineCoopManager.Instance?.LocalPlayerComponent ?? MainGame.me?.player?.components?.character?.player;
+            if (local == null || local.transform != localRoot) return;
+            var character = local.wgo?.components?.character;
+            // The morgue-exit interaction adapter can synthesize a party corpse
+            // from GetOverheadItem. Only actual local ownership is visual state.
+            Item carry = character?.has_overhead == true ? character.GetOverheadItem() : null;
+            string carryId = carry != null && carry.IsNotEmpty() ? carry.id : string.Empty;
+            if (!PlayerVisualPacketCodec.IsValidCarryId(carryId)) return;
 
             bool fullSend = Time.realtimeSinceStartup >= nextFullResendAt;
             if (fullSend)
@@ -117,17 +168,52 @@ namespace GraveyardKeeperCoop.Multiplayer
             float scaleX = localCharacterTransform != null ? localCharacterTransform.localScale.x : 1f;
             bool scaleChanged = Mathf.Abs(scaleX - lastCharacterScaleX) > 0.01f;
 
-            if (!fullSend && entries.Count == 0 && !scaleChanged) return;
+            if (!fullSend && entries.Count == 0 && !scaleChanged &&
+                carryId == lastCarryItemId && Time.realtimeSinceStartup < nextCarryHeartbeatAt) return;
 
-            byte[] payload = SerializePayload(++NextSequence, scaleX, entries);
+            var transport = SteamP2PManager.Instance;
+            if (transport == null || !transport.TryGetStateReceiverSession(out var session) ||
+                !IsCurrentLocalSource(local, character) ||
+                !IsSyncSequenceOperationCurrent(sequenceOperation)) { nextFullResendAt = 0f; return; }
+            if (!TryReserveNextSequence(sequenceOperation, out uint reservedSequence) ||
+                reservedSequence == uint.MaxValue) { nextFullResendAt = 0f; return; }
+            uint sequence = reservedSequence + 1U;
+            // The pose stamp comes from the same sources as the parity payload:
+            // the sender's pose counter, the generic owner and the movement action.
+            uint poseSequence = PlayerParityPoseStampCodec.NextPoseSequence(localPoseSequence);
+            byte[] payload = PlayerVisualPacketCodec.Encode(new PlayerVisualPacket
+            {
+                Epoch = session.Epoch, Sequence = sequence, ScaleX = scaleX,
+                PoseSequence = poseSequence,
+                OwnerKind = PlayerParityPoseStampCodec.OwnerKindGeneric,
+                ActionSequence = transport.CurrentLocalActionSequence(),
+                CarryItemId = carryId, Entries = entries,
+                CarryDropNetId = CombatSync.Instance?.GetCarryDropNetId(character, carry, session) ?? string.Empty
+            });
+            if (!IsSyncSequenceOperationCurrent(sequenceOperation)) return;
             if (payload == null || payload.Length == 0 || payload.Length > MaxPayloadBytes)
             {
                 CoopMod.Logger.LogWarning($"{LogPrefix} Refusing payload size {payload?.Length ?? 0}");
                 return;
             }
+            localPoseSequence = poseSequence;
 
             lastCharacterScaleX = scaleX;
-            SteamP2PManager.Instance?.BroadcastPlayerVisualSync(payload);
+            if (!transport.IsStateReceiverSessionBound(session) || !IsCurrentLocalSource(local, character) ||
+                !IsSyncSequenceOperationCurrent(sequenceOperation))
+            { nextFullResendAt = 0f; return; }
+            lastCarryItemId = carryId;
+            nextCarryHeartbeatAt = Time.realtimeSinceStartup + CarryHeartbeatSeconds;
+            transport.BroadcastPlayerVisualSync(payload,
+                () => IsSyncSequenceOperationCurrent(sequenceOperation));
+        }
+
+        private bool IsCurrentLocalSource(PlayerComponent player, BaseCharacterComponent character)
+        {
+            var current = OnlineCoopManager.Instance?.LocalPlayerComponent ?? MainGame.me?.player?.components?.character?.player;
+            return player != null && character != null && ReferenceEquals(current, player) && player.transform == localRoot &&
+                ReferenceEquals(player.wgo?.components?.character, character) &&
+                OnlineCoopManager.Instance?.IsRedEyeIntroFormationActive != true;
         }
 
         private List<string> CaptureDeltas(bool fullSend)
@@ -184,21 +270,244 @@ namespace GraveyardKeeperCoop.Multiplayer
         {
             if (!IsSyncEnabled || payload == null || payload.Length == 0 || payload.Length > MaxPayloadBytes) return;
             if (!IsOnline) return;
+            if (ModConfig.EnablePlayerVisualSync?.Value == false) return;
+            var transport = SteamP2PManager.Instance;
+            long stage = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            if (transport == null || !transport.TryGetStateReceiverSession(out var session) ||
+                !PlayerVisualPacketCodec.TryDecode(payload, out var packet) || packet.Epoch != session.Epoch)
+                return;
+            GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("VS.Decode", stage);
+            stage = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
             OnlineCoopManager.Instance?.HandlePeerEnteredLobby(senderID);
-            if (!EnsureRemoteMap(senderID, out RemoteVisualState state)) return;
+            GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("VS.PeerEntered", stage);
+            stage = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            RemoteVisualState state = null;
+            bool mapped = transport.IsStateReceiverSessionBound(session) &&
+                EnsureRemoteMap(senderID, session, out state);
+            GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("VS.Map", stage);
+            if (!mapped) return;
 
             try
             {
-                if (!DeserializePayload(payload, out float characterScaleX, out var entries)) return;
-                ApplyCharacterScale(state, characterScaleX);
-                ApplyDeltas(state, entries);
-                GameTimeSync.Instance?.ReapplyRemoteSleepPresentation(senderID);
-                OnlineCoopManager.Instance?.ReconcileRemoteActionVisual(senderID);
+                stage = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+                bool havePlayer = TryGetCurrentRemotePlayer(senderID, state, out PlayerComponent player);
+                GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("VS.RemotePlayer", stage);
+                if (!havePlayer) return;
+                // Raw deltas are ordered per key by the packet sequence. A packet
+                // the cursor cannot order is refused whole, before its carry
+                // identity or any other state for this packet is admitted.
+                ulong incarnation = transport.GetRemoteSessionIncarnation(senderID.m_SteamID, out _);
+                if (!state.Visuals.CanFilter(session.Epoch, incarnation, packet.Sequence,
+                        packet.PoseSequence, packet.ScaleX, packet.Entries)) return;
+                float characterScaleX = packet.ScaleX;
+                var entries = packet.Entries;
+                if (state.Carry.CanAccept(session.Epoch, packet))
+                {
+                    Item projection = state.CarryProjection;
+                    if (!state.Carry.HasValue || state.Carry.ItemId != packet.CarryItemId)
+                    {
+                        if (!OnlineCoopManager.TryPrepareCarryVisual(packet.CarryItemId, out projection)) return;
+                    }
+                    if (!TryGetCurrentRemotePlayer(senderID, state, out player)) return;
+                    if (state.Carry.TryAccept(session.Epoch, packet))
+                    {
+                        state.CarryProjection = projection;
+                        // Ground removal and raised-arm/item projection share one
+                        // admitted epoch/sequence; reliable DropCollect can arrive later.
+                        CombatSync.Instance?.ApplyCarryDropRemoval(packet.CarryDropNetId, packet.CarryItemId);
+                        if (!TryGetCurrentRemotePlayer(senderID, state, out player)) return;
+                    }
+                }
+                // Recorded only here, after every refusal above, so a refused
+                // packet consumes no raw-visual sequence either. From this point
+                // only entries that no newer packet has already written remain.
+                entries = new List<string>(packet.Entries.Count);
+                if (!state.Visuals.TryFilter(session.Epoch, incarnation, packet.Sequence,
+                        packet.PoseSequence, packet.ScaleX, packet.Entries, entries, out bool scaleIsNewest)) return;
+                // The packet's own pose stamp, built only after the cursor admitted it. The
+                // manager that owns the avatar's pose judges it once the entries are written.
+                PoseStamp stamp = PoseStamp.FromFrame(
+                    incarnation, packet.ActionSequence, packet.PoseSequence, (PresentationOwner)packet.OwnerKind);
+                if (!scaleIsNewest)
+                {
+                    ApplyDelayedVisualState(senderID, state, player, entries, stamp);
+                    return;
+                }
+                if (OnlineCoopManager.Instance.IsRedEyeFormationPresentationPlayer(player))
+                {
+                    DeferVisualState(state, characterScaleX, entries);
+                    return;
+                }
+
+                // A peer can finish before us. Its first full normal snapshot
+                // must replay before any newer delta received after our release.
+                stage = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+                FlushDeferredVisualState(senderID, state);
+                ApplyRemoteVisualState(senderID, state, characterScaleX, entries, 0, stamp, false);
+                GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("VS.Apply", stage);
             }
             catch (Exception ex)
             {
                 CoopMod.Logger.LogWarning($"{LogPrefix} Failed to apply visual payload: {ex.Message}");
             }
+        }
+
+        // A packet older than the admitted scale: its own scale is obsolete, yet
+        // the entries the cursor kept are still the newest value of their keys.
+        // One of them can be the character transform, which also writes scale,
+        // so the admitted scale is reasserted after those entries, not before.
+        private void ApplyDelayedVisualState(
+            CSteamID senderID, RemoteVisualState state, PlayerComponent player, List<string> entries,
+            PoseStamp stamp)
+        {
+            float scaleX = state.Visuals.ScaleX;
+            if (OnlineCoopManager.Instance.IsRedEyeFormationPresentationPlayer(player))
+            {
+                DeferVisualState(state, scaleX, entries);
+                // A merge orders its scale before its own entries; a second,
+                // entry-less merge moves the scale behind everything buffered.
+                if (entries.Count > 0) DeferVisualState(state, scaleX, null);
+                return;
+            }
+
+            FlushDeferredVisualState(senderID, state);
+            ApplyRemoteVisualState(senderID, state, scaleX, entries, entries.Count, stamp, false);
+        }
+
+        private void DeferVisualState(RemoteVisualState state, float scaleX, List<string> entries)
+        {
+            if (state.DeferredAbandoned) return;
+            if (state.Deferred == null)
+                state.Deferred = new DeferredPlayerVisualBuffer(MaxEntries, MaxPayloadBytes);
+            if (state.Deferred.TryMerge(scaleX, entries)) return;
+
+            // Refuse the entire deferred projection instead of replaying a
+            // truncated or obsolete mixture. Normal full resends remain the
+            // bounded recovery path after an invalid/oversized accumulation.
+            state.Deferred.Clear();
+            state.DeferredAbandoned = true;
+            CoopMod.Logger.LogWarning($"{LogPrefix} Discarded invalid or oversized deferred intro visuals; normal full-state recovery remains active");
+        }
+
+        private void DrainDeferredVisualStates()
+        {
+            if (drainingDeferredVisuals || remoteStates.Count == 0) return;
+            drainingDeferredVisuals = true;
+            try
+            {
+                deferredDrainStates.Clear();
+                deferredDrainStates.AddRange(remoteStates);
+                for (int i = 0; i < deferredDrainStates.Count; i++)
+                {
+                    var pair = deferredDrainStates[i];
+                    CSteamID senderID = new CSteamID(pair.Key);
+                    if (!TryGetCurrentRemotePlayer(senderID, pair.Value, out PlayerComponent player))
+                    {
+                        if (remoteStates.TryGetValue(pair.Key, out RemoteVisualState current) &&
+                            ReferenceEquals(current, pair.Value))
+                            remoteStates.Remove(pair.Key);
+                        continue;
+                    }
+                    if (!OnlineCoopManager.Instance.IsRedEyeFormationPresentationPlayer(player))
+                    {
+                        try { FlushDeferredVisualState(senderID, pair.Value); }
+                        catch (Exception ex)
+                        {
+                            CoopMod.Logger.LogWarning($"{LogPrefix} Failed to release deferred intro visuals: {ex.Message}");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                deferredDrainStates.Clear();
+                drainingDeferredVisuals = false;
+            }
+        }
+
+        private void FlushDeferredVisualState(CSteamID senderID, RemoteVisualState state)
+        {
+            if (!CanApplyRemoteVisualState(senderID, state)) return;
+            state.DeferredAbandoned = false;
+            if (state.Deferred == null ||
+                !state.Deferred.TryTake(out float scaleX, out List<string> entries, out int scaleIndex))
+                return;
+            // Formation held the avatar while these entries waited and has let go: they carry
+            // no stamp of their own, so the current pose is applied again unconditionally.
+            ApplyRemoteVisualState(senderID, state, scaleX, entries, scaleIndex, PoseStamp.Unknown, true);
+            CoopMod.Logger.LogDebug($"{LogPrefix} Released {entries.Count} deferred intro visual entries for {senderID.m_SteamID}");
+        }
+
+        private bool TryGetCurrentRemotePlayer(
+            CSteamID senderID, RemoteVisualState state, out PlayerComponent player)
+        {
+            player = null;
+            if (!IsSyncEnabled || !IsOnline || state == null || state.Root == null ||
+                ModConfig.EnablePlayerVisualSync?.Value == false ||
+                SteamP2PManager.Instance?.IsStateReceiverSessionBound(state.Session) != true ||
+                !remoteStates.TryGetValue(senderID.m_SteamID, out RemoteVisualState current) ||
+                !ReferenceEquals(current, state))
+                return false;
+            player = OnlineCoopManager.Instance?.GetRemotePlayerComponent(senderID);
+            return player != null && player.transform == state.Root;
+        }
+
+        private bool CanApplyRemoteVisualState(CSteamID senderID, RemoteVisualState state)
+        {
+            return TryGetCurrentRemotePlayer(senderID, state, out PlayerComponent player) &&
+                !OnlineCoopManager.Instance.IsRedEyeFormationPresentationPlayer(player);
+        }
+
+        private void ApplyRemoteVisualState(
+            CSteamID senderID, RemoteVisualState state, float scaleX,
+            List<string> entries, int scaleIndex, PoseStamp stamp, bool forceReassert)
+        {
+            Func<bool> current = () => CanApplyRemoteVisualState(senderID, state);
+            if (!current()) return;
+            // Scale is transmitted before each packet's entries. Preserve that
+            // ordering across the last-arrival merged sprite/transform keys.
+            ApplyDeltas(state, entries, 0, scaleIndex, current);
+            if (!current()) return;
+            ApplyCharacterScale(state, scaleX);
+            if (!current()) return;
+            ApplyDeltas(state, entries, scaleIndex, entries.Count - scaleIndex, current);
+            if (!current()) return;
+            GameTimeSync.Instance?.ReapplyRemoteSleepPresentation(senderID);
+            if (!current()) return;
+            OnlineCoopManager.Instance?.ReconcileRemoteActionVisual(senderID);
+            if (!current()) return;
+            // After the entries and before the carry visual: a delayed packet's old tool or
+            // attack sprites are put back to the current action's pose, then carry is restored.
+            // A packet none of whose entries survived the cursor wrote no sprite or transform,
+            // so it cannot have brought an old pose back and asks for nothing.
+            if (forceReassert || entries.Count > 0)
+            {
+                OnlineCoopManager.Instance?.AfterRawVisualApplied(senderID, stamp, forceReassert);
+                if (!current()) return;
+            }
+            ReapplyCarryVisual(senderID, state);
+        }
+
+        private void ReapplyCarryVisual(CSteamID senderID, RemoteVisualState state)
+        {
+            if (!state.Carry.HasValue || !CanApplyRemoteVisualState(senderID, state) ||
+                FishingPresentationSync.Instance?.IsRemoteFishing(senderID) == true) return;
+            var character = OnlineCoopManager.Instance.GetRemotePlayerComponent(senderID)?.wgo?.components?.character;
+            OnlineCoopManager.ApplyFastCarryVisual(character, state.CarryProjection);
+        }
+
+        // The slow parity snapshot may predate a just-received pickup/drop. Once
+        // this avatar has a fast baseline, only that lane owns the carried visual.
+        internal bool OwnsCarryVisual(BaseCharacterComponent character)
+        {
+            if (character == null || !IsSyncEnabled || !IsOnline) return false;
+            foreach (var pair in remoteStates)
+            {
+                if (pair.Value.Carry.HasValue &&
+                    TryGetCurrentRemotePlayer(new CSteamID(pair.Key), pair.Value, out var player) &&
+                    ReferenceEquals(player.wgo?.components?.character, character)) return true;
+            }
+            return false;
         }
 
         private bool EnsureLocalMap()
@@ -217,6 +526,7 @@ namespace GraveyardKeeperCoop.Multiplayer
                 lastSpriteSnapshot.Clear();
                 lastTransformSnapshot.Clear();
                 nextFullResendAt = 0f;
+                lastCarryItemId = null;
                 CoopMod.Logger.LogInfo($"{LogPrefix} Local hierarchy indexed: sprites={localMap.SpriteCount}, transforms={localMap.TransformCount}");
             }
 
@@ -225,6 +535,7 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private bool EnsureRemoteMap(
             CSteamID senderID,
+            ActorOperationSessionBinding session,
             out RemoteVisualState state)
         {
             state = null;
@@ -238,11 +549,13 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return false;
 
             if (!remoteStates.TryGetValue(senderID.m_SteamID, out state) ||
-                state == null || state.Root != currentRoot || state.Map == null)
+                state == null || state.Root != currentRoot || state.Map == null ||
+                !ReferenceEquals(state.Session, session))
             {
                 state = new RemoteVisualState
                 {
                     Root = currentRoot,
+                    Session = session,
                     Map = VisualSyncHelpers.VisualHierarchyMap.From(
                         currentRoot,
                         includeTransforms: true),
@@ -262,22 +575,23 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private void ApplyDeltas(
             RemoteVisualState state,
-            List<string> entries)
+            List<string> entries, int start, int count, Func<bool> current)
         {
             long __profStart = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
-            try { ApplyDeltasInternal(state, entries); }
+            try { ApplyDeltasInternal(state, entries, start, count, current); }
             finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("PVS.Apply", __profStart); }
         }
 
         private void ApplyDeltasInternal(
             RemoteVisualState state,
-            List<string> entries)
+            List<string> entries, int start, int count, Func<bool> current)
         {
-            if (entries == null || entries.Count == 0 || state?.Map == null) return;
+            if (entries == null || count == 0 || state?.Map == null) return;
 
             Dictionary<string, Sprite> sprites = GetSpriteLibrary();
-            for (int i = 0; i < entries.Count; i++)
+            for (int i = start; i < start + count; i++)
             {
+                if (!current()) return;
                 string entry = entries[i];
                 if (string.IsNullOrEmpty(entry)) continue;
 
@@ -341,6 +655,8 @@ namespace GraveyardKeeperCoop.Multiplayer
             lastTransformSnapshot.Clear();
             capturedDeltas.Clear();
             lastCharacterScaleX = 1f;
+            lastCarryItemId = null;
+            nextCarryHeartbeatAt = 0f;
         }
 
         private static string PackTransform(uint hash, Transform transform)
@@ -377,46 +693,6 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private static bool TryParseFloat(string value, out float result) =>
             float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
-
-        private static byte[] SerializePayload(uint sequence, float characterScaleX, List<string> entries)
-        {
-            using (var stream = new MemoryStream(4096))
-            using (var writer = new BinaryWriter(stream))
-            {
-                writer.Write(PayloadVersion);
-                writer.Write(sequence);
-                writer.Write(characterScaleX);
-                int count = Mathf.Min(entries?.Count ?? 0, MaxEntries);
-                writer.Write((ushort)count);
-                for (int i = 0; i < count; i++)
-                    writer.Write(entries[i] ?? string.Empty);
-                writer.Flush();
-                return stream.ToArray();
-            }
-        }
-
-        private static bool DeserializePayload(byte[] payload, out float characterScaleX, out List<string> entries)
-        {
-            characterScaleX = 1f;
-            entries = new List<string>();
-
-            using (var stream = new MemoryStream(payload))
-            using (var reader = new BinaryReader(stream))
-            {
-                byte version = reader.ReadByte();
-                if (version != PayloadVersion) return false;
-
-                reader.ReadUInt32();
-                characterScaleX = reader.ReadSingle();
-                int count = reader.ReadUInt16();
-                if (count > MaxEntries) return false;
-
-                for (int i = 0; i < count && stream.Position < stream.Length; i++)
-                    entries.Add(reader.ReadString());
-            }
-
-            return true;
-        }
 
     }
 }

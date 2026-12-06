@@ -20,6 +20,157 @@ namespace GraveyardKeeperCoop.Patches
     {
         private static bool DiagnosticsEnabled => ModConfig.EnableSaveDiagnostics?.Value == true;
 
+        /// <summary>
+        /// Wires the map-capture progress sink. Kept outside the Harmony patch
+        /// graph so the native H1 callback admission still sees the exact
+        /// owner set it expects. The rest of the synchronous native-save
+        /// stack (coordinator step timers, publication stages and fence
+        /// counters) reports through the same diagnostics-only sink.
+        /// </summary>
+        internal static void InitializeLoadProgress()
+        {
+            System.Action<string> reportPhase = phase =>
+            {
+                GraveyardKeeperCoop.Multiplayer.GameLoadSync sync =
+                    GraveyardKeeperCoop.Multiplayer.GameLoadSync.Instance;
+                if (sync != null && sync.IsWaitingForSync)
+                    sync.ReportWorldEntryPhase(phase);
+            };
+            CampaignMapManifestPatches.InitializeLoadProgress(
+                () => DiagnosticsEnabled,
+                message => CoopMod.Logger.LogInfo(message),
+                reportPhase,
+                () =>
+                {
+                    // A new world's scene restore is followed by the native
+                    // initial save; an ordinary load's restore is not.
+                    GraveyardKeeperCoop.Multiplayer.WorldEntryLoadAttempt attempt =
+                        GraveyardKeeperCoop.Multiplayer.GameLoadSync.Instance
+                            ?.CurrentWorldEntryAttempt;
+                    return attempt != null && attempt.IsNewGame;
+                });
+            // The rest of the stack reports each step's phase through the same
+            // rate-limited sink, so a phase never reaches the lobby more than
+            // once per second.
+            GraveyardKeeperCoop.Multiplayer.NativeCampaignBootstrapCoordinator
+                .InitializeLoadProgress(
+                    () => DiagnosticsEnabled,
+                    CampaignMapManifestPatches.LogLoadProgress,
+                    CampaignMapManifestPatches.ReportLoadPhase,
+                    LogLoadFenceCounters);
+            GraveyardKeeperCoop.Multiplayer.Persistence.NativeBootstrapH1Publication
+                .InitializeStageProgress(() => DiagnosticsEnabled,
+                    CampaignMapManifestPatches.LogLoadProgress,
+                    CampaignMapManifestPatches.ReportLoadPhase);
+            GraveyardKeeperCoop.Multiplayer.Persistence.NativeBootstrapH2Publication
+                .InitializeStageProgress(() => DiagnosticsEnabled,
+                    CampaignMapManifestPatches.LogLoadProgress,
+                    CampaignMapManifestPatches.ReportLoadPhase);
+            // Host startup read/decode step timings. The coordinator owns its
+            // own phases; this sink only records how long each step took.
+            GraveyardKeeperCoop.Multiplayer.LocalHostNativeReadCoordinator
+                .InitializeLoadDiagnostics(
+                    () => DiagnosticsEnabled,
+                    CampaignMapManifestPatches.LogLoadProgress);
+        }
+
+        // Calls and Stopwatch ticks each fence counter showed at the previous
+        // report, so a report also says what ran since then.
+        private const int FenceCounterCount = 9;
+        private static readonly long[] PreviousFenceCalls = new long[FenceCounterCount];
+        private static readonly long[] PreviousFenceTicks = new long[FenceCounterCount];
+
+        /// <summary>
+        /// Logs how often each fence of the host's synchronous native-save
+        /// stack ran and how long it took in total: calls, total and average
+        /// time, and the increase since the previous report. Diagnostics only.
+        /// </summary>
+        private static void LogLoadFenceCounters(string point)
+        {
+            if (!DiagnosticsEnabled) return;
+            try
+            {
+                long frequency = System.Diagnostics.Stopwatch.Frequency;
+                NativeCampaignBootstrapPatches.ReadPinnedPatchGraphCurrentCounters(
+                    out long pinnedGraphCalls, out long pinnedGraphTicks);
+                NativeCampaignBootstrapPatches.ReadPatchGraphSnapshotCurrentCounters(
+                    out long graphSnapshotCalls, out long graphSnapshotTicks);
+                int index = 0;
+                LogLoadFenceCounter(point, ref index, "IsCaptureCurrent",
+                    ref CampaignMapManifestPatches.NativeMapCaptureCurrentCompletedCalls,
+                    ref CampaignMapManifestPatches.NativeMapCaptureCurrentElapsedStopwatchTicks,
+                    frequency);
+                LogLoadFenceCounter(point, ref index, "WGO capture stage",
+                    ref GraveyardKeeperCoop.Multiplayer.Ownership
+                        .NativeSerializableWgoBoundary.NativeWgoCaptureStageCompletedCalls,
+                    ref GraveyardKeeperCoop.Multiplayer.Ownership
+                        .NativeSerializableWgoBoundary.NativeWgoCaptureStageElapsedStopwatchTicks,
+                    frequency);
+                LogLoadFenceCounter(point, ref index, "H1 pinned patch graph current",
+                    pinnedGraphCalls, pinnedGraphTicks, frequency);
+                LogLoadFenceCounter(point, ref index, "H1 patch graph snapshot compare",
+                    graphSnapshotCalls, graphSnapshotTicks, frequency);
+                LogLoadFenceCounter(point, ref index, "backing content current",
+                    ref GraveyardKeeperCoop.Multiplayer
+                        .NativeBootstrapNativeConstructionImageAdmissionReceipt
+                        .BackingContentCurrentCalls,
+                    ref GraveyardKeeperCoop.Multiplayer
+                        .NativeBootstrapNativeConstructionImageAdmissionReceipt
+                        .BackingContentCurrentElapsedTicks,
+                    frequency);
+                LogLoadFenceCounter(point, ref index, "H1 publication IsLiveCurrent",
+                    ref GraveyardKeeperCoop.Multiplayer.Persistence
+                        .NativeBootstrapH1OperationFence.IsLiveCurrentCallCount,
+                    ref GraveyardKeeperCoop.Multiplayer.Persistence
+                        .NativeBootstrapH1OperationFence.IsLiveCurrentElapsedTicks,
+                    frequency);
+                LogLoadFenceCounter(point, ref index, "H2 publication IsLiveCurrent",
+                    ref GraveyardKeeperCoop.Multiplayer.Persistence
+                        .NativeBootstrapH2OperationFence.IsLiveCurrentCallCount,
+                    ref GraveyardKeeperCoop.Multiplayer.Persistence
+                        .NativeBootstrapH2OperationFence.IsLiveCurrentElapsedTicks,
+                    frequency);
+                LogLoadFenceCounter(point, ref index, "H1 fenced storage check",
+                    ref GraveyardKeeperCoop.Multiplayer.Persistence
+                        .NativeBootstrapH1FencedFiles.FenceCheckCallCount,
+                    ref GraveyardKeeperCoop.Multiplayer.Persistence
+                        .NativeBootstrapH1FencedFiles.FenceCheckElapsedTicks,
+                    frequency);
+                LogLoadFenceCounter(point, ref index, "map publication list validation",
+                    ref GraveyardKeeperCoop.Multiplayer.Ownership
+                        .CampaignMapStateBoundary.PublicationListValidationCalls,
+                    ref GraveyardKeeperCoop.Multiplayer.Ownership
+                        .CampaignMapStateBoundary.PublicationListValidationElapsedStopwatchTicks,
+                    frequency);
+            }
+            catch (System.Exception) { }
+        }
+
+        private static void LogLoadFenceCounter(string point, ref int index,
+            string name, ref long callsField, ref long ticksField, long frequency)
+        {
+            // The counters are Interlocked-updated; read them atomically too.
+            LogLoadFenceCounter(point, ref index, name,
+                System.Threading.Interlocked.Read(ref callsField),
+                System.Threading.Interlocked.Read(ref ticksField), frequency);
+        }
+
+        private static void LogLoadFenceCounter(string point, ref int index,
+            string name, long calls, long ticks, long frequency)
+        {
+            long previousCalls = PreviousFenceCalls[index];
+            long previousTicks = PreviousFenceTicks[index];
+            PreviousFenceCalls[index] = calls;
+            PreviousFenceTicks[index] = ticks;
+            index++;
+            CampaignMapManifestPatches.LogLoadProgress("fence counters " + point + ": " +
+                name + " calls=" + calls + " total=" +
+                ticks * 1000L / frequency + "ms avg=" +
+                (calls == 0L ? 0L : ticks * 1000000L / frequency / calls) + "us" +
+                " since-previous=+" + (calls - previousCalls) + " calls +" +
+                (ticks - previousTicks) * 1000L / frequency + "ms");
+        }
+
         // All obj_id patterns for WGOs that can hold a body in their inventory
         private static readonly string[] BODY_HOLDER_IDS = new[]
         {
@@ -122,6 +273,14 @@ namespace GraveyardKeeperCoop.Patches
         [HarmonyPostfix]
         public static void PrepareForSave_Postfix(GameSave __instance)
         {
+            try
+            {
+                GraveyardKeeperCoop.Multiplayer.GameLoadSync sync =
+                    GraveyardKeeperCoop.Multiplayer.GameLoadSync.Instance;
+                if (sync != null && sync.IsWaitingForSync)
+                    sync.ReportWorldEntryPhase("Saving The World");
+            }
+            catch (System.Exception) { }
             if (!DiagnosticsEnabled) return;
 
             CoopMod.Logger.LogInfo("[SaveDiag] === GameSave.PrepareForSave completed ===");

@@ -1,8 +1,13 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.carl-interrogation",
   "campaign": "GameOfCrone",
   "chapter": "EvidenceMemoriesThroughShepherdRevelation",
+  "playerParameters": [
+    {"key": "gd_zone_s29_2_is_active", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "memory_potion_boot_use_count", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000},
+    {"key": "memory_potion_mode", "ownership": "shared_campaign", "valueDomain": "integer_enumeration", "minimum": 0, "maximum": 16}
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_s33",
@@ -220,7 +225,6 @@
       "cutsceneId": "game_of_crone_reconstruct_blackened_boot_memory",
       "linkedQuestIds": ["dlc_refugees_s33"],
       "triggerScripts": [
-        "OnMemoryPotionUse",
         "OnMemoryPotionUse:Use spray",
         "refugee_ev_s29_1_flashback"
       ],
@@ -254,13 +258,19 @@
         "treat_s_ev_28_shoe_Complete_as_proof_of_the_finished_memory_but_not_proof_that_the_later_trigger_spawn_and_two_consumable_latches_finished",
         "never_rearm_is_zone_s30_triggered_or_donkey_should_stop_in_s30_from_the_persistent_completed_task_after_s30_consumes_them",
         "retain_the_blackened_boot_and_restore_animation_and_control_on_every_exit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "OnMemoryPotionUse:Use spray", "route": "unknown"},
+          {"trigger": "refugee_ev_s29_1_flashback", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_return_skeleton_leg_to_yorick",
       "linkedQuestIds": ["dlc_refugees_s33"],
       "triggerScripts": [
-        "on_enter_gd_zone_s23",
         "refugee_ev_s29_2"
       ],
       "actors": ["initiating_player", "npc_ghost_priest"],
@@ -278,16 +288,19 @@
         "remove_exactly_one_skeleton_leg_from_the_recorded_authoritative_custodian_only_after_line_nine_then_atomically_mark_the_shared_token_consumed",
         "never_remove_a_leg_from_an_observer_never_party_grant_a_replacement_and_never_reconstruct_the_token_after_consumed",
         "destroy_only_the_transient_ghost_and_restore_invulnerability_camera_facing_and_control_on_every_exit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s29_2", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_receive_donkeys_carl_warning",
       "linkedQuestIds": ["dlc_refugees_s33"],
       "triggerScripts": [
         "npc_donkey:drop_body",
-        "on_enter_gd_zone_s22_E",
-        "on_enter_gd_zone_s22_N",
-        "on_enter_gd_zone_s22_W",
         "ev_s30_check_start",
         "ev_s30_set_flags",
         "refugee_ev_s30_E",
@@ -319,7 +332,19 @@
         "resume_the_recorded_branch_after_interruption_and_never_re_evaluate_mutable_is_d16_completed_or_set_both_branch_flags",
         "preserve_the_uncleared_historical_is_need_bring_carl_for_ev_31_latch_for_the_d16_tail_but_ignore_it_for_respawn_after_ev_s31_spawn_carl_next_coming_or_the_Carl_setup_phase_is_committed",
         "do_not_recreate_the_trigger_or_rearm_any_consumed_Donkey_latch_from_the_persistent_completed_or_visible_tasks"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "npc_donkey:drop_body", "route": "open"},
+          {"trigger": "ev_s30_check_start", "route": "unknown"},
+          {"trigger": "ev_s30_set_flags", "route": "unknown"},
+          {"trigger": "refugee_ev_s30_E", "route": "named"},
+          {"trigger": "refugee_ev_s30_N", "route": "named"},
+          {"trigger": "refugee_ev_s30_W", "route": "named"},
+          {"trigger": "refugee_ev_s30", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_interrogate_carl_with_gerry",
@@ -351,7 +376,18 @@
         "treat_the_player_task_completion_as_a_late_prefix_and_finish_the_Shepherd_task_phrase_and_control_restore_tail_without_replaying_the_interrogation",
         "leave_the_single_bounded_Carl_for_s33_and_never_spawn_or_remove_one_per_observer",
         "restore_animation_camera_cinematic_state_and_control_on_every_exit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_interrogate_carl_with_gerry",
+        "triggers": [
+          {"trigger": "npc_donkey:setup_ev_s31", "route": "open"},
+          {"trigger": "npc_vampire_carl_bounded:event_s31", "route": "open"},
+          {"trigger": "on_enter_mortuary_gd_zone", "route": "named"},
+          {"trigger": "refugee_ev_s31", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_hear_shepherds_carl_revelation",
@@ -392,7 +428,16 @@
         "run_refugee_s33_q3_2_through_17_swap_bounded_Carl_for_usual_Carl_show_npc_mrs_chain_s_ev_33_ask_chain_and_preserve_refugee_s33_23_through_28",
         "remove_and_destroy_both_transient_Carl_variants_unlock_refugee_s34_restore_the_captured_inventory_capacity_animation_music_camera_and_control_while_preserving_Gerry_and_the_mortuary_Inside_terminal_environment",
         "use_the_final_refugee_s34_unlock_as_the_durable_story_tail_and_never_infer_it_from_the_earlier_achievement_check_or_Chain_task"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "npc_shepherd:@refugee_s32", "route": "open"},
+          {"trigger": "refugee_ev_s33", "route": "named"},
+          {"trigger": "refugee_ev_s33:eat_garlic", "route": "unknown"},
+          {"trigger": "refugee_ev_s33:start_multianswer", "route": "unknown"}
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -404,7 +449,7 @@
         "game_of_crone_blackened_boot_memory_completed",
         "game_of_crone_donkey_warning_opened"
       ],
-      "triggerScripts": ["OnMemoryPotionUse", "refugee_ev_s29_1_flashback"],
+      "triggerScripts": ["refugee_ev_s29_1_flashback"],
       "triggerKeys": [
         "memory_potion_mode",
         "memory_potion_boot_use_count",
@@ -443,7 +488,7 @@
       "title": "Return the single recovered skeleton leg to Yorick",
       "linkedQuestIds": ["dlc_refugees_s33"],
       "linkedTaskMilestoneIds": ["game_of_crone_skeleton_leg_return_scene_started"],
-      "triggerScripts": ["on_enter_gd_zone_s23", "refugee_ev_s29_2"],
+      "triggerScripts": ["refugee_ev_s29_2"],
       "triggerKeys": [
         "gd_zone_s29_2_is_active",
         "skeleton_leg",
@@ -476,9 +521,6 @@
       ],
       "triggerScripts": [
         "npc_donkey:drop_body",
-        "on_enter_gd_zone_s22_E",
-        "on_enter_gd_zone_s22_N",
-        "on_enter_gd_zone_s22_W",
         "ev_s30_check_start",
         "ev_s30_set_flags",
         "refugee_ev_s30_E",

@@ -1,8 +1,23 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.refugee-camp-city-progression",
   "campaign": "GameOfCrone",
   "chapter": "RefugeeCampCityOneThroughCityThree",
+  "playerParameters": [
+    {"key": "city_1_1_tent_build", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "city_1_1_well_build", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "city_1_2_tent_build", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "city_2_1_tent_build", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "city_2_2_tent_build", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ev_27_1_day_num", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000000},
+    {"key": "event_city_3_3_complete", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "has_witchers_eye", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "is_citybuilder_fin_2_completed", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_event_city_1_3_triggered", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_event_city_2_3_triggered", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_event_city_2_fin_added", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "refugee_cooking_table_unlocked", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_city_1_fin",
@@ -61,7 +76,7 @@
         "arrowWgoCustomTag": "",
         "arrowWgoObjectId": "",
         "successRewards": [
-          { "type": "has_witchers_eye", "amount": 1.0 }
+          { "type": "has_witchers_eye", "amount": 1.0, "ownership": "shared_campaign" }
         ],
         "failureRewards": []
       },
@@ -74,7 +89,7 @@
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "has_witchers_eye", "value": 1.0 }
+            { "key": "has_witchers_eye", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "playerParamMinimums": [],
           "taskStateMinimums": [],
@@ -91,7 +106,7 @@
           "source": "player_param",
           "key": "has_witchers_eye",
           "comparison": ">=",
-          "value": 1.0
+          "value": 1.0, "ownership": "shared_campaign"
         }
       ]
     },
@@ -206,7 +221,7 @@
       "taskId": "dlc_refugees_city_1_1_well",
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
-      "playerParamMinimums": [{ "key": "city_1_1_well_build", "value": 1.0 }],
+      "playerParamMinimums": [{ "key": "city_1_1_well_build", "value": 1.0, "ownership": "shared_campaign" }],
       "taskStateMinimums": [],
       "unlockedTechs": [],
       "unlockedPhrases": [],
@@ -222,7 +237,7 @@
       "taskId": "dlc_refugees_city_1_1_tent",
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
-      "playerParamMinimums": [{ "key": "city_1_1_tent_build", "value": 1.0 }],
+      "playerParamMinimums": [{ "key": "city_1_1_tent_build", "value": 1.0, "ownership": "shared_campaign" }],
       "taskStateMinimums": [],
       "unlockedTechs": [],
       "unlockedPhrases": [],
@@ -259,7 +274,7 @@
       "taskId": "dlc_refugees_city_1_2_garden",
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
-      "playerParamMinimums": [{ "key": "refugee_cooking_table_unlocked", "value": 1.0 }],
+      "playerParamMinimums": [{ "key": "refugee_cooking_table_unlocked", "value": 1.0, "ownership": "shared_campaign" }],
       "taskStateMinimums": [],
       "unlockedTechs": [],
       "unlockedPhrases": [],
@@ -278,7 +293,7 @@
       "taskId": "dlc_refugees_city_1_2_tent",
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
-      "playerParamMinimums": [{ "key": "city_1_2_tent_build", "value": 1.0 }],
+      "playerParamMinimums": [{ "key": "city_1_2_tent_build", "value": 1.0, "ownership": "shared_campaign" }],
       "taskStateMinimums": [],
       "unlockedTechs": [],
       "unlockedPhrases": [],
@@ -294,7 +309,7 @@
       "taskId": "dlc_refugees_city_1_3_7ref",
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
-      "playerParamMinimums": [{ "key": "is_event_city_1_3_triggered", "value": 1.0 }],
+      "playerParamMinimums": [{ "key": "is_event_city_1_3_triggered", "value": 1.0, "ownership": "shared_campaign" }],
       "taskStateMinimums": [],
       "unlockedTechs": [],
       "unlockedPhrases": ["@refugee_city_1_3_5"],
@@ -310,7 +325,7 @@
       "taskId": "dlc_refugees_city_1_3_7ref",
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
-      "playerParamMinimums": [{ "key": "is_event_city_1_3_triggered", "value": 1.0 }],
+      "playerParamMinimums": [{ "key": "is_event_city_1_3_triggered", "value": 1.0, "ownership": "shared_campaign" }],
       "taskStateMinimums": [],
       "unlockedTechs": [],
       "unlockedPhrases": ["@refugee_city_1_3_5"],
@@ -414,7 +429,7 @@
       "taskId": "dlc_refugees_city_2_1_tent",
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
-      "playerParamMinimums": [{ "key": "city_2_1_tent_build", "value": 1.0 }],
+      "playerParamMinimums": [{ "key": "city_2_1_tent_build", "value": 1.0, "ownership": "shared_campaign" }],
       "taskStateMinimums": [],
       "unlockedTechs": [],
       "unlockedPhrases": [],
@@ -451,7 +466,7 @@
       "taskId": "dlc_refugees_city_2_2_tent",
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
-      "playerParamMinimums": [{ "key": "city_2_2_tent_build", "value": 1.0 }],
+      "playerParamMinimums": [{ "key": "city_2_2_tent_build", "value": 1.0, "ownership": "shared_campaign" }],
       "taskStateMinimums": [],
       "unlockedTechs": [],
       "unlockedPhrases": [],
@@ -483,7 +498,7 @@
       "taskId": "dlc_refugees_city_2_3_11ref",
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
-      "playerParamMinimums": [{ "key": "is_event_city_2_3_triggered", "value": 1.0 }],
+      "playerParamMinimums": [{ "key": "is_event_city_2_3_triggered", "value": 1.0, "ownership": "shared_campaign" }],
       "taskStateMinimums": [],
       "unlockedTechs": [],
       "unlockedPhrases": [],
@@ -499,7 +514,7 @@
       "taskId": "dlc_refugees_city_2_3_11ref",
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
-      "playerParamMinimums": [{ "key": "is_event_city_2_3_triggered", "value": 1.0 }],
+      "playerParamMinimums": [{ "key": "is_event_city_2_3_triggered", "value": 1.0, "ownership": "shared_campaign" }],
       "taskStateMinimums": [],
       "unlockedTechs": [],
       "unlockedPhrases": [],
@@ -613,7 +628,6 @@
       "cutsceneId": "game_of_crone_open_city_one_first_builds",
       "linkedQuestIds": ["dlc_refugees_city_1_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_1_1",
         "npc_teodoro:ev_city_1_1"
       ],
       "actors": ["initiating_player", "npc_marquis_teodoro_jr"],
@@ -629,13 +643,102 @@
         "present_refugee_city_1_1_1_through_9_once_and_run_activate_refugee_tent_place_at_the_fade-middle_checkpoint",
         "show_both_first-tier_tasks_then_unlock_tent-four-and-the-first-well_in_exact_source_order",
         "restore_the_initiators_control_facing_camera_and_interaction-state_on_success_disconnect_timeout_or_recovery"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:ev_city_1_1", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_FreeAllIdlePoints",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "activate_refugee_tent_place",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_teodoro",
+          "on_refugee_tent_build",
+          "refugee_ev_s27_2",
+          "refugee_ev_s45_part_2",
+          "refugee_ev_s53_part_2",
+          "refugee_ev_s53_try_give_tech_scrolls",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "refugee_unlock_campfire_2",
+          "refugee_unlock_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_construct_city_one_first_tent_and_well",
       "linkedQuestIds": ["dlc_refugees_city_1_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_1_first_builds",
         "on_refugee_tent_place_4_hp0",
         "on_refugee_tent_build",
         "place_refugee_well",
@@ -657,13 +760,84 @@
         "add_event_city_1_2_to_the_strict_canonical_npc_refugee_1_only_after_both_named_receipts_exist",
         "never_use_a_replayed_task-callback_or_a_raw_additive-counter_value_as_a_second_build_receipt",
         "restore_only_the_building_participants_presentation_state_after_the_world-and-task_transaction_is_durable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_construct_city_one_first_tent_and_well",
+        "triggers": [
+          {"trigger": "on_refugee_tent_place_4_hp0", "route": "open"},
+          {"trigger": "on_refugee_tent_build", "route": "open"},
+          {"trigger": "place_refugee_well", "route": "named"},
+          {"trigger": "check_city_1_2_start", "route": "mixed"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_PlaceRoadForTent",
+          "Flow_RemoveInteractionEvent",
+          "Flow_SetCustomTag",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StartCraftByName",
+          "Flow_UnlockPhrase",
+          "Refugees.Flow_AddPlaceItemsToTent"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "on_refugee_tent_build",
+          "on_refugee_tent_place_4_hp0",
+          "place_refugee_well",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_open_city_one_second_builds",
       "linkedQuestIds": ["dlc_refugees_city_1_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_1_2",
         "npc_teodoro:event_city_1_2"
       ],
       "actors": ["initiating_player", "npc_marquis_teodoro_jr"],
@@ -679,13 +853,102 @@
         "present_refugee_city_1_2_1_through_10_once_and_apply_one_separately-receipted_Teodoro_relation-delta-of-plus-ten_from_line-ones-immediate-output",
         "unlock_tent-five_and-the-garden-fence_then_show_both_second-tier_tasks",
         "restore_Teodoros_interaction-lock_and_the_initiators_control_even_when_the_scene_is_recovered_after_the_early_relation-branch"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:event_city_1_2", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_FreeAllIdlePoints",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "activate_refugee_tent_place",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_teodoro",
+          "on_refugee_tent_build",
+          "refugee_ev_s27_2",
+          "refugee_ev_s45_part_2",
+          "refugee_ev_s53_part_2",
+          "refugee_ev_s53_try_give_tech_scrolls",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "refugee_unlock_campfire_2",
+          "refugee_unlock_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_construct_city_one_garden_and_second_tent",
       "linkedQuestIds": ["dlc_refugees_city_1_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_1_second_builds",
         "on_refugee_tent_place_5_hp0",
         "on_refugee_tent_build",
         "check_city_1_3_start",
@@ -707,13 +970,88 @@
         "add_event_city_1_3_once_after_the_second-tent-receipt_without_waiting_for_the_optional_garden",
         "normalize_redundant_Camp-stock_and-GD-point_value-bindings_but_preserve_each_distinct_world-mutation",
         "never_complete_or_require_the_garden_as_evidence_for_city-one-stage-three"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_construct_city_one_garden_and_second_tent",
+        "triggers": [
+          {"trigger": "on_refugee_tent_place_5_hp0", "route": "open"},
+          {"trigger": "on_refugee_tent_build", "route": "open"},
+          {"trigger": "check_city_1_3_start", "route": "open"},
+          {"trigger": "place_refugees_camp_garden_fence", "route": "named"},
+          {"trigger": "on_refugee_camp_garden_fence_build", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_PlaceRoadForTent",
+          "Flow_RemoveInteractionEvent",
+          "Flow_SetCustomTag",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase",
+          "Refugees.Flow_AddPlaceItemsToTent"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "on_refugee_camp_garden_fence_build",
+          "on_refugee_tent_build",
+          "on_refugee_tent_place_5_hp0",
+          "place_refugees_camp_garden_fence",
+          "refugee_ev_s8",
+          "refugee_unlock_cooking_table",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_open_city_one_refugee_target",
       "linkedQuestIds": ["dlc_refugees_city_1_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_1_3",
         "npc_teodoro:event_city_1_3"
       ],
       "actors": ["initiating_player", "npc_marquis_teodoro_jr"],
@@ -729,13 +1067,102 @@
         "present_refugee_city_1_3_1_through_4_once_and_apply_one_Teodoro-relation-delta-of-plus-ten_from_line-ones-immediate-output",
         "unlock_refugee_city_1_3_5_then_show_the_seven-refugee-task_without_assuming_the_population-is-still-below-seven",
         "restore_Teodoros_interaction-lock_and_the_initiators_control_with_the_early-trigger-flag_preserved"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:event_city_1_3", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_FreeAllIdlePoints",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "activate_refugee_tent_place",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_teodoro",
+          "on_refugee_tent_build",
+          "refugee_ev_s27_2",
+          "refugee_ev_s45_part_2",
+          "refugee_ev_s53_part_2",
+          "refugee_ev_s53_try_give_tech_scrolls",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "refugee_unlock_campfire_2",
+          "refugee_unlock_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_reach_city_one_seventh_refugee",
       "linkedQuestIds": ["dlc_refugees_city_1_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_1_population_seven",
         "spawn_and_send_new_refugee"
       ],
       "actors": ["initiating_player", "new_refugee", "npc_refugee_1"],
@@ -752,13 +1179,79 @@
         "when_city-one-stage-three-was-presented_complete_the_seven-refugee-task_otherwise_remove_only_the_pending_event_city_1_3_and_unlock_its_follow-up-phrase",
         "add_event_city_1_fin_to_the_strict_canonical_npc_refugee_1_exactly_once_in_either_branch",
         "do_not_wait_for_the_new_refugees_on_came_home_route_before_committing_the_population-and-finale-arm_receipts"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "spawn_and_send_new_refugee", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "unresolved",
+        "sharedWriteKinds": [
+          "FlowScript_Blocks.Actions.Refugees.Flow_UpdateRefugeeHappiness",
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockPhrase",
+          "Refugees.Flow_SpawnNextRefugee",
+          "Refugees.Flow_SpawnNextRefugeeFromCraft"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [
+          "trigger spawn_and_send_new_refugee names 2 cutscenes"
+        ],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "spawn_and_send_new_refugee",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_request_city_one_second_well",
       "linkedQuestIds": ["dlc_refugees_city_1_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_1_second_well_request",
         "npc_teodoro:@refugee_city_1_3_5"
       ],
       "actors": ["initiating_player", "npc_marquis_teodoro_jr"],
@@ -774,13 +1267,102 @@
         "show_dlc_refugees_city_1_3_well_2_then_unlock_refugee_camp_well_2",
         "do_not_require_this_optional_topic-or-build_for_event_city_1_fin_or_the_city-one-achievement",
         "restore_the_initiators_control_and_Teodoros_interaction-lock_on_all_exits"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:@refugee_city_1_3_5", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_FreeAllIdlePoints",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "activate_refugee_tent_place",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_teodoro",
+          "on_refugee_tent_build",
+          "refugee_ev_s27_2",
+          "refugee_ev_s45_part_2",
+          "refugee_ev_s53_part_2",
+          "refugee_ev_s53_try_give_tech_scrolls",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "refugee_unlock_campfire_2",
+          "refugee_unlock_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_construct_city_one_second_well",
       "linkedQuestIds": ["dlc_refugees_city_1_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_1_second_well_build",
         "place_refugee_well_2"
       ],
       "actors": ["initiating_player", "refugee_camp_well", "refugee_camp_well_2"],
@@ -796,13 +1378,34 @@
         "change_the_existing-well_to_refugee_camp_well_2_start_refugee_well_2_swap_the_two_roads_update-happiness-and-complete_the_task_once",
         "do_not_spawn_the_disconnected_refugee_well_pump_node_that_has_no_control-input_in_the_source",
         "restore_the_builders_camera-and-control_after_the_world-task-and-happiness-receipts_are_durable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "place_refugee_well_2", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FlowScript_Blocks.Actions.Refugees.Flow_UpdateRefugeeHappiness",
+          "Flow_ChangeWGO",
+          "Flow_DisableGDPoint",
+          "Flow_SetTaskState",
+          "Flow_SpawnWGO",
+          "Flow_StartCraftByName"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "place_refugee_well_2"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_complete_city_one",
       "linkedQuestIds": ["dlc_refugees_city_1_fin", "receive_witechers_eye"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_1_fin",
         "npc_teodoro:event_city_1_fin"
       ],
       "actors": ["initiating_player", "npc_marquis_teodoro_jr"],
@@ -823,13 +1426,102 @@
         "check_the_city-one-achievement_once_and_issue_one_platform-receipt_per-personal-profile_outside_ordinary_QuestSync",
         "evaluate_is_s_ev_14_triggered-at-least-one-once_and-either-record-a-deferred-result-or-dispatch-refugee_prepare_for_s16-without-duplicating-its-world-zone",
         "clear_Teodoros_refugee_unrollable_fire-on_talk_end_and-restore-every-participants-control-camera-facing-and-movement-baseline_before-the-shared-terminal-commit_while-offline-personal-reward-and-platform-receipts-remain-independently-reconcilable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:event_city_1_fin", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_FreeAllIdlePoints",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "activate_refugee_tent_place",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_teodoro",
+          "on_refugee_tent_build",
+          "refugee_ev_s27_2",
+          "refugee_ev_s45_part_2",
+          "refugee_ev_s53_part_2",
+          "refugee_ev_s53_try_give_tech_scrolls",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "refugee_unlock_campfire_2",
+          "refugee_unlock_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_open_city_two_first_builds",
       "linkedQuestIds": ["dlc_refugees_city_2_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_2_1",
         "npc_teodoro:@refugees_city_2_1"
       ],
       "actors": ["initiating_player", "npc_marquis_teodoro_jr"],
@@ -845,13 +1537,102 @@
         "present_refugees_city_2_1_1_through_13_once_to_the_original-initiator",
         "unlock_depot_campfire-two_and-tent-six_then_show_their_three_tasks_in_exact-source-order",
         "restore_Teodoros_interaction-lock_and_the_initiators_presentation-state_after_the_opened-phase-is-durable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:@refugees_city_2_1", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_FreeAllIdlePoints",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "activate_refugee_tent_place",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_teodoro",
+          "on_refugee_tent_build",
+          "refugee_ev_s27_2",
+          "refugee_ev_s45_part_2",
+          "refugee_ev_s53_part_2",
+          "refugee_ev_s53_try_give_tech_scrolls",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "refugee_unlock_campfire_2",
+          "refugee_unlock_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_construct_city_two_first_tier",
       "linkedQuestIds": ["dlc_refugees_city_2_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_2_first_builds",
         "refugee_upgrade_depot",
         "place_refugee_camp_campfire_2",
         "on_refugee_tent_place_6_hp0",
@@ -873,13 +1654,86 @@
         "derive_the_three-way-convergence_from_the_named-receipts_and_never_raise_or_repair_the_raw_additive_event_city_2_2_count",
         "add_event_city_2_2_to_the_strict_canonical_npc_refugee_1_once_after_all-three-build-receipts",
         "restore_each_builders_control-camera-and-facing_baseline_without_moving_nonbuilding-observers"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_construct_city_two_first_tier",
+        "triggers": [
+          {"trigger": "refugee_upgrade_depot", "route": "named"},
+          {"trigger": "place_refugee_camp_campfire_2", "route": "named"},
+          {"trigger": "on_refugee_tent_place_6_hp0", "route": "open"},
+          {"trigger": "on_refugee_tent_build", "route": "open"},
+          {"trigger": "check_city_2_2_start", "route": "mixed"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FlowScript_Blocks.Actions.Refugees.Flow_UpdateRefugeeHappiness",
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_ChangeWGO",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_PlaceRoadForTent",
+          "Flow_RemoveInteractionEvent",
+          "Flow_SetCustomTag",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockPhrase",
+          "Refugees.Flow_AddPlaceItemsToTent"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "on_refugee_tent_build",
+          "on_refugee_tent_place_6_hp0",
+          "place_refugee_camp_campfire_2",
+          "refugee_ev_s8",
+          "refugee_upgrade_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_open_city_two_second_builds",
       "linkedQuestIds": ["dlc_refugees_city_2_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_2_2",
         "npc_teodoro:event_city_2_2"
       ],
       "actors": ["initiating_player", "npc_marquis_teodoro_jr"],
@@ -895,13 +1749,102 @@
         "present_refugee_city_2_2_1_through_8_once_while-line-ones-immediate-Out-launches-one-separately-receipted-Teodoro-plus-ten-in-parallel-with-the-OnFinished-dialogue-chain",
         "show_tent-seven-and-Marquis-workplace-tasks_then_unlock_their_two-crafts",
         "clear_Teodoros_refugee_unrollable_fire_on_talk_end_and_restore_the_initiators-control-before-commit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:event_city_2_2", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_FreeAllIdlePoints",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "activate_refugee_tent_place",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_teodoro",
+          "on_refugee_tent_build",
+          "refugee_ev_s27_2",
+          "refugee_ev_s45_part_2",
+          "refugee_ev_s53_part_2",
+          "refugee_ev_s53_try_give_tech_scrolls",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "refugee_unlock_campfire_2",
+          "refugee_unlock_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_construct_city_two_second_tier",
       "linkedQuestIds": ["dlc_refugees_city_2_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_2_second_builds",
         "on_refugee_tent_place_7_hp0",
         "on_refugee_tent_build",
         "place_marquis_workplace",
@@ -923,13 +1866,83 @@
         "record_one_separate_workplace-final-prerequisite-receipt_without_using_or-minimum-repairing_event_city_2_fin_count",
         "derive_event_city_2_3_from_the_two_named-build-receipts_and_do-not-add-it_if_the_finale-is-already-armed",
         "never_treat_duplicate_tent-callbacks_or_the_source_counter-as-distinct-builds"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_construct_city_two_second_tier",
+        "triggers": [
+          {"trigger": "on_refugee_tent_place_7_hp0", "route": "open"},
+          {"trigger": "on_refugee_tent_build", "route": "open"},
+          {"trigger": "place_marquis_workplace", "route": "open"},
+          {"trigger": "check_city_2_3_start", "route": "open"},
+          {"trigger": "check_city_2_fin_start", "route": "mixed"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_PlaceRoadForTent",
+          "Flow_RemoveInteractionEvent",
+          "Flow_SetCustomTag",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockPhrase",
+          "Refugees.Flow_AddPlaceItemsToTent"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "on_refugee_tent_build",
+          "on_refugee_tent_place_7_hp0",
+          "place_marquis_workplace",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_open_city_two_refugee_target",
       "linkedQuestIds": ["dlc_refugees_city_2_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_2_3",
         "npc_teodoro:event_city_2_3"
       ],
       "actors": ["initiating_player", "npc_marquis_teodoro_jr"],
@@ -945,13 +1958,102 @@
         "set_is_event_city_2_3_triggered_before-presenting-refugee_city_2_3_1-through-6-once_while-line-ones-immediate-Out-launches-the-relation-branch-in-parallel-with-the-OnFinished-dialogue-chain",
         "apply_one-separately-receipted-Teodoro-plus-ten-at-line-ones-immediate-Out_then-show-the-eleven-refugee-task-only-after-the-dialogue-chain",
         "clear_Teodoros_refugee_unrollable_fire_on_talk_end_and_restore_the_initiators-control-on-every-exit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:event_city_2_3", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_FreeAllIdlePoints",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "activate_refugee_tent_place",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_teodoro",
+          "on_refugee_tent_build",
+          "refugee_ev_s27_2",
+          "refugee_ev_s45_part_2",
+          "refugee_ev_s53_part_2",
+          "refugee_ev_s53_try_give_tech_scrolls",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "refugee_unlock_campfire_2",
+          "refugee_unlock_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_reach_city_two_eleventh_refugee",
       "linkedQuestIds": ["dlc_refugees_city_2_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_2_population_eleven",
         "spawn_and_send_new_refugee",
         "check_city_2_fin_start"
       ],
@@ -970,13 +2072,82 @@
         "if_city-two-stage-three-was-presented_complete_its-eleven-refugee-task_else_remove-only-the-pending-event_city_2_3",
         "add_event_city_2_fin_and-set_is_event_city_2_fin_added_once_after_the-two-distinct-final-prerequisites",
         "do_not_use_the_new-refugees_later_on_came_home_callback_as_the-finale-arm-barrier"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_reach_city_two_eleventh_refugee",
+        "triggers": [
+          {"trigger": "spawn_and_send_new_refugee", "route": "named"},
+          {"trigger": "check_city_2_fin_start", "route": "mixed"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "unresolved",
+        "sharedWriteKinds": [
+          "FlowScript_Blocks.Actions.Refugees.Flow_UpdateRefugeeHappiness",
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockPhrase",
+          "Refugees.Flow_SpawnNextRefugee",
+          "Refugees.Flow_SpawnNextRefugeeFromCraft"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [
+          "trigger spawn_and_send_new_refugee names 2 cutscenes"
+        ],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "spawn_and_send_new_refugee",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_complete_city_two",
       "linkedQuestIds": ["dlc_refugees_city_2_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_2_fin",
         "npc_teodoro:event_city_2_fin"
       ],
       "actors": ["initiating_player", "npc_marquis_teodoro_jr"],
@@ -997,13 +2168,102 @@
         "issue-one-platform-achievement-settlement-per-profile-as-unlocked-already-unlocked-or-unsupported_outside-ordinary-QuestSync-and-never-use-the-key-check-as-terminal-proof",
         "apply_one-separately-receipted_Teodoro-relation-delta-of-plus-ten_clear-his-interaction-lock_fire-on_talk_end-and-restore-all-participants",
         "commit-shared-terminal-only-after-source-reward-reservation_day-achievement-city-marker-City-II-side-gate-evaluation-and-presentation-cleanup-have-converged_while-offline-personal-reward-and-platform-receipts-remain-independently-reconcilable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:event_city_2_fin", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_FreeAllIdlePoints",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "activate_refugee_tent_place",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_teodoro",
+          "on_refugee_tent_build",
+          "refugee_ev_s27_2",
+          "refugee_ev_s45_part_2",
+          "refugee_ev_s53_part_2",
+          "refugee_ev_s53_try_give_tech_scrolls",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "refugee_unlock_campfire_2",
+          "refugee_unlock_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_open_city_three_defenses",
       "linkedQuestIds": ["dlc_refugees_city_3_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_3_1",
         "npc_teodoro:@refugee_city_3_1"
       ],
       "actors": ["initiating_player", "npc_marquis_teodoro_jr"],
@@ -1019,13 +2279,102 @@
         "present_refugee_city_3_1_1_through_16_once_with_the_exact_Teodoro-and-player-speakers",
         "show_the-stakes-task_then-unlock_refugee_camp_fence",
         "restore_Teodoros-interaction-lock-and-the-initiators-control-after-the-opened-phase"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:@refugee_city_3_1", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_FreeAllIdlePoints",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "activate_refugee_tent_place",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_teodoro",
+          "on_refugee_tent_build",
+          "refugee_ev_s27_2",
+          "refugee_ev_s45_part_2",
+          "refugee_ev_s53_part_2",
+          "refugee_ev_s53_try_give_tech_scrolls",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "refugee_unlock_campfire_2",
+          "refugee_unlock_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_construct_city_three_fence",
       "linkedQuestIds": ["dlc_refugees_city_3_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_3_fence",
         "place_refugee_camp_fence"
       ],
       "actors": ["initiating_player", "refugee_camp_fence", "npc_refugee_1"],
@@ -1041,13 +2390,32 @@
         "spawn-or-adopt_one_refugee_camp_fence_at_GD_refugee_camp_fence_then-add_event_city_3_2_once",
         "destroy_only_tree_old_2-at-3540-3756_and-tree_1_2-at-3120-3756_then-complete-the-stakes-task",
         "restore_the-builders-camera-and-control-after-the-world-event-and-task-receipts-are-durable"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "place_refugee_camp_fence", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_DestroyWGOOrStages",
+          "Flow_SetTaskState",
+          "Flow_SpawnWGO"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "place_refugee_camp_fence"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_open_city_three_sword_rack",
       "linkedQuestIds": ["dlc_refugees_city_3_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_3_2",
         "npc_teodoro:event_city_3_2"
       ],
       "actors": ["initiating_player", "npc_marquis_teodoro_jr"],
@@ -1063,13 +2431,102 @@
         "present_refugee_city_3_2_1_through_10_once_and-preserve-the-line-nine-to-down-facing-player-transition",
         "apply_one-separately-receipted_Teodoro-relation-delta-of-plus-ten_then-show-the-sword-rack-task-and-unlock-its-craft",
         "clear_Teodoros_refugee_unrollable_fire_on_talk_end_and-restore-the-initiators-control-on-all-exits"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:event_city_3_2", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_FreeAllIdlePoints",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "activate_refugee_tent_place",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_teodoro",
+          "on_refugee_tent_build",
+          "refugee_ev_s27_2",
+          "refugee_ev_s45_part_2",
+          "refugee_ev_s53_part_2",
+          "refugee_ev_s53_try_give_tech_scrolls",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "refugee_unlock_campfire_2",
+          "refugee_unlock_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_construct_city_three_sword_rack",
       "linkedQuestIds": ["dlc_refugees_city_3_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_3_sword_rack",
         "place_refugee_camp_sword_rack_place",
         "on_refugee_camp_sword_rack_place_hp0"
       ],
@@ -1087,13 +2544,37 @@
         "collapse_the-doubled-Campstock-Found-control-and-value-bindings_to-one-semantic-idle-write",
         "record_separate-placed-and-hp0-completed-receipts_then-complete-the-swords-task-and-add_event_city_3_3_once",
         "restore_the-builders-camera-and-control_on-missing-stock-disconnect-timeout-or-success_without-fabricating-hp0-completion"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_construct_city_three_sword_rack",
+        "triggers": [
+          {"trigger": "place_refugee_camp_sword_rack_place", "route": "named"},
+          {"trigger": "on_refugee_camp_sword_rack_place_hp0", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_DisableGDPoint",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_refugee_camp_sword_rack_place_hp0",
+          "place_refugee_camp_sword_rack_place"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_open_city_three_observation_tower",
       "linkedQuestIds": ["dlc_refugees_city_3_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_3_3",
         "npc_teodoro:event_city_3_3"
       ],
       "actors": ["initiating_player", "npc_marquis_teodoro_jr"],
@@ -1109,13 +2590,102 @@
         "present_refugee_city_3_3_1_through_8_once_preserving-line-seven-as-the-players-thought",
         "apply_one-separately-receipted_Teodoro-relation-delta-of-plus-ten_then-show-the-tower-task-and-unlock-its-craft",
         "clear_Teodoros_refugee_unrollable_fire_on_talk_end_and-restore-the-initiators-control-on-all-exits"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:event_city_3_3", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOIfNotNull",
+          "Flow_DestroyWGOOrStages",
+          "Flow_DisableGDPoint",
+          "Flow_DisableWeather",
+          "Flow_DropItem",
+          "Flow_FreeAllIdlePoints",
+          "Flow_GetIdlePoint",
+          "Flow_GoTo",
+          "Flow_RefugeeParams",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetPseudoTime",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherForced",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_TryFreeIdlePoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "activate_refugee_tent_place",
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "npc_teodoro",
+          "on_refugee_tent_build",
+          "refugee_ev_s27_2",
+          "refugee_ev_s45_part_2",
+          "refugee_ev_s53_part_2",
+          "refugee_ev_s53_try_give_tech_scrolls",
+          "refugee_ev_s8",
+          "refugee_prepare_for_s16",
+          "refugee_unlock_campfire_2",
+          "refugee_unlock_depot",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_construct_city_three_observation_tower",
       "linkedQuestIds": ["dlc_refugees_city_3_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_3_tower",
         "place_refugee_camp_observation_tower_place",
         "on_refugee_camp_observation_tower_place_hp0"
       ],
@@ -1134,13 +2704,43 @@
         "record_separate-placed-and-hp0-completed-receipts_then-complete-the-tower-task-before-launching-the-finale",
         "join_the-synthetic-session-to-refugee_ev_city_3_fin_EndScript_because-the-outer-Flow_RunScript-Out-and-wrapper-End-are-immediate",
         "on-a-failed-finale-handoff_restore-the-original-builder-without-marking-the-tower-or-achievement-terminal"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_construct_city_three_observation_tower",
+        "triggers": [
+          {"trigger": "place_refugee_camp_observation_tower_place", "route": "named"},
+          {"trigger": "on_refugee_camp_observation_tower_place_hp0", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_CheckKeyQuest",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_refugee_camp_observation_tower_place_hp0",
+          "place_refugee_camp_observation_tower_place",
+          "refugee_ev_city_3_fin",
+          "refugee_ev_s39_prepare"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_complete_city_three",
       "linkedQuestIds": ["dlc_refugees_city_3_fin"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_3_fin",
         "refugee_ev_city_3_fin"
       ],
       "actors": ["initiating_player", "npc_refugee_1", "npc_refugee_2", "spawned_refugees"],
@@ -1163,7 +2763,31 @@
         "from-line-twenty-fours-immediate-Out_wait-point-six_then-clear-Teodoro-and-refugee-two-unrollable-and-on_the_way_now_before-sampling-and-persisting-refugees_spawned-and-firing-the-matching-two-return-or-despawn-events",
         "in-the-concurrent-line-twenty-four-OnFinished-branch_set-event_city_3_3_complete_then-invoke-the-canonical-S39-prepare-dispatch_as-deferred-or-prepared_without-duplicating-either-guard-or-the-zone",
         "the-source-Flow_RunScript-Out-does-not-wait-for-S39_so-intentionally-join-actor-cleanup-with-the-canonical-dispatchers-durable-evaluated-status-before-restoring-every-participants-cinematic-control-camera-facing-movement-and-HUD-and-committing-terminal"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_city_3_fin", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_CheckKeyQuest",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_city_3_fin",
+          "refugee_ev_s39_prepare"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -1173,7 +2797,6 @@
       "linkedQuestIds": ["dlc_refugees_city_1_fin"],
       "linkedTaskMilestoneIds": ["game_of_crone_city_one_first_builds_opened"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_1_1",
         "npc_teodoro:ev_city_1_1"
       ],
       "triggerKeys": [
@@ -1236,7 +2859,6 @@
         "game_of_crone_city_one_first_tent_completed"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_1_first_builds",
         "place_refugee_well",
         "on_refugee_tent_place_4_hp0",
         "on_refugee_tent_build",
@@ -1405,9 +3027,9 @@
       "linkedQuestIds": ["dlc_refugees_city_1_fin"],
       "linkedTaskMilestoneIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_1_population_seven",
-        "gykmp_story_dispatch_game_of_crone_city_1_second_well_request",
-        "gykmp_story_dispatch_game_of_crone_city_1_second_well_build"
+        "spawn_and_send_new_refugee",
+        "npc_teodoro:@refugee_city_1_3_5",
+        "place_refugee_well_2"
       ],
       "triggerKeys": [
         "refugee_builddesk::refugee_camp_add_refugee",
@@ -1464,7 +3086,6 @@
       "linkedQuestIds": ["dlc_refugees_city_1_fin", "receive_witechers_eye"],
       "linkedTaskMilestoneIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_1_fin",
         "npc_teodoro:event_city_1_fin"
       ],
       "triggerKeys": [
@@ -1541,7 +3162,6 @@
       "linkedQuestIds": ["dlc_refugees_city_2_fin"],
       "linkedTaskMilestoneIds": ["game_of_crone_city_two_first_builds_opened"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_2_1",
         "npc_teodoro:@refugees_city_2_1"
       ],
       "triggerKeys": [
@@ -1584,7 +3204,6 @@
         "game_of_crone_city_two_second_builds_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_2_first_builds",
         "refugee_upgrade_depot",
         "place_refugee_camp_campfire_2",
         "on_refugee_tent_place_6_hp0",
@@ -1675,7 +3294,6 @@
         "game_of_crone_city_two_eleven_refugees_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_2_second_builds",
         "on_refugee_tent_place_7_hp0",
         "on_refugee_tent_build",
         "place_marquis_workplace",
@@ -1754,7 +3372,6 @@
       "linkedQuestIds": ["dlc_refugees_city_2_fin"],
       "linkedTaskMilestoneIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_2_population_eleven",
         "spawn_and_send_new_refugee",
         "check_city_2_fin_start"
       ],
@@ -1812,7 +3429,6 @@
       "linkedQuestIds": ["dlc_refugees_city_2_fin"],
       "linkedTaskMilestoneIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_2_fin",
         "npc_teodoro:event_city_2_fin"
       ],
       "triggerKeys": [
@@ -1896,7 +3512,6 @@
       "linkedQuestIds": ["dlc_refugees_city_3_fin"],
       "linkedTaskMilestoneIds": ["game_of_crone_city_three_stakes_opened"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_3_1",
         "npc_teodoro:@refugee_city_3_1"
       ],
       "triggerKeys": [
@@ -1938,11 +3553,11 @@
         "game_of_crone_city_three_tower_completed"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_3_fence",
+        "place_refugee_camp_fence",
         "gykmp_story_dispatch_game_of_crone_city_3_2",
-        "gykmp_story_dispatch_game_of_crone_city_3_sword_rack",
+        "place_refugee_camp_sword_rack_place",
         "gykmp_story_dispatch_game_of_crone_city_3_3",
-        "gykmp_story_dispatch_game_of_crone_city_3_tower"
+        "place_refugee_camp_observation_tower_place"
       ],
       "triggerKeys": [
         "place_refugee_camp_fence",
@@ -2027,10 +3642,8 @@
       "linkedQuestIds": ["dlc_refugees_city_3_fin"],
       "linkedTaskMilestoneIds": ["game_of_crone_city_three_tower_completed"],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_city_3_fin",
         "refugee_ev_city_3_fin",
-        "refugee_ev_s39_prepare",
-        "gykmp_story_dispatch_game_of_crone_s39_prepare"
+        "refugee_ev_s39_prepare"
       ],
       "triggerKeys": [
         "refugee_ev_city_3_fin_0",

@@ -8,15 +8,52 @@ namespace GraveyardKeeperCoop.Patches
     /// Patches to fix save/load position issues
     /// </summary>
     [HarmonyPatch(typeof(WorldGameObject))]
-    public class SaveLoadPatches
+    public partial class SaveLoadPatches
     {
         private static bool skipNextRespawnTeleport = false;
         private static bool immediateSceneClearForNextLoad = false;
+        private static bool synchronousSceneClearInProgress = false;
+        private static int neutralizedUnregisteredIdentities = 0;
+        internal static bool IsImmediateSceneClearPending => immediateSceneClearForNextLoad;
+        internal static bool IsSynchronousSceneClearInProgress => synchronousSceneClearInProgress;
+
+        // An unregistered world-root row still carries the -1 sentinel. Native
+        // WorldMap.OnDestroyWGO would allocate a fresh unique ID for it while
+        // the scene is being destroyed, which advances the campaign ID iterator
+        // and invalidates the admitted restore plan. The row is about to cease
+        // to exist, so the clear pins it outside the admitted ID domain instead.
+        internal static void NoteNeutralizedUnregisteredIdentity() =>
+            neutralizedUnregisteredIdentities++;
+
+        // Implemented in SaveLoadPatches.NeverActiveClear.cs, which the
+        // source-linked harnesses do not compile (their WorldGameObject
+        // stand-in has no OnDestroy); there the clear keeps its old behaviour.
+        static partial void UnregisterNeverActiveWgos(
+            SerializableGameMap map, WorldGameObject[] wgos);
 
         public static void MarkInGameLoadStarting()
         {
             immediateSceneClearForNextLoad = true;
             CoopMod.Logger.LogInfo("[SaveLoadPatch] Marked next scene restore for immediate in-game clear");
+        }
+
+        /// <summary>
+        /// A lobby or main-menu load can replace a scene that is still alive
+        /// after returning from a previous session. The native clear only
+        /// destroys it at end of frame, which lets saved IDs overlap objects
+        /// that are still registered, so the restore needs the same immediate
+        /// clear an in-game load uses.
+        /// </summary>
+        internal static void MarkCurrentRestoreNeedsImmediateSceneClear()
+        {
+            immediateSceneClearForNextLoad = true;
+            CoopMod.Logger.LogInfo(
+                "[SaveLoadPatch] A live scene is still registered; clearing it immediately before restore");
+        }
+
+        internal static void CancelPendingImmediateSceneClear()
+        {
+            immediateSceneClearForNextLoad = false;
         }
 
         /// <summary>
@@ -48,11 +85,24 @@ namespace GraveyardKeeperCoop.Patches
         [HarmonyPatch(typeof(SaveSlotsMenuGUI), "OnLoadSlot")]
         [HarmonyPrefix]
         [HarmonyPriority(Priority.Low)]
-        public static void OnLoadSlot_Prefix(SaveSlotData slot)
+        public static void OnLoadSlot_Prefix(SaveSlotData slot, bool __runOriginal)
         {
-            // Skip if online co-op client — SaveSystemPatches blocks these at High priority.
-            var onlineCoop = OnlineCoopManager.Instance;
-            if (onlineCoop != null && onlineCoop.IsOnlineCoopEnabled && !onlineCoop.IsHost)
+            // Harmony may still run lower-priority prefixes after the admission
+            // prefix skipped the native method. A refused delayed load must not
+            // arm scene restore or mark a hosted lobby as running.
+            if (!__runOriginal)
+                return;
+
+            if (GraveyardKeeperCoop.Multiplayer.LegacyConversionProduction
+                    .IsConversionOnlyLocalHostOnLoadSlot())
+                return;
+
+            // SaveSystemPatches blocks every in-session online load at High priority.
+            // Harmony may still run lower-priority prefixes after another prefix has
+            // skipped the original, so this guard must independently remain side-effect
+            // free for both host and clients.
+            if (SaveSystemPatches.HasActiveOnlineCampaign() ||
+                !CampaignSaveManifestPatches.CanUseNativeSaveType())
                 return;
 
             if (slot != null)
@@ -62,7 +112,6 @@ namespace GraveyardKeeperCoop.Patches
                 skipNextRespawnTeleport = true;
                 MarkHostedLobbyAsRunning();
 
-                TryTriggerHostHotReload(slot);
             }
         }
 
@@ -83,112 +132,102 @@ namespace GraveyardKeeperCoop.Patches
         }
 
         /// <summary>
-        /// If the HOST initiates an in-game Load while online co-op is active, broadcast
-        /// the new save selection to every client, reset the transfer manager with the
-        /// new save, and tear down the local coop state so that when our player respawns
-        /// after the load the normal spawn-hook re-enables coop against the same lobby.
-        /// Clients mirror the reload via the existing GAME_START path (LobbyGUI receives
-        /// it and calls back into <see cref="Network.OnlineCoopManager.PrepareHotReload"/>
-        /// before requesting the save).
-        /// </summary>
-        private static void TryTriggerHostHotReload(SaveSlotData slot)
-        {
-            try
-            {
-                var coop = Network.OnlineCoopManager.Instance;
-                if (coop == null || !coop.IsOnlineCoopEnabled || !coop.IsHost)
-                    return;
-
-                var lobby = Network.SteamLobbyManager.Instance;
-                int memberCount = lobby != null ? lobby.GetLobbyMemberCount() : 1;
-                if (memberCount <= 1)
-                {
-                    // No clients to sync to — fall back to local reset only.
-                    CoopMod.Logger.LogInfo("[SaveLoadPatch] Host hot-reload: no clients in lobby, local reset only");
-                    coop.PrepareHotReload();
-                    return;
-                }
-
-                CoopMod.Logger.LogInfo($"[SaveLoadPatch] Host hot-reload: notifying {memberCount - 1} client(s) to reload save '{slot.filename_no_extension}'");
-
-                // 1) Register the new save so any SaveRequest (from clients) returns THIS save.
-                Multiplayer.SaveTransferManager.SetHostSaveSlot(slot);
-
-                // 2) Tear down our own coop state; it will be rebuilt on respawn.
-                // Do this BEFORE arming GameLoadSync, because PrepareHotReload resets
-                // stale sync state from the previous world.
-                coop.PrepareHotReload();
-
-                // 3) Arm GameLoadSync for the new load cycle (expect both players again).
-                Multiplayer.GameLoadSync.Instance?.StartWaitingForPlayers(memberCount);
-
-                // 4) Tell clients to reload. They receive this via LobbyGUI.OnGameStartReceived.
-                string saveSlotName = slot.real_time ?? slot.filename_no_extension ?? "";
-                Network.SteamP2PManager.Instance?.BroadcastGameStart(saveSlotName);
-            }
-            catch (System.Exception ex)
-            {
-                CoopMod.Logger.LogError($"[SaveLoadPatch] TryTriggerHostHotReload failed: {ex}");
-            }
-        }
-
-        /// <summary>
-        /// The base game was not designed for our pause-menu in-game load path. Its
-        /// ClearSceneMap uses Destroy(), then RestoreScene immediately instantiates
-        /// the save contents in the same frame. In an already-running world that leaves
-        /// the old WGOs alive until frame end and doubles the map. For an in-game load,
-        /// clear the scene synchronously instead.
+        /// The base game was not designed for loading over a scene that is still
+        /// alive. Its ClearSceneMap uses Destroy(), then RestoreScene immediately
+        /// instantiates the save contents in the same frame. In an already-running
+        /// world, or a main-menu load that still holds the previous session's map,
+        /// that leaves the old WGOs alive until frame end. Clear synchronously instead.
         /// </summary>
         [HarmonyPatch(typeof(SerializableGameMap), "ClearSceneMap")]
         [HarmonyPrefix]
-        public static bool ClearSceneMap_Prefix()
+        public static bool ClearSceneMap_Prefix(SerializableGameMap __instance)
         {
             if (!immediateSceneClearForNextLoad)
                 return true;
 
             immediateSceneClearForNextLoad = false;
 
-            CoopMod.Logger.LogInfo("[SaveLoadPatch] In-game load: clearing current scene immediately before restore");
+            CoopMod.Logger.LogInfo(
+                "[SaveLoadPatch] Clearing the current scene immediately before restore");
 
+            // The regular native-clear guard runs after other prefixes. This
+            // replacement mutates earlier, so recheck after its logging callback.
+            CampaignMapManifestPatches.RequireAdmittedRestore(__instance);
             SaveSlotsMenuGUI.PrepareScene();
+            CampaignMapManifestPatches.RequireFirstClearMutation(__instance);
 
             if (MainGame.me?.world_root != null)
             {
-                WorldGameObject[] wgos = MainGame.me.world_root.GetComponentsInChildren<WorldGameObject>(true);
-                for (int i = 0; i < wgos.Length; i++)
+                // Destroying an unregistered row must not allocate a campaign
+                // unique ID; see SceneClearIdentityPatches. The flag covers the
+                // whole synchronous destruction window, including child WGOs.
+                neutralizedUnregisteredIdentities = 0;
+                synchronousSceneClearInProgress = true;
+                try
                 {
-                    WorldGameObject wgo = wgos[i];
-                    if (wgo == null || wgo.GetComponent<PlayerComponent>() != null)
-                        continue;
-
-                    if (wgo.name.Contains("Player"))
+                    WorldGameObject[] wgos = MainGame.me.world_root.GetComponentsInChildren<WorldGameObject>(true);
+                    UnregisterNeverActiveWgos(__instance, wgos);
+                    for (int i = 0; i < wgos.Length; i++)
                     {
-                        CoopMod.Logger.LogError("Deleting player-like WGO during immediate clear: " + wgo.name);
+                        WorldGameObject wgo = wgos[i];
+                        if (wgo == null || wgo.GetComponent<PlayerComponent>() != null)
+                            continue;
+
+                        if (wgo.name.Contains("Player"))
+                        {
+                            CoopMod.Logger.LogError("Deleting player-like WGO during immediate clear: " + wgo.name);
+                        }
+
+                        CampaignMapManifestPatches.RequireCurrentRestore(__instance);
+                        CampaignMapManifestPatches.RequireFirstClearMutation(__instance);
+                        Object.DestroyImmediate(wgo.gameObject);
+                        CampaignMapManifestPatches.MarkFirstClearMutationStarted(__instance);
                     }
 
-                    Object.DestroyImmediate(wgo.gameObject);
+                    SimplifiedWGO[] simplified = MainGame.me.world_root.GetComponentsInChildren<SimplifiedWGO>(true);
+                    for (int i = 0; i < simplified.Length; i++)
+                    {
+                        if (simplified[i] != null)
+                        {
+                            CampaignMapManifestPatches.RequireCurrentRestore(__instance);
+                            CampaignMapManifestPatches.RequireFirstClearMutation(__instance);
+                            Object.DestroyImmediate(simplified[i].gameObject);
+                            CampaignMapManifestPatches.MarkFirstClearMutationStarted(__instance);
+                        }
+                    }
+
+                    CampaignMapManifestPatches.RequireCurrentRestore(__instance);
+                    CampaignMapManifestPatches.RequireFirstClearMutation(__instance);
+                    ChunkManager.ClearChunksList();
+                    CampaignMapManifestPatches.MarkFirstClearMutationStarted(__instance);
+
+                    ChunkedGameObject[] chunked = MainGame.me.world_root.GetComponentsInChildren<ChunkedGameObject>(true);
+                    for (int i = 0; i < chunked.Length; i++)
+                    {
+                        if (chunked[i] != null)
+                        {
+                            CampaignMapManifestPatches.RequireCurrentRestore(__instance);
+                            CampaignMapManifestPatches.RequireFirstClearMutation(__instance);
+                            chunked[i].ResetAtTheBeginning();
+                            CampaignMapManifestPatches.MarkFirstClearMutationStarted(__instance);
+                        }
+                    }
                 }
-
-                SimplifiedWGO[] simplified = MainGame.me.world_root.GetComponentsInChildren<SimplifiedWGO>(true);
-                for (int i = 0; i < simplified.Length; i++)
+                finally
                 {
-                    if (simplified[i] != null)
+                    synchronousSceneClearInProgress = false;
+                    if (neutralizedUnregisteredIdentities > 0)
                     {
-                        Object.DestroyImmediate(simplified[i].gameObject);
+                        CoopMod.Logger.LogInfo(
+                            "[SaveLoadPatch] Immediate clear kept the campaign ID iterator stable by neutralizing " +
+                            neutralizedUnregisteredIdentities + " unregistered WGO identity row(s)");
                     }
-                }
-
-                ChunkManager.ClearChunksList();
-
-                ChunkedGameObject[] chunked = MainGame.me.world_root.GetComponentsInChildren<ChunkedGameObject>(true);
-                for (int i = 0; i < chunked.Length; i++)
-                {
-                    if (chunked[i] != null)
-                    {
-                        chunked[i].ResetAtTheBeginning();
-                    }
+                    neutralizedUnregisteredIdentities = 0;
                 }
             }
+
+            CampaignMapManifestPatches.MarkSynchronousSceneClearComplete(__instance);
+            CampaignMapManifestPatches.RequireAdmittedRestore(__instance);
 
             return false;
         }

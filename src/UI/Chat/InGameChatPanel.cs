@@ -1,5 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
+using ChatMessageKind = GraveyardKeeperCoop.Utils.ChatMessageKind;
+using ChatMessageRecord = GraveyardKeeperCoop.Utils.ChatMessageRecord;
+using PlayerIdentificationColors = GraveyardKeeperCoop.Multiplayer.PlayerIdentificationColors;
+using PlayerIdentificationRgb = GraveyardKeeperCoop.Multiplayer.PlayerIdentificationRgb;
 
 namespace GraveyardKeeperCoop.UI
 {
@@ -10,7 +14,16 @@ namespace GraveyardKeeperCoop.UI
     {
         private UILabel chatLabel;
         private GameObject chatBackground;
-        private List<string> chatMessages = new List<string>();
+        // Records, not strings: each line keeps the sender it was stored with.
+        private List<ChatMessageRecord> chatMessages = new List<ChatMessageRecord>();
+        // The sender's outline tone at the moment each record was added (null
+        // when it had none), kept in step with chatMessages: existing lines
+        // keep the presentation they were written with.
+        private List<string> chatOutlines = new List<string>();
+        // Draws the label through the sender-only outline mask shared with the
+        // in-game overlay.
+        private ChatHistoryRenderer historyRenderer;
+        private readonly List<ChatHistoryEntry> visibleEntries = new List<ChatHistoryEntry>();
         private const int MAX_CHAT_MESSAGES = 50;
         private const int CHAT_WIDTH = 280;
         private const int MAX_VISIBLE_LINES = 17;
@@ -69,6 +82,14 @@ namespace GraveyardKeeperCoop.UI
             chatLabel.supportEncoding = true;
             chatLabel.maxLineCount = 0;
             chatLabel.multiLine = true;
+
+            // The mask is a disabled companion beside the label. Only the
+            // messages that fit are ever handed to the renderer, so it needs
+            // no off-viewport culling of its own.
+            var maskGO = NGUITools.AddChild(gameObject);
+            maskGO.name = "ChatSenderOutlineMask";
+            historyRenderer = new ChatHistoryRenderer(
+                chatLabel, maskGO.AddComponent<UILabel>(), float.MinValue, float.MaxValue);
             
             // Position text to start inside the background (offset down from top)
             transform.localPosition = new Vector3(localPosition.x - 50, localPosition.y, localPosition.z);
@@ -78,41 +99,59 @@ namespace GraveyardKeeperCoop.UI
 
         private void Update()
         {
-            // Handle scroll wheel input
-            float scroll = Input.GetAxis("Mouse ScrollWheel");
-            if (scroll != 0f)
+            long __hotSection = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            try
             {
-                int oldOffset = scrollOffset;
-                
-                if (scroll > 0) // Scroll up = go back in history
+                // Handle scroll wheel input
+                float scroll = Input.GetAxis("Mouse ScrollWheel");
+                if (scroll != 0f)
                 {
-                    // Only allow scrolling up if we haven't reached the first message yet
-                    if (!reachedFirstMessage)
+                    int oldOffset = scrollOffset;
+                    
+                    if (scroll > 0) // Scroll up = go back in history
                     {
-                        scrollOffset++;
+                        // Only allow scrolling up if we haven't reached the first message yet
+                        if (!reachedFirstMessage)
+                        {
+                            scrollOffset++;
+                        }
+                    }
+                    else // Scroll down = go forward to recent
+                    {
+                        scrollOffset--;
+                        scrollOffset = Mathf.Max(0, scrollOffset); // Can't go below 0
+                    }
+                    
+                    // Only update display if scroll offset actually changed
+                    if (oldOffset != scrollOffset)
+                    {
+                        UpdateDisplay();
                     }
                 }
-                else // Scroll down = go forward to recent
-                {
-                    scrollOffset--;
-                    scrollOffset = Mathf.Max(0, scrollOffset); // Can't go below 0
-                }
-                
-                // Only update display if scroll offset actually changed
-                if (oldOffset != scrollOffset)
-                {
-                    UpdateDisplay();
-                }
+            
             }
+            finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("Hot.InGameChatPanel", __hotSection); }
         }
 
         public void AddMessage(string message)
         {
-            chatMessages.Add(message);
+            // Text-only callers carry no sender; the line stays unattributed.
+            AddMessage(ChatMessageRecord.FromLegacy(message));
+        }
+
+        public void AddMessage(ChatMessageRecord record)
+        {
+            if (record == null)
+                return;
+
+            string message = record.LegacyText;
+            chatMessages.Add(record);
+            chatOutlines.Add(SnapshotOutline(record));
             
             if (chatMessages.Count > MAX_CHAT_MESSAGES)
             {
                 chatMessages.RemoveAt(0);
+                chatOutlines.RemoveAt(0);
             }
             
             // Reset scroll to bottom when new message arrives
@@ -131,6 +170,7 @@ namespace GraveyardKeeperCoop.UI
         public void ClearAllMessages()
         {
             chatMessages.Clear();
+            chatOutlines.Clear();
             scrollOffset = 0;
             UpdateDisplay();
             CoopMod.Logger.LogInfo("[InGameChatPanel] All messages cleared");
@@ -138,7 +178,7 @@ namespace GraveyardKeeperCoop.UI
 
         private void UpdateDisplay()
         {
-            if (chatLabel == null)
+            if (chatLabel == null || historyRenderer == null)
             {
                 CoopMod.Logger.LogWarning("[InGameChatPanel] UpdateDisplay called but chatLabel is null!");
                 return;
@@ -148,14 +188,14 @@ namespace GraveyardKeeperCoop.UI
             
             CoopMod.Logger.LogInfo($"[InGameChatPanel] UpdateDisplay: {totalMessages} messages, scrollOffset: {scrollOffset}");
             
+            visibleEntries.Clear();
             if (totalMessages == 0)
             {
-                chatLabel.text = "";
+                historyRenderer.SetEntries(visibleEntries);
                 return;
             }
             
-            // Build text from bottom up, counting lines as we go
-            string text = "";
+            // Build entries from bottom up, counting lines as we go
             int lineCount = 0;
             int messagesIncluded = 0;
             reachedFirstMessage = false; // Reset flag
@@ -163,28 +203,11 @@ namespace GraveyardKeeperCoop.UI
             // Start from the most recent message and work backwards
             for (int i = totalMessages - 1 - scrollOffset; i >= 0; i--)
             {
-                var msg = chatMessages[i];
-                string formattedMsg = "";
-                
-                // Format the message with NGUI color codes
-                if (msg.StartsWith("[System]"))
-                {
-                    formattedMsg = $"[DFAA6C][System][-] [A4A2AC]{msg.Substring(8)}[-]";
-                }
-                else
-                {
-                    int colonIndex = msg.IndexOf(':');
-                    if (colonIndex > 0)
-                    {
-                        string username = msg.Substring(0, colonIndex);
-                        string messageBody = msg.Substring(colonIndex);
-                        formattedMsg = $"[DFAA6C]{username}[-][A4A2AC]{messageBody}[-]";
-                    }
-                    else
-                    {
-                        formattedMsg = $"[A4A2AC]{msg}[-]";
-                    }
-                }
+                // Format the message with NGUI color codes. ChatRecordMarkup
+                // colours a player line from its record and keeps the legacy
+                // markup for system and unattributed lines.
+                ChatHistoryEntry entry = ChatRecordMarkup.InGameEntry(chatMessages[i], chatOutlines[i]);
+                string formattedMsg = entry.Text;
                 
                 // Calculate how many lines this message will take
                 // Approximate: count characters and divide by width (~40 chars per line for 280 width)
@@ -196,8 +219,8 @@ namespace GraveyardKeeperCoop.UI
                     break; // Stop adding messages
                 }
                 
-                // Add this message to the top of our text
-                text = formattedMsg + "\n" + text;
+                // Add this message to the top of our entries
+                visibleEntries.Insert(0, entry);
                 lineCount += messageLines;
                 messagesIncluded++;
                 
@@ -208,11 +231,55 @@ namespace GraveyardKeeperCoop.UI
                 }
             }
 
-            chatLabel.text = text.TrimEnd('\n');
+            // The renderer joins the entries with newlines exactly as the single
+            // label did, and writes the matching sender-only mask.
+            historyRenderer.SetEntries(visibleEntries);
+        }
+
+        /// <summary>
+        /// The outline tone comes from the Steam ID retained with the record,
+        /// never from the name shown in the line: two players may share a name.
+        /// </summary>
+        private static string SnapshotOutline(ChatMessageRecord record)
+        {
+            return record.Kind == ChatMessageKind.Player &&
+                PlayerIdentificationColors.TryGetOutlineRgb(
+                    record.SenderSteamId, out PlayerIdentificationRgb outline)
+                ? outline.ToHexRgb()
+                : null;
         }
         
+        private bool wrapReady;
+
         private int CalculateLineCount(string message)
         {
+            // The rows the label itself will wrap this message into. The estimate
+            // below counted too many rows for ordinary words, so the tab stopped
+            // well before the panel was full (live 12-06); it stays the fallback.
+            try
+            {
+                if (chatLabel != null)
+                {
+                    if (!wrapReady)
+                    {
+                        // Wrap reads the label's processed font size.
+                        chatLabel.ProcessText();
+                        wrapReady = true;
+                    }
+                    if (chatLabel.Wrap(message ?? string.Empty, out string wrapped) && wrapped != null)
+                    {
+                        int rows = 1;
+                        for (int c = 0; c < wrapped.Length; c++)
+                            if (wrapped[c] == '\n') rows++;
+                        return rows;
+                    }
+                }
+            }
+            catch (System.Exception)
+            {
+                // Fall through to the estimate.
+            }
+
             // Remove NGUI color codes for accurate character counting
             string cleanText = System.Text.RegularExpressions.Regex.Replace(message, @"\[[-/]?\w*\]", "");
             
@@ -231,9 +298,11 @@ namespace GraveyardKeeperCoop.UI
         public void ClearMessages()
         {
             chatMessages.Clear();
-            if (chatLabel != null)
+            chatOutlines.Clear();
+            if (chatLabel != null && historyRenderer != null)
             {
-                chatLabel.text = "";
+                visibleEntries.Clear();
+                historyRenderer.SetEntries(visibleEntries);
             }
         }
     }

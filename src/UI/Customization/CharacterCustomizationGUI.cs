@@ -123,6 +123,8 @@ namespace GraveyardKeeperCoop.UI
         private PlayerCosmetics _original;
         private PlayerCosmetics _draft;
         private PlayerCosmetics _lastSuccessfulPreview;
+        private ulong _cosmeticsEditToken;
+        private ulong _livePreviewEditToken;
         private GameObject _contentLayer;
         private GameObject _slotTemplate;
         private UITexture _livePreviewWidget;
@@ -323,11 +325,19 @@ namespace GraveyardKeeperCoop.UI
             if (!MainGame.game_started || MainGame.me?.player == null)
                 return;
 
+            CosmeticsSync sync = CosmeticsSync.Instance;
+            if (sync == null || !sync.TryBeginLocalCosmeticsEdit(out ulong editToken))
+            {
+                CoopMod.Logger.LogWarning(
+                    "[CharacterCustomization] Wardrobe edit has no current character scope");
+                return;
+            }
+            _cosmeticsEditToken = editToken;
+            _previewPending = false;
             _openedFromLobby = false;
             _suppressLobbyReturn = false;
             StopIsolatedKeeperPreview();
-            CosmeticsSync sync = CosmeticsSync.Instance;
-            _original = (sync?.LocalCosmetics ?? PlayerCosmetics.Default).Clamped();
+            _original = (sync.LocalCosmetics ?? PlayerCosmetics.Default).Clamped();
             _draft = _original.Clone();
             _selectedCategory = 0;
             _deleteConfirmationOpen = false;
@@ -365,6 +375,14 @@ namespace GraveyardKeeperCoop.UI
                 return false;
             }
 
+            if (!sync.TryBeginLocalCosmeticsEdit(out ulong editToken))
+            {
+                CoopMod.Logger.LogWarning(
+                    "[CharacterCustomization] Lobby edit has no current appearance scope");
+                return false;
+            }
+            _cosmeticsEditToken = editToken;
+            _previewPending = false;
             _openedFromLobby = true;
             _suppressLobbyReturn = false;
             _original = (sync.LocalCosmetics ?? PlayerCosmetics.Default).Clamped();
@@ -381,6 +399,7 @@ namespace GraveyardKeeperCoop.UI
             if (!StartIsolatedKeeperPreview())
             {
                 base.Hide(false);
+                _cosmeticsEditToken = 0;
                 _openedFromLobby = false;
                 _original = null;
                 _draft = null;
@@ -409,6 +428,12 @@ namespace GraveyardKeeperCoop.UI
         {
             if (!is_shown)
                 return;
+            if (!IsCurrentCosmeticsEdit(_cosmeticsEditToken))
+            {
+                _suppressLobbyReturn = true;
+                CloseWithoutSaving(false);
+                return;
+            }
             ApplyResponsiveScale(false);
             if (_openedFromLobby)
             {
@@ -474,8 +499,10 @@ namespace GraveyardKeeperCoop.UI
         {
             if (!is_shown)
                 return;
+            ulong closingToken = _cosmeticsEditToken;
+            bool currentEdit = IsCurrentCosmeticsEdit(closingToken);
             bool lobbyMode = _openedFromLobby;
-            bool returnToLobby = lobbyMode && !_suppressLobbyReturn &&
+            bool returnToLobby = currentEdit && lobbyMode && !_suppressLobbyReturn &&
                                  Network.SteamLobbyManager.Instance?.IsInLobby == true &&
                                  !MainGame.game_started;
             _sliderDragging = false;
@@ -489,8 +516,13 @@ namespace GraveyardKeeperCoop.UI
             if (!lobbyMode)
                 GUIElements.me?.hud?.OnAnyWindowClosed(this);
             base.Hide(playSound);
+            // A native hide callback may have opened a newer editor. Old cleanup
+            // must not clear its token or change the newer session's pause state.
+            if (_cosmeticsEditToken != closingToken)
+                return;
             if (!lobbyMode)
                 MainGame.SetPausedMode(false);
+            _cosmeticsEditToken = 0;
             _openedFromLobby = false;
 
             if (returnToLobby)
@@ -1710,7 +1742,9 @@ namespace GraveyardKeeperCoop.UI
 
         private void RequestSaveFocusedPreset()
         {
-            if (_saveConfirmationOpen || _draft == null || _presetIndex < 0 ||
+            ulong editToken = _cosmeticsEditToken;
+            if (!is_shown || !IsCurrentCosmeticsEdit(editToken) ||
+                _saveConfirmationOpen || _draft == null || _presetIndex < 0 ||
                 _presetIndex >= _savedPresets.Count)
             {
                 return;
@@ -1720,7 +1754,7 @@ namespace GraveyardKeeperCoop.UI
             PlayerCosmetics cosmetics = _draft.Clone();
             if (_savedPresets[slotIndex] == null)
             {
-                SaveFocusedPreset(slotIndex, cosmetics);
+                SaveFocusedPreset(slotIndex, cosmetics, editToken);
                 return;
             }
 
@@ -1734,26 +1768,33 @@ namespace GraveyardKeeperCoop.UI
 
             _saveConfirmationOpen = true;
             GJCommons.VoidDelegate clearConfirmation = () =>
-                _saveConfirmationOpen = false;
+            {
+                if (is_shown && IsCurrentCosmeticsEdit(editToken))
+                    _saveConfirmationOpen = false;
+            };
             try
             {
                 dialog.OpenYesNo(
                     "Overwrite this saved keeper?",
-                    new GJCommons.VoidDelegate(() => SaveFocusedPreset(slotIndex, cosmetics)),
+                    new GJCommons.VoidDelegate(() =>
+                        SaveFocusedPreset(slotIndex, cosmetics, editToken)),
                     clearConfirmation,
                     clearConfirmation);
             }
             catch (Exception ex)
             {
-                _saveConfirmationOpen = false;
+                if (_cosmeticsEditToken == editToken)
+                    _saveConfirmationOpen = false;
                 CoopMod.Logger.LogError(
                     $"[CharacterCustomization] Failed to open saved keeper overwrite confirmation: {ex}");
             }
         }
 
-        private void SaveFocusedPreset(int slotIndex, PlayerCosmetics cosmetics)
+        private void SaveFocusedPreset(
+            int slotIndex, PlayerCosmetics cosmetics, ulong editToken)
         {
-            if (cosmetics == null || slotIndex < 0 || slotIndex >= _savedPresets.Count)
+            if (!is_shown || !IsCurrentCosmeticsEdit(editToken) ||
+                cosmetics == null || slotIndex < 0 || slotIndex >= _savedPresets.Count)
                 return;
 
             PlayerCosmetics saved = cosmetics.Clamped();
@@ -1764,6 +1805,8 @@ namespace GraveyardKeeperCoop.UI
                 return;
             }
 
+            if (!is_shown || !IsCurrentCosmeticsEdit(editToken))
+                return;
             _savedPresets[slotIndex] = saved.Clone();
             RefreshPresetControls();
             if (_presetManagerVisible)
@@ -1786,7 +1829,9 @@ namespace GraveyardKeeperCoop.UI
 
         private void RequestDeleteFocusedPreset()
         {
-            if (_deleteConfirmationOpen || _presetIndex < 0 ||
+            ulong editToken = _cosmeticsEditToken;
+            if (!is_shown || !IsCurrentCosmeticsEdit(editToken) ||
+                _deleteConfirmationOpen || _presetIndex < 0 ||
                 _presetIndex >= _savedPresets.Count || GetFocusedSavedPreset() == null)
                 return;
 
@@ -1801,26 +1846,31 @@ namespace GraveyardKeeperCoop.UI
             int slotIndex = _presetIndex;
             _deleteConfirmationOpen = true;
             GJCommons.VoidDelegate clearConfirmation = () =>
-                _deleteConfirmationOpen = false;
+            {
+                if (is_shown && IsCurrentCosmeticsEdit(editToken))
+                    _deleteConfirmationOpen = false;
+            };
             try
             {
                 dialog.OpenYesNo(
                     "Delete this saved keeper?",
-                    new GJCommons.VoidDelegate(() => DeleteSavedPreset(slotIndex)),
+                    new GJCommons.VoidDelegate(() => DeleteSavedPreset(slotIndex, editToken)),
                     clearConfirmation,
                     clearConfirmation);
             }
             catch (Exception ex)
             {
-                _deleteConfirmationOpen = false;
+                if (_cosmeticsEditToken == editToken)
+                    _deleteConfirmationOpen = false;
                 CoopMod.Logger.LogError(
                     $"[CharacterCustomization] Failed to open saved keeper deletion confirmation: {ex}");
             }
         }
 
-        private void DeleteSavedPreset(int slotIndex)
+        private void DeleteSavedPreset(int slotIndex, ulong editToken)
         {
-            if (slotIndex < 0 || slotIndex >= _savedPresets.Count)
+            if (!is_shown || !IsCurrentCosmeticsEdit(editToken) ||
+                slotIndex < 0 || slotIndex >= _savedPresets.Count)
                 return;
 
             if (CosmeticsSync.Instance?.DeleteSavedPresetSlot(slotIndex) != true)
@@ -1830,6 +1880,8 @@ namespace GraveyardKeeperCoop.UI
                 return;
             }
 
+            if (!is_shown || !IsCurrentCosmeticsEdit(editToken))
+                return;
             _savedPresets[slotIndex] = null;
             RefreshPresetControls();
             if (_presetManagerVisible)
@@ -2010,8 +2062,12 @@ namespace GraveyardKeeperCoop.UI
 
         private bool PreviewDraft()
         {
-            bool succeeded = ApplyPreviewCosmetics(_draft);
-            _lastSuccessfulPreview = succeeded ? _draft.Clone() : null;
+            ulong editToken = _cosmeticsEditToken;
+            PlayerCosmetics preview = _draft?.Clone();
+            bool succeeded = ApplyPreviewCosmetics(preview, editToken);
+            if (!IsCurrentCosmeticsEdit(editToken))
+                return false;
+            _lastSuccessfulPreview = succeeded ? preview : null;
             if (succeeded)
             {
                 _livePreviewDirty = true;
@@ -2020,19 +2076,32 @@ namespace GraveyardKeeperCoop.UI
             return succeeded;
         }
 
+        private bool IsCurrentCosmeticsEdit(ulong editToken)
+        {
+            return editToken != 0 && editToken == _cosmeticsEditToken &&
+                   CosmeticsSync.Instance?.IsCurrentLocalCosmeticsEdit(editToken) == true &&
+                   editToken == _cosmeticsEditToken;
+        }
+
         private bool ApplyPreviewCosmetics(PlayerCosmetics cosmetics)
         {
-            if (cosmetics == null)
+            return ApplyPreviewCosmetics(cosmetics, _cosmeticsEditToken);
+        }
+
+        private bool ApplyPreviewCosmetics(PlayerCosmetics cosmetics, ulong editToken)
+        {
+            if (cosmetics == null || !IsCurrentCosmeticsEdit(editToken))
                 return false;
 
             if (!_openedFromLobby)
-                return CosmeticsSync.Instance?.PreviewLocalCosmetics(cosmetics) == true;
+                return CosmeticsSync.Instance?.PreviewLocalCosmetics(cosmetics, editToken) == true;
 
-            if (_isolatedPreviewDriver == null)
+            PlayerCosmeticsDriver driver = _isolatedPreviewDriver;
+            if (driver == null)
                 return false;
 
-            _isolatedPreviewDriver.SetCosmetics(cosmetics);
-            return _isolatedPreviewDriver.LastApplySucceeded;
+            driver.SetCosmetics(cosmetics);
+            return IsCurrentCosmeticsEdit(editToken) && driver.LastApplySucceeded;
         }
 
         private void RefreshAll()
@@ -2192,7 +2261,8 @@ namespace GraveyardKeeperCoop.UI
 
         private void ApplyChanges()
         {
-            if (_draft == null)
+            ulong editToken = _cosmeticsEditToken;
+            if (_draft == null || !IsCurrentCosmeticsEdit(editToken))
                 return;
             CosmeticsSync sync = CosmeticsSync.Instance;
             _previewPending = false;
@@ -2205,7 +2275,14 @@ namespace GraveyardKeeperCoop.UI
                 return;
             }
 
-            sync.CommitPreviewedLocalCosmetics(_draft.Clone());
+            if (!IsCurrentCosmeticsEdit(editToken) ||
+                !sync.CommitPreviewedLocalCosmetics(_draft.Clone(), editToken) ||
+                !IsCurrentCosmeticsEdit(editToken))
+            {
+                CoopMod.Logger.LogWarning(
+                    "[CharacterCustomization] Apply was rejected for an expired appearance edit");
+                return;
+            }
             _original = _draft.Clone();
             _lastSuccessfulPreview = _draft.Clone();
             RefreshColorDisplays(true);
@@ -2214,22 +2291,30 @@ namespace GraveyardKeeperCoop.UI
 
         private void RestoreOriginalPreview()
         {
+            RestoreOriginalPreview(_cosmeticsEditToken);
+        }
+
+        private void RestoreOriginalPreview(ulong editToken)
+        {
             _previewPending = false;
             _lastSuccessfulPreview = null;
             if (_original != null)
-                ApplyPreviewCosmetics(_original);
+                ApplyPreviewCosmetics(_original, editToken);
         }
 
         private void CloseWithoutSaving(bool playSound)
         {
-            RestoreOriginalPreview();
-            CloseInternal(playSound);
+            ulong closingToken = _cosmeticsEditToken;
+            RestoreOriginalPreview(closingToken);
+            if (_cosmeticsEditToken == closingToken)
+                CloseInternal(playSound);
         }
 
         private void CloseInternal(bool playSound)
         {
             if (!is_shown)
                 return;
+            ulong closingToken = _cosmeticsEditToken;
             _closing = true;
             try
             {
@@ -2238,19 +2323,26 @@ namespace GraveyardKeeperCoop.UI
             finally
             {
                 _closing = false;
-                _original = null;
-                _draft = null;
-                _lastSuccessfulPreview = null;
-                _previewPending = false;
-                _deleteConfirmationOpen = false;
-                _saveConfirmationOpen = false;
-                _sliderDragging = false;
-                StopPresetPreview();
-                StopLivePlayerPreview();
-                StopIsolatedKeeperPreview();
-                _openedFromLobby = false;
-                _suppressLobbyReturn = false;
+                if (_cosmeticsEditToken == closingToken || _cosmeticsEditToken == 0)
+                    FinishClosingEditor();
             }
+        }
+
+        private void FinishClosingEditor()
+        {
+            _cosmeticsEditToken = 0;
+            _original = null;
+            _draft = null;
+            _lastSuccessfulPreview = null;
+            _previewPending = false;
+            _deleteConfirmationOpen = false;
+            _saveConfirmationOpen = false;
+            _sliderDragging = false;
+            StopPresetPreview();
+            StopLivePlayerPreview();
+            StopIsolatedKeeperPreview();
+            _openedFromLobby = false;
+            _suppressLobbyReturn = false;
         }
 
         private static bool SameCosmetics(PlayerCosmetics left, PlayerCosmetics right)
@@ -2950,13 +3042,14 @@ namespace GraveyardKeeperCoop.UI
 
         private void FaceLivePreviewPlayerTowardCamera()
         {
-            if (_openedFromLobby)
+            if (_openedFromLobby || !IsCurrentCosmeticsEdit(_cosmeticsEditToken))
                 return;
             BaseCharacterComponent character = MainGame.me?.player_char;
             if (character == null)
                 return;
 
             _livePreviewCharacter = character;
+            _livePreviewEditToken = _cosmeticsEditToken;
             _livePreviewOriginalDirection = character.direction;
             _livePreviewFacingStored =
                 _livePreviewOriginalDirection.sqrMagnitude > 0.0001f;
@@ -2973,8 +3066,11 @@ namespace GraveyardKeeperCoop.UI
         {
             BaseCharacterComponent character = _livePreviewCharacter;
             Vector2 direction = _livePreviewOriginalDirection;
-            bool shouldRestore = _livePreviewFacingStored;
+            bool shouldRestore = _livePreviewFacingStored &&
+                IsCurrentCosmeticsEdit(_livePreviewEditToken) &&
+                object.ReferenceEquals(character, MainGame.me?.player_char);
 
+            _livePreviewEditToken = 0;
             _livePreviewCharacter = null;
             _livePreviewOriginalDirection = Vector2.zero;
             _livePreviewFacingStored = false;
@@ -3223,6 +3319,9 @@ namespace GraveyardKeeperCoop.UI
                 return;
             }
 
+            ulong editToken = _cosmeticsEditToken;
+            if (!IsCurrentCosmeticsEdit(editToken))
+                return;
             EnsurePresetManagerSlotRenderTextures();
             PlayerCosmetics restoreCosmetics = _draft.Clone();
             Camera sourceCamera = GetPreviewSourceCamera();
@@ -3245,7 +3344,7 @@ namespace GraveyardKeeperCoop.UI
                         continue;
                     }
 
-                    if (!ApplyPreviewCosmetics(preset))
+                    if (!ApplyPreviewCosmetics(preset, editToken))
                         continue;
 
                     _presetPreviewCamera.targetTexture = slot.RenderTexture;
@@ -3265,13 +3364,19 @@ namespace GraveyardKeeperCoop.UI
             }
             finally
             {
-                ApplyPreviewCosmetics(restoreCosmetics);
-                _presetPreviewCamera.targetTexture = _presetPreviewRenderTexture;
-                _presetPreviewCamera.aspect =
-                    (float)PresetPreviewWidth / PresetPreviewHeight;
-                FramePresetPreviewCamera(sourceCamera, previewRoot);
-                _presetPreviewDirty = true;
-                RefreshPresetControls();
+                if (IsCurrentCosmeticsEdit(editToken))
+                {
+                    ApplyPreviewCosmetics(restoreCosmetics, editToken);
+                    if (_presetPreviewCamera != null)
+                    {
+                        _presetPreviewCamera.targetTexture = _presetPreviewRenderTexture;
+                        _presetPreviewCamera.aspect =
+                            (float)PresetPreviewWidth / PresetPreviewHeight;
+                        FramePresetPreviewCamera(sourceCamera, previewRoot);
+                    }
+                    _presetPreviewDirty = true;
+                    RefreshPresetControls();
+                }
             }
         }
 

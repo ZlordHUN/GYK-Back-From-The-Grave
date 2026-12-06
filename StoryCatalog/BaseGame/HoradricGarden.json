@@ -1,8 +1,23 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "base-game.horadric-garden",
   "campaign": "BaseGame",
   "chapter": "HoradricGardenThroughMerchantPlanReadiness",
+  "craftSupersessions": [
+    {"craftId": "insert_stamp_into_table", "successorCraftId": "stamped_meat_new"}
+  ],
+  "playerParameters": [
+    {"key": "_rel_npc_actress", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_merchant", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_tavern owner", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "crates_sold_total", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "loan_taken", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "player_knows_about_witch", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "plot_democracy", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "saw_garden", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "storage_available", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "wait_merchant_cure_for_sauce", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "horadric_recipe_after_1st_onion",
@@ -168,7 +183,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_tavern owner", "value": 10.0 }
+        { "key": "_rel_npc_tavern owner", "value": 10.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         {
@@ -192,7 +207,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_tavern owner", "value": 20.0 }
+        { "key": "_rel_npc_tavern owner", "value": 20.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         {
@@ -303,7 +318,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 10.0 }
+        { "key": "_rel_npc_merchant", "value": 10.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -337,7 +352,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 10.0 }
+        { "key": "_rel_npc_merchant", "value": 10.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -355,8 +370,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 10.0 },
-        { "key": "player_knows_about_witch", "value": 1.0 }
+        { "key": "_rel_npc_merchant", "value": 10.0, "ownership": "shared_campaign" },
+        { "key": "player_knows_about_witch", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_merchant", "taskId": "merchant_grass", "state": "Complete" }
@@ -376,8 +391,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 20.0 },
-        { "key": "player_knows_about_witch", "value": 1.0 }
+        { "key": "_rel_npc_merchant", "value": 20.0, "ownership": "shared_campaign" },
+        { "key": "player_knows_about_witch", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_merchant", "taskId": "merchant_grass", "state": "Complete" }
@@ -403,7 +418,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 20.0 }
+        { "key": "_rel_npc_merchant", "value": 20.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_merchant", "taskId": "merchant_curse", "state": "Complete" }
@@ -423,7 +438,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 30.0 }
+        { "key": "_rel_npc_merchant", "value": 30.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_merchant", "taskId": "merchant_curse", "state": "Complete" }
@@ -447,7 +462,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 30.0 }
+        { "key": "_rel_npc_merchant", "value": 30.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_merchant", "taskId": "merchant_dinner", "state": "Complete" }
@@ -467,7 +482,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 70.0 }
+        { "key": "_rel_npc_merchant", "value": 70.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_merchant", "taskId": "merchant_dinner", "state": "Complete" }
@@ -487,7 +502,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 20.0 }
+        { "key": "_rel_npc_merchant", "value": 20.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -505,8 +520,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 20.0 },
-        { "key": "storage_available", "value": 1.0 }
+        { "key": "_rel_npc_merchant", "value": 20.0, "ownership": "shared_campaign" },
+        { "key": "storage_available", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_merchant", "taskId": "merchant_trade", "state": "Complete" }
@@ -526,8 +541,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 20.0 },
-        { "key": "storage_available", "value": 1.0 }
+        { "key": "_rel_npc_merchant", "value": 20.0, "ownership": "shared_campaign" },
+        { "key": "storage_available", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_merchant", "taskId": "merchant_trade", "state": "Complete" },
@@ -554,8 +569,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 30.0 },
-        { "key": "storage_available", "value": 1.0 }
+        { "key": "_rel_npc_merchant", "value": 30.0, "ownership": "shared_campaign" },
+        { "key": "storage_available", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_merchant", "taskId": "merchant_trade", "state": "Complete" },
@@ -581,8 +596,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 30.0 },
-        { "key": "storage_available", "value": 1.0 }
+        { "key": "_rel_npc_merchant", "value": 30.0, "ownership": "shared_campaign" },
+        { "key": "storage_available", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_merchant", "taskId": "merchant_trade", "state": "Complete" },
@@ -608,7 +623,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 70.0 }
+        { "key": "_rel_npc_merchant", "value": 70.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -626,7 +641,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 80.0 }
+        { "key": "_rel_npc_merchant", "value": 80.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -644,7 +659,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_merchant", "value": 80.0 }
+        { "key": "_rel_npc_merchant", "value": 80.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_merchant", "taskId": "merchant_support", "state": "Complete" }
@@ -675,7 +690,13 @@
         "consume_first_onion_interaction_event",
         "preserve_for_beer_technology_unlock",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:horadric_recipe", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "horadric_gold_beer_challenge",
@@ -694,7 +715,13 @@
         "preserve_horadric_gold_beer_task_visibility",
         "preserve_horadric_beer_phrase_unlock",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:horadric_after_burger_witch", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "horadric_gold_beer_handoff",
@@ -714,7 +741,13 @@
         "finalize_horadric_gold_beer_task_once",
         "blacklist_horadric_beer_phrase_once",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@horadric_beer_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_garden_deal_convergence",
@@ -734,7 +767,13 @@
         "preserve_merchant_trade_task_visibility_after_dialogue",
         "never_replay_crop_money_or_loan_transactions",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:deal_compleat", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_refusal_repayment",
@@ -754,7 +793,13 @@
         "grant_story_points_to_initiator_once",
         "continue_into_deal_compleat_once",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:@merchant_forgive_pay", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_optional_loan_repayment",
@@ -774,7 +819,13 @@
         "grant_story_points_to_initiator_once",
         "never_repair_first_loan_offer_or_loan_taken_latches",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:@merchant_2e_1f", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_grass_request",
@@ -793,7 +844,13 @@
         "preserve_merchant_favore_done_phrase_unlock",
         "blacklist_merchant_favore_once",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:@merchant_favore", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_grass_handoff",
@@ -813,7 +870,13 @@
         "finalize_merchant_grass_once",
         "preserve_merchant_curse_task_visibility",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:@merchant_favore_done", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "clotho_merchant_cure_recipe",
@@ -832,7 +895,13 @@
         "preserve_merchant_on_cure_phrase_unlock",
         "never_grant_the_crafted_cure_item",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@сlotho_merch", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_cure_handoff",
@@ -856,7 +925,13 @@
         "preserve_merchant_dinner_task_visibility",
         "do_not_claim_merchant_ceremony_trigger_ownership",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:merchant_on_cure", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_dinner_handoff",
@@ -877,7 +952,13 @@
         "schedule_unlock_merchant_strategy_once_after_720_seconds",
         "never_repair_the_delayed_event_latch",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:merchant_dinner", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_trade_license_storage_walkthrough",
@@ -900,7 +981,13 @@
         "preserve_storage_available_and_elevator_craft",
         "preserve_marketing_and_sales_task_visibility",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:merchant_traide_license", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_strategy_review",
@@ -920,7 +1007,13 @@
         "apply_post_task_merchant_relation_gain_once",
         "preserve_merchant_70_phrase_unlock",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:merchant_strategy", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_marketing_completion",
@@ -940,7 +1033,13 @@
         "grant_story_points_to_initiator_once",
         "never_repair_storage_quality_or_the_marketing_done_latch",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:merchant_marketing_done", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_sales_completion",
@@ -960,7 +1059,13 @@
         "grant_story_points_to_initiator_once",
         "never_repair_crates_sold_total_or_the_sales_done_latch",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:merchant_sales_done", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_support_pitch",
@@ -979,7 +1084,13 @@
         "preserve_actress_marketing_phrase_unlock",
         "blacklist_merchant_70_once",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:merchant_70", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "actress_marketing_pitch",
@@ -997,7 +1108,13 @@
         "blacklist_actress_marketing_once",
         "preserve_actress_jewelry_phrase_unlock",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_actress:@actress_marketing", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "actress_jewelry_marketing_handoff",
@@ -1017,7 +1134,13 @@
         "never_duplicate_the_storage_marketing_point",
         "preserve_actress_trade_and_merchant_actress_phrase_unlocks",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_actress:@actress_ jewelry", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_actress_support_confirmation",
@@ -1038,7 +1161,13 @@
         "set_merchant_plan_done_event_only_when_need_merchant_in_sermon_is_zero",
         "never_repair_the_event_latch",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:@merchant_actress", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "merchant_plan_done_readiness",
@@ -1058,7 +1187,13 @@
         "do_not_complete_merchant_show",
         "do_not_unlock_or_run_merchant_ceremony",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_merchant:merchant_plan_done_event", "route": "open"}
+        ]
+      }
     }
   ],
   "storySteps": [

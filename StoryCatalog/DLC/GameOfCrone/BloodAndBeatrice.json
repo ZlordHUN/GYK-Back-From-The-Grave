@@ -1,8 +1,18 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.blood-and-beatrice",
   "campaign": "GameOfCrone",
   "chapter": "AlarichBloodDeliveryThroughBeatriceArrival",
+  "playerParameters": [
+    {"key": "beatrice_should_come_count", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "ev_s15_1_completed", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "has_witchers_eye", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "is_alarich_supply_enabled", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_requested_withcer_eye", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_s_ev_14_triggered", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_start_ev_s15_1", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "s16_need_actiavate_event", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_s15_1",
@@ -171,7 +181,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "is_s_ev_14_triggered", "value": 1.0 }
+        { "key": "is_s_ev_14_triggered", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_tavern owner", "taskId": "s_ev_5_find_the_vampire", "state": "Complete" },
@@ -194,8 +204,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "is_s_ev_14_triggered", "value": 1.0 },
-        { "key": "is_requested_withcer_eye", "value": 1.0 }
+        { "key": "is_s_ev_14_triggered", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "is_requested_withcer_eye", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_master_alarich", "taskId": "s_ev_12_bring_blood", "state": "Complete" },
@@ -219,9 +229,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "has_witchers_eye", "value": 1.0 },
-        { "key": "is_s_ev_14_triggered", "value": 1.0 },
-        { "key": "is_requested_withcer_eye", "value": 1.0 }
+        { "key": "has_witchers_eye", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "is_s_ev_14_triggered", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "is_requested_withcer_eye", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_master_alarich", "taskId": "s_ev_12_bring_blood", "state": "Complete" },
@@ -245,8 +255,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "has_witchers_eye", "value": 1.0 },
-        { "key": "is_s_ev_14_triggered", "value": 1.0 }
+        { "key": "has_witchers_eye", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "is_s_ev_14_triggered", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_master_alarich", "taskId": "s_ev_12_bring_blood", "state": "Complete" },
@@ -269,12 +279,12 @@
       "taskId": "s_ev_15_1_inq_beatrice",
       "activeStates": ["Visible", "Complete"],
       "playerParamRepairs": [
-        { "key": "is_start_ev_s15_1", "value": 0.0 },
-        { "key": "beatrice_should_come_count", "value": 0.0 }
+        { "key": "is_start_ev_s15_1", "value": 0.0, "ownership": "shared_campaign" },
+        { "key": "beatrice_should_come_count", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [
-        { "key": "has_witchers_eye", "value": 1.0 },
-        { "key": "is_s_ev_14_triggered", "value": 1.0 }
+        { "key": "has_witchers_eye", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "is_s_ev_14_triggered", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_marquis_teodoro_jr", "taskId": "s_ev_15_1_teodoro_inform", "state": "Visible" },
@@ -359,7 +369,7 @@
       "dialogueOwnerPolicy": "initiating_player",
       "formationPolicy": "initiator_with_observer_follow",
       "completionChecks": [
-        { "source": "player_param", "key": "is_s_ev_14_triggered", "comparison": ">=", "value": 1.0 }
+        { "source": "player_param", "key": "is_s_ev_14_triggered", "comparison": ">=", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "cleanupRequirements": [
         "offer_blood_x1_pail_blood_x1_or_leave_and_consume_only_the_live_initiators_selected_paid_answer",
@@ -374,7 +384,14 @@
         "set_is_s_ev_14_triggered_and_is_after_disclosure_once_but_never_restore_multianswer_type_or_is_alarich_supply_enabled_after_later_shutdown",
         "prepare_s16_immediately_when_has_witchers_eye_is_already_set_otherwise_open_the_Teodoro_eye_route",
         "restore_camera_music_and_player_control_after_either_paid_answer_on_Leave_and_on_interrupted_exits"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "alarich_fainted:interaction", "route": "open"},
+          {"trigger": "npc_master_alarich:refugee_event_s13", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_horadric_vampire_cover_story",
@@ -399,7 +416,13 @@
         "never_duplicate_the_shared_sunscreen_handoff_or_the_money_for_observers_reconnects_or_late_joiners",
         "keep_this_optional_report_independent_of_the_Beatrice_arrival_and_cloud_memory_branches",
         "restore_the_initiator_to_normal_Horadric_interaction"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern owner:@refugees_s15_3", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_teodoro_witchers_eye_lead",
@@ -422,7 +445,13 @@
         "never_reunlock_refugees_s15_4_from_the_still_visible_task_after_the_player_has_already_asked",
         "keep_the_city_finale_valid_before_or_after_Alarichs_s14_disclosure",
         "return_the_initiator_to_normal_Teodoro_interaction"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:@refugees_s15_4", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_prepare_refugee_cloud_survey",
@@ -445,13 +474,18 @@
         "treat_s16_need_actiavate_event_as_a_consumed_zone_latch_and_never_restore_it_from_the_visible_survey_task",
         "keep_the_cloud_survey_parallel_with_and_independent_of_refugee_ev_s15_1",
         "leave_the_zone_entry_cloud_memory_and_jaw_chain_to_the_following_catalogue_chapter"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_prepare_for_s16", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_beatrice_sleep_arrival",
       "linkedQuestIds": ["dlc_refugees_s15_1"],
       "triggerScripts": [
-        "sleep",
         "refugee_ev_s15_1"
       ],
       "actors": [
@@ -465,7 +499,7 @@
       "dialogueOwnerPolicy": "initiating_player",
       "formationPolicy": "initiator_with_observer_follow",
       "completionChecks": [
-        { "source": "player_param", "key": "ev_s15_1_completed", "comparison": ">=", "value": 1.0 }
+        { "source": "player_param", "key": "ev_s15_1_completed", "comparison": ">=", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "cleanupRequirements": [
         "require_beatrice_should_come_count_at_least_two_on_the_authoritative_post_save_sleep_chain",
@@ -480,7 +514,13 @@
         "remove_to_stock_and_destroy_only_npc_beatrice_s15_1_before_opening_the_three_independent_reports",
         "unlock_each_report_topic_once_and_set_ev_s15_1_completed_after_all_three_tasks_exist",
         "restore_camera_music_cinematic_state_facing_and_player_control_for_every_participant_on_all_exits"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s15_1", "route": "named"}
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -614,7 +654,7 @@
       "title": "Arm Beatrice's arrival after both independent prerequisites",
       "linkedQuestIds": ["dlc_refugees_s15_1"],
       "linkedTaskMilestoneIds": [],
-      "triggerScripts": ["sleep"],
+      "triggerScripts": ["refugee_ev_s15_1"],
       "triggerKeys": [
         "beatrice_should_come_count",
         "is_start_ev_s15_1",

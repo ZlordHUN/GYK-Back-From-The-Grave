@@ -9,7 +9,7 @@ namespace GraveyardKeeperCoop.Patches
         // Ownership boundary:
         // - CutsceneSyncPatches owns WorldGameObject.AttachFlowScript observation/propagation.
         // - HostAuthorityInteractionSync owns only the initiating Interact/DoZeroHPActivity
-        //   authority gates for non-NPC special objects.
+        //   authority gates for the validated stock prologue object.
         // Keeping AttachFlowScript out of this class avoids competing scripted-flow owners.
 
         // Run after the observer-style interaction patches. This prefix may suppress
@@ -33,8 +33,13 @@ namespace GraveyardKeeperCoop.Patches
             if (!HostAuthorityInteractionSync.IsClientRelayActive())
                 return true;
 
-            HostAuthorityInteractionSync.RelayLocalInteraction(__instance, interaction_start, delta_time);
-            return false;
+            // Stock graved_skull Interact is inert: it has no attached script,
+            // interaction definition, or craft path. Let the requesting client
+            // execute that no-op locally; personal energy/tool work remains in
+            // WorldGameObject.DoAction. Never substitute the host player for the
+            // requester. Configured or runtime-mutated definitions fail closed.
+            return HostAuthorityInteractionSync.IsValidatedStockGravedSkull(
+                __instance);
         }
 
         // Host-authority relay is the final gate for non-NPC special objects.
@@ -53,11 +58,19 @@ namespace GraveyardKeeperCoop.Patches
             if (!HostAuthorityInteractionSync.IsClientRelayActive())
                 return true;
 
-            // Keep the world mutation host-authoritative, but do not transfer a
-            // player-bound zero-HP FlowScript to the host. Send the mutation first
-            // so reliable ordering makes the host apply it before it receives the
-            // client's CutsceneSync, then start only the presentation locally.
-            HostAuthorityInteractionSync.RelayZeroHpActivity(__instance);
+            if (!HostAuthorityInteractionSync.IsValidatedStockGravedSkull(
+                    __instance))
+            {
+                return false;
+            }
+
+            // The terminal transition remains host-authoritative while the
+            // triggering client owns its presentation. Start that presentation
+            // only after the reliable transport has accepted the validated v2
+            // operation; this does not claim host application or crash durability.
+            if (!HostAuthorityInteractionSync.RelayZeroHpActivity(__instance))
+                return false;
+
             TryStartLocalZeroHpPresentation(__instance);
             return false;
         }

@@ -1,8 +1,29 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "base-game.early-game",
   "campaign": "BaseGame",
   "chapter": "SwordRepairPostBeerAstrologerCharmVagnerAndInquisitorPreFinaleDonkeyStrikeEarlyEventFollowupsAndTownPassGate",
+  "playerParameters": [
+    {"key": "_rel_crafting_skull_3", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_actor", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_actress", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_astrologer", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "_rel_npc_inquisitor", "ownership": "shared_campaign", "valueDomain": "relationship_score", "minimum": 0, "maximum": 1000},
+    {"key": "body_min", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "dark_curce", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ghost_comes_2_home_after_1st_river", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "inquisitor_enemy", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "inquisitor_waits_under_mountains_2", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "key_to_cellar", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1},
+    {"key": "met_inquisitor", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "player_first_portal_visit", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "player_knows_about_dark_organs", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "saw_graveyard2", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "showing_gerry_near_river", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "skull_spawn", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "skull_talk_after_2nd_witch", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "sword_has_fixed", "ownership": "shared_campaign", "valueDomain": "boolean_flag", "minimum": 0, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "player_repairs_sword",
@@ -20,7 +41,7 @@
         "arrowWgoCustomTag": "grinder_bs",
         "arrowWgoObjectId": "",
         "successRewards": [],
-        "failureRewards": []
+        "failureRewards": [], "triggerPlayerParams": [{"key":"sword_has_fixed","ownership":"shared_campaign"}]
       },
       "policy": {
         "stateOwnership": "shared_campaign",
@@ -31,7 +52,7 @@
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "sword_has_fixed", "value": 1.0 }
+            { "key": "sword_has_fixed", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "personalItemGrants": []
         }
@@ -41,7 +62,7 @@
           "source": "player_param",
           "key": "sword_has_fixed",
           "comparison": ">=",
-          "value": 1.0
+          "value": 1.0, "ownership": "shared_campaign"
         }
       ]
     },
@@ -61,7 +82,7 @@
         "arrowWgoCustomTag": "",
         "arrowWgoObjectId": "",
         "successRewards": [
-          { "type": "sword_has_fixed", "amount": 1.0 }
+          { "type": "sword_has_fixed", "amount": 1.0, "ownership": "shared_campaign" }
         ],
         "failureRewards": []
       },
@@ -74,7 +95,7 @@
         "observerSuccess": {
           "globalScripts": [],
           "playerParamRepairs": [
-            { "key": "sword_has_fixed", "value": 1.0 }
+            { "key": "sword_has_fixed", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "personalItemGrants": []
         }
@@ -84,7 +105,7 @@
           "source": "player_param",
           "key": "sword_has_fixed",
           "comparison": ">=",
-          "value": 1.0
+          "value": 1.0, "ownership": "shared_campaign"
         }
       ]
     }
@@ -131,7 +152,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_crafting_skull_3", "value": 20.0 }
+        { "key": "_rel_crafting_skull_3", "value": 20.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedPhrases": ["@skull_8_2a_wine"],
@@ -146,7 +167,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_crafting_skull_3", "value": 40.0 }
+        { "key": "_rel_crafting_skull_3", "value": 40.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedPhrases": [],
@@ -199,7 +220,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_astrologer", "value": 10.0 }
+        { "key": "_rel_npc_astrologer", "value": 10.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "player", "taskId": "player_astrolog", "state": "Complete" }
@@ -218,7 +239,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_astrologer", "value": 10.0 }
+        { "key": "_rel_npc_astrologer", "value": 10.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "player", "taskId": "player_portal", "state": "Visible" },
@@ -265,8 +286,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actress", "value": 10.0 },
-        { "key": "_rel_npc_actor", "value": 5.0 }
+        { "key": "_rel_npc_actress", "value": 10.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_actor", "value": 5.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actor", "taskId": "actor_paper_ink", "state": "Visible" }
@@ -292,7 +313,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actor", "value": 5.0 }
+        { "key": "_rel_npc_actor", "value": 5.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_faith", "state": "Visible" }
@@ -318,7 +339,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actor", "value": 20.0 }
+        { "key": "_rel_npc_actor", "value": 20.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_faith", "state": "Visible" }
@@ -348,7 +369,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actor", "value": 20.0 }
+        { "key": "_rel_npc_actor", "value": 20.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_faith", "state": "Visible" },
@@ -379,7 +400,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_actor", "value": 20.0 }
+        { "key": "_rel_npc_actor", "value": 20.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_actress", "taskId": "actress_faith", "state": "Visible" },
@@ -431,7 +452,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "met_inquisitor", "value": 1.0 }
+        { "key": "met_inquisitor", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -453,8 +474,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "met_inquisitor", "value": 1.0 },
-        { "key": "_rel_npc_inquisitor", "value": 10.0 }
+        { "key": "met_inquisitor", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_inquisitor", "value": 10.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         {
@@ -482,8 +503,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "met_inquisitor", "value": 1.0 },
-        { "key": "_rel_npc_inquisitor", "value": 10.0 }
+        { "key": "met_inquisitor", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_inquisitor", "value": 10.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         {
@@ -516,9 +537,9 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "met_inquisitor", "value": 1.0 },
-        { "key": "saw_graveyard2", "value": 1.0 },
-        { "key": "_rel_npc_inquisitor", "value": 10.0 }
+        { "key": "met_inquisitor", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "saw_graveyard2", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_inquisitor", "value": 10.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -536,9 +557,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "met_inquisitor", "value": 1.0 },
-        { "key": "saw_graveyard2", "value": 1.0 },
-        { "key": "_rel_npc_inquisitor", "value": 10.0 }
+        { "key": "met_inquisitor", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "saw_graveyard2", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_inquisitor", "value": 10.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -556,8 +577,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "met_inquisitor", "value": 1.0 },
-        { "key": "_rel_npc_inquisitor", "value": 30.0 }
+        { "key": "met_inquisitor", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_inquisitor", "value": 30.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         {
@@ -581,8 +602,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "met_inquisitor", "value": 1.0 },
-        { "key": "_rel_npc_inquisitor", "value": 40.0 }
+        { "key": "met_inquisitor", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_inquisitor", "value": 40.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         {
@@ -606,8 +627,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "met_inquisitor", "value": 1.0 },
-        { "key": "_rel_npc_inquisitor", "value": 50.0 }
+        { "key": "met_inquisitor", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_inquisitor", "value": 50.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         {
@@ -631,8 +652,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "met_inquisitor", "value": 1.0 },
-        { "key": "_rel_npc_inquisitor", "value": 50.0 }
+        { "key": "met_inquisitor", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_inquisitor", "value": 50.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         {
@@ -661,8 +682,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "met_inquisitor", "value": 1.0 },
-        { "key": "_rel_npc_inquisitor", "value": 65.0 }
+        { "key": "met_inquisitor", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_inquisitor", "value": 65.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         {
@@ -710,7 +731,7 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "_rel_npc_inquisitor", "value": 70.0 }
+        { "key": "_rel_npc_inquisitor", "value": 70.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -731,8 +752,8 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "player_knows_about_dark_organs", "value": 1.0 },
-        { "key": "_rel_npc_inquisitor", "value": 65.0 }
+        { "key": "player_knows_about_dark_organs", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_inquisitor", "value": 65.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         {
@@ -756,9 +777,9 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "player_knows_about_dark_organs", "value": 1.0 },
-        { "key": "dark_curce", "value": 1.0 },
-        { "key": "_rel_npc_inquisitor", "value": 80.0 }
+        { "key": "player_knows_about_dark_organs", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "dark_curce", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "_rel_npc_inquisitor", "value": 80.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         {
@@ -799,7 +820,13 @@
         "fire_npc_actress_intro_only_after_the_performance_finishes",
         "never_replay_the_performance_from_later_actress_task_state",
         "restore_tavern_music_camera_and_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "first_actress_song", "route": "unknown"}
+        ]
+      }
     },
     {
       "cutsceneId": "astrologer_first_meeting",
@@ -817,7 +844,13 @@
         "preserve_astrologer_schedule",
         "finalize_first_meeting_task_state",
         "close_letterbox"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_astrologer:intro", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "charm_and_vagner_first_meeting",
@@ -841,7 +874,13 @@
         "unlock_journalist_once_after_actor_paper_ink_becomes_visible",
         "preserve_the_cup_20_reached_dialogue_variant",
         "restore_camera_letterbox_and_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_actress:intro", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gerry_warns_about_inquisitor",
@@ -860,7 +899,13 @@
         "return_the_temporary_talking_skull_to_stock",
         "never_repair_the_consumed_warning_latch_from_task_state",
         "restore_camera_letterbox_and_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "talking_skull:skull_talking_before_inquisitor", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "inquisitor_first_witch_hill_burning",
@@ -895,7 +940,13 @@
         "never_repair_inquisitor_enemy_or_arrival_burning_and_cinematic_latches",
         "send_the_inquisitor_guards_and_six_citizens_home_once",
         "restore_time_music_camera_letterbox_and_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_inquisitor:first_meet_under_mountains", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "inquisitor_second_witch_hill_burning",
@@ -926,7 +977,13 @@
         "stage_and_release_the_guard_and_three_citizens_once",
         "never_repair_cur_multianswer_state_or_skull_talk_after_2nd_witch_from_task_state",
         "restore_camera_letterbox_and_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_inquisitor:second_witch_burning", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "inquisitor_tent_opening",
@@ -951,7 +1008,13 @@
         "set_the_weekly_burning_flags_only_after_the_live_tent_dialogue",
         "never_repair_player_shown_the_tent_burning_once_at_week_available_beer_active_or_burgers_active_from_task_state",
         "restore_camera_letterbox_positions_directions_and_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_inquisitor:@inquisitor_tent_ready", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "inquisitor_weekly_tasty_burning",
@@ -990,7 +1053,13 @@
         "never_repair_first_burning_week_counter_or_weekly_vendor_latches",
         "despawn_dynamic_burger_eaters_and_release_the_fixed_crowd_once",
         "restore_camera_letterbox_position_direction_and_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "witch_tasty_burning", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "inquisitor_portal_guard_encounter",
@@ -1008,7 +1077,13 @@
         "show_inquisitor_guards_before_unlocking_portal_guard_in_serialized_order",
         "never_repair_the_consumed_portal_visit_latch_or_the_late_phrase_from_visible_task_state",
         "restore_guard_directions_letterbox_and_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "in_front_of_portal", "route": "unknown"}
+        ]
+      }
     },
     {
       "cutsceneId": "donkey_workers_strike",
@@ -1032,7 +1107,13 @@
         "unlock_donkey_oil_only_after_the_live_strike_dialogue",
         "never_repair_the_consumed_strike_interaction_event_from_the_church_milestone",
         "restore_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_donkey:donkey_strike", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "donkey_oil_handoff",
@@ -1051,7 +1132,13 @@
         "if_this_is_the_second_requirement_consume_five_shared_box_carrots_and_drop_one_body",
         "never_restore_seed_oil_or_repair_strike_completed_from_the_church_milestone",
         "restore_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_donkey:@donkey_oil", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "donkey_carrot_box_built_acknowledgement",
@@ -1069,7 +1156,13 @@
         "face_the_initiating_player_toward_donkey_after_the_serialized_delay",
         "do_not_increment_strike_completed_for_construction_alone",
         "restore_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_donkey:donkey_strike_done", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "donkey_first_carrot_box_arrival",
@@ -1088,7 +1181,13 @@
         "if_this_is_the_second_requirement_consume_five_shared_box_carrots_and_drop_one_body",
         "never_repair_first_check_delivery_or_schedule_latches",
         "restore_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_donkey:donkey_strike_done_2", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "first_bed_wake",
@@ -1107,7 +1206,13 @@
         "set_skull_spawn_only_in_the_live_first_bed_script",
         "never_infer_or_replay_first_sleep_from_later_skull_or_yorick_state",
         "restore_party_control_and_camera"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "first_sleep", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "gerry_cellar_back_entrance",
@@ -1126,7 +1231,13 @@
         "set_key_to_cellar_only_after_the_live_multianswer_converges",
         "return_gerry_to_stock_and_finalize_the_house_hatch_interaction_once",
         "restore_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "on_enter_skull_back_zone", "route": "unknown"}
+        ]
+      }
     },
     {
       "cutsceneId": "gerry_river_body_disposal_advice",
@@ -1150,7 +1261,15 @@
         "queue_ghost_comes_2_home_after_1st_river_only_after_both_answers",
         "never_repair_answer_counter_phrase_or_followup_event_latches",
         "return_gerry_to_stock_show_the_npc_list_and_restore_party_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "gerry_comes_near_the_river_down_point", "route": "unknown"},
+          {"trigger": "gerry_comes_near_the_river_up_point", "route": "unknown"},
+          {"trigger": "gerry_comes_near_the_river", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "yorick_after_first_river_disposal",
@@ -1169,7 +1288,7 @@
           "source": "player_param",
           "key": "ghost_comes_2_home_after_1st_river",
           "comparison": "==",
-          "value": 0.0
+          "value": 0.0, "ownership": "shared_campaign"
         }
       ],
       "cleanupRequirements": [
@@ -1178,7 +1297,13 @@
         "return_yorick_to_stock_and_show_the_grave_tutorial_once",
         "never_repair_or_requeue_the_sleep_event_latch",
         "restore_party_control_and_player_facing"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "ghost_comes_after_river", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "town_guard_pass_gate",
@@ -1199,7 +1324,14 @@
         "never_bind_town_guard_3_as_a_standalone_script_or_replay_the_guard_spawn_route",
         "never_repair_regrant_or_reconsume_town_pass_or_rebuild_the_turnpike_from_get_out_from_house_or_later_story_state",
         "restore_player_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_guard_5:intro", "route": "open"},
+          {"trigger": "npc_guard_5:interaction", "route": "open"}
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -2775,7 +2907,7 @@
           "id": "body_max",
           "operation": "increment_once_in_live_cutscene",
           "amount": 1.0,
-          "ownership": "shared_campaign"
+          "ownership": "contextual_split"
         },
         {
           "kind": "world_param",
@@ -3423,7 +3555,7 @@
           "id": "body_max",
           "operation": "increment_after_task_write_in_live_event",
           "amount": 1.0,
-          "ownership": "shared_campaign"
+          "ownership": "contextual_split"
         },
         {
           "kind": "dialogue_phrase",

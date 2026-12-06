@@ -106,6 +106,10 @@ namespace GraveyardKeeperCoop.UI
         private float nextLanRefreshTime = 0f;
         private float nextLanProbeTime = 0f;
         private string lastLanSnapshotFingerprint = "";
+        // Set when the browser is shown again on its LAN tab: the next Update
+        // resumes the search, unless the caller that showed the browser
+        // searched in the same frame or the browser was hidden again first.
+        private bool lanSearchResumePending;
 
         // Colors matching game UI
         private static readonly Color HEADER_ACTIVE_COLOR = new Color(0.87f, 0.67f, 0.42f, 1f); // Orange/gold
@@ -114,6 +118,7 @@ namespace GraveyardKeeperCoop.UI
         private static readonly Color DIM_TEXT_COLOR = new Color(0.64f, 0.64f, 0.67f, 1f); // Dimmed
         private static readonly Color ONLINE_COLOR = new Color(0.4f, 0.9f, 0.4f, 1f); // Green
         private static readonly Color RUNNING_GAME_COLOR = new Color(1f, 0.85f, 0.3f, 1f); // Yellow
+        private static readonly Color INCOMPATIBLE_COLOR = new Color(0.95f, 0.5f, 0.35f, 1f); // Warm warning
 
         // Panel dimensions
         private const float PANEL_WIDTH = 550f;
@@ -139,6 +144,19 @@ namespace GraveyardKeeperCoop.UI
                 "SteamDeck1280x800",
                 1280,
                 800,
+                PANEL_WIDTH,
+                PANEL_HEIGHT,
+                ROW_HEIGHT,
+                ROW_WIDTH,
+                false,
+                true,
+                new Vector3(0.72f, 0.72f, 1f),
+                Vector3.one),
+            // 720p: same as 900p and 1080p; the join screen that holds it is scaled by 720 / 900.
+            new ServerBrowserResolutionLayout(
+                "1280x720",
+                1280,
+                720,
                 PANEL_WIDTH,
                 PANEL_HEIGHT,
                 ROW_HEIGHT,
@@ -486,6 +504,32 @@ namespace GraveyardKeeperCoop.UI
             public string DLCRequirements { get; set; }
             public string ModVersion { get; set; }
             public string ProtocolRevision { get; set; }
+            public string GameBuild { get; set; }
+            public string AuthorityConfig { get; set; }
+
+            /// <summary>
+            /// Pre-join hint derived from the same rules as admission. Displayed
+            /// to mark an incompatible row before the player attempts a join; the
+            /// join still re-validates the fields after LobbyEnter.
+            /// </summary>
+            public AdvertisedCompatibility Compatibility =>
+                SteamLobbyDiscoveryPolicy.EvaluateCompatibility(
+                    ModVersion,
+                    ProtocolRevision,
+                    GameBuild,
+                    AuthorityConfig,
+                    PluginInfo.PLUGIN_VERSION,
+                    CoopProtocol.Revision,
+                    SteamLobbyManager.LocalGameBuildToken,
+                    SteamLobbyManager.LocalAuthorityConfigToken);
+
+            public string CompatibilityNotice =>
+                SteamLobbyDiscoveryPolicy.DescribeAdvertisedCompatibility(
+                    Compatibility);
+
+            public string StatusText => string.IsNullOrEmpty(CompatibilityNotice)
+                ? Status
+                : Status + "  |  " + CompatibilityNotice;
 
             public string PlayersString => IsOffline || MaxPlayers <= 0 ? "-/-" : $"{CurrentPlayers}/{MaxPlayers}";
         }
@@ -1026,7 +1070,7 @@ namespace GraveyardKeeperCoop.UI
 
             noServersLabel = noServersObj.AddComponent<UILabel>();
             noServersLabel.bitmapFont = gameFont;
-            noServersLabel.text = "No friends hosting games";
+            noServersLabel.text = "No visible friend lobbies.\nHost Invisible? Ask for their Lobby Code and use Join by Code.";
             noServersLabel.fontSize = 16;
             noServersLabel.color = DIM_TEXT_COLOR;
             noServersLabel.alignment = NGUIText.Alignment.Center;
@@ -1110,6 +1154,7 @@ namespace GraveyardKeeperCoop.UI
 
         public void RefreshServerList()
         {
+            CancelPendingJoin();
             CoopMod.Logger.LogInfo($"[ServerBrowser] Refreshing {currentTab} tab...");
             LoadFavoriteServers();
             HideFavoriteMenu();
@@ -1198,6 +1243,10 @@ namespace GraveyardKeeperCoop.UI
                 string protocolRevision = SteamFriends.GetFriendRichPresence(
                     friendID,
                     SteamLobbyManager.LobbyDataProtocolRevision);
+                string gameBuild = SteamFriends.GetFriendRichPresence(
+                    friendID,
+                    SteamLobbyManager.LobbyDataGameBuild);
+                string authorityConfig = SteamJoinFlow.ReadAuthorityConfigPresence(friendID);
                 bool isRunningGame = SteamLobbyManager.IsRunningGameStatus(status);
 
                 if (!string.IsNullOrEmpty(connectToken))
@@ -1218,7 +1267,9 @@ namespace GraveyardKeeperCoop.UI
                         SourceTab = BrowserTab.Friends,
                         DLCRequirements = dlcRequirements ?? "",
                         ModVersion = modVersion ?? "",
-                        ProtocolRevision = protocolRevision ?? ""
+                        ProtocolRevision = protocolRevision ?? "",
+                        GameBuild = gameBuild ?? "",
+                        AuthorityConfig = authorityConfig ?? ""
                     });
                 }
             }
@@ -1297,6 +1348,7 @@ namespace GraveyardKeeperCoop.UI
 
         private void StartLanServerSearch()
         {
+            lanSearchResumePending = false;
             noServersLabel.text = "Searching LAN...";
             noServersLabel.gameObject.SetActive(true);
             lastLanSnapshotFingerprint = "";
@@ -1345,7 +1397,9 @@ namespace GraveyardKeeperCoop.UI
                     SourceTab = BrowserTab.LAN,
                     DLCRequirements = lanServer.DLCRequirements ?? "",
                     ModVersion = lanServer.ModVersion ?? "",
-                    ProtocolRevision = lanServer.ProtocolRevision ?? ""
+                    ProtocolRevision = lanServer.ProtocolRevision ?? "",
+                    GameBuild = lanServer.GameBuild ?? "",
+                    AuthorityConfig = lanServer.AuthorityConfig ?? ""
                 });
             }
 
@@ -1398,7 +1452,7 @@ namespace GraveyardKeeperCoop.UI
             var parts = new List<string>();
             foreach (var server in lanServers)
             {
-                parts.Add($"{server.LobbyID.m_SteamID}:{server.HostSteamID.m_SteamID}:{server.CurrentPlayers}:{server.MaxPlayers}:{server.Status}:{server.Endpoint}:{server.DLCRequirements}:{server.ModVersion}:{server.ProtocolRevision}");
+                parts.Add($"{server.LobbyID.m_SteamID}:{server.HostSteamID.m_SteamID}:{server.CurrentPlayers}:{server.MaxPlayers}:{server.Status}:{server.Endpoint}:{server.DLCRequirements}:{server.ModVersion}:{server.ProtocolRevision}:{server.GameBuild}:{server.AuthorityConfig}");
             }
 
             return string.Join(";", parts.ToArray());
@@ -1614,7 +1668,13 @@ namespace GraveyardKeeperCoop.UI
                             : richPresenceEntryForLive?.ModVersion ?? "",
                         ProtocolRevision = !string.IsNullOrEmpty(liveLobby.ProtocolRevision)
                             ? liveLobby.ProtocolRevision
-                            : richPresenceEntryForLive?.ProtocolRevision ?? ""
+                            : richPresenceEntryForLive?.ProtocolRevision ?? "",
+                        GameBuild = !string.IsNullOrEmpty(liveLobby.GameBuild)
+                            ? liveLobby.GameBuild
+                            : richPresenceEntryForLive?.GameBuild ?? "",
+                        AuthorityConfig = !string.IsNullOrEmpty(liveLobby.AuthorityConfig)
+                            ? liveLobby.AuthorityConfig
+                            : richPresenceEntryForLive?.AuthorityConfig ?? ""
                     });
 
                     if (!favoriteServerNames.ContainsKey(key) || favoriteServerNames[key] != serverName)
@@ -1652,7 +1712,7 @@ namespace GraveyardKeeperCoop.UI
                     CurrentPlayers = 0,
                     MaxPlayers = 0,
                     Ping = -1,
-                    Status = "Offline",
+                    Status = "Not found",
                     IsFavorite = true,
                     IsRunningGame = false,
                     IsOffline = true,
@@ -1707,6 +1767,10 @@ namespace GraveyardKeeperCoop.UI
             string protocolRevision = SteamFriends.GetFriendRichPresence(
                 hostID,
                 SteamLobbyManager.LobbyDataProtocolRevision);
+            string gameBuild = SteamFriends.GetFriendRichPresence(
+                hostID,
+                SteamLobbyManager.LobbyDataGameBuild);
+            string authorityConfig = SteamJoinFlow.ReadAuthorityConfigPresence(hostID);
             bool isRunningGame = SteamLobbyManager.IsRunningGameStatus(status);
             string hostName = SteamFriends.GetFriendPersonaName(hostID);
             if (string.IsNullOrEmpty(hostName))
@@ -1728,7 +1792,9 @@ namespace GraveyardKeeperCoop.UI
                 SourceTab = sourceTab,
                 DLCRequirements = dlcRequirements ?? "",
                 ModVersion = modVersion ?? "",
-                ProtocolRevision = protocolRevision ?? ""
+                ProtocolRevision = protocolRevision ?? "",
+                GameBuild = gameBuild ?? "",
+                AuthorityConfig = authorityConfig ?? ""
             };
             return true;
         }
@@ -2158,6 +2224,7 @@ namespace GraveyardKeeperCoop.UI
         private void OnFriendLobbySearchResults(LobbySearchMode searchMode, List<LobbySearchResult> results)
         {
             if (searchMode != LobbySearchMode.Friends) return;
+            if (this == null) return; // A destroyed browser no longer has rows to fill.
 
             CoopMod.Logger.LogInfo($"[ServerBrowser] Lobby search returned {results.Count} friend lobbies");
 
@@ -2194,6 +2261,8 @@ namespace GraveyardKeeperCoop.UI
                                 : entry.DLCRequirements ?? "";
                             entry.ModVersion = lobby.ModVersion ?? "";
                             entry.ProtocolRevision = lobby.ProtocolRevision ?? "";
+                            entry.GameBuild = lobby.GameBuild ?? "";
+                            entry.AuthorityConfig = lobby.AuthorityConfig ?? "";
                             break;
                         }
                     }
@@ -2217,7 +2286,9 @@ namespace GraveyardKeeperCoop.UI
                         SourceTab = BrowserTab.Friends,
                         DLCRequirements = lobby.DLCRequirements ?? "",
                         ModVersion = lobby.ModVersion ?? "",
-                        ProtocolRevision = lobby.ProtocolRevision ?? ""
+                        ProtocolRevision = lobby.ProtocolRevision ?? "",
+                        GameBuild = lobby.GameBuild ?? "",
+                        AuthorityConfig = lobby.AuthorityConfig ?? ""
                     });
                 }
             }
@@ -2232,7 +2303,7 @@ namespace GraveyardKeeperCoop.UI
             }
             else
             {
-                noServersLabel.text = "No friends hosting";
+                noServersLabel.text = "No visible friend lobbies.\nHost Invisible? Ask for their Lobby Code and use Join by Code.";
                 noServersLabel.gameObject.SetActive(true);
             }
 
@@ -2242,6 +2313,7 @@ namespace GraveyardKeeperCoop.UI
         private void OnPublicLobbySearchResults(LobbySearchMode searchMode, List<LobbySearchResult> results)
         {
             if (searchMode != LobbySearchMode.Public) return;
+            if (this == null) return; // A destroyed browser no longer has rows to fill.
 
             CoopMod.Logger.LogInfo($"[ServerBrowser] Lobby search returned {results.Count} public lobbies");
 
@@ -2270,7 +2342,9 @@ namespace GraveyardKeeperCoop.UI
                     SourceTab = BrowserTab.Internet,
                     DLCRequirements = lobby.DLCRequirements ?? "",
                     ModVersion = lobby.ModVersion ?? "",
-                    ProtocolRevision = lobby.ProtocolRevision ?? ""
+                    ProtocolRevision = lobby.ProtocolRevision ?? "",
+                    GameBuild = lobby.GameBuild ?? "",
+                    AuthorityConfig = lobby.AuthorityConfig ?? ""
                 });
             }
 
@@ -2292,6 +2366,7 @@ namespace GraveyardKeeperCoop.UI
         private void OnFavoriteLobbySearchResults(LobbySearchMode searchMode, List<LobbySearchResult> results)
         {
             if (searchMode != LobbySearchMode.Favorites) return;
+            if (this == null) return; // A destroyed browser no longer has rows to fill.
 
             CoopMod.Logger.LogInfo($"[ServerBrowser] Lobby search returned {results.Count} visible lobbies for Favorites filtering");
 
@@ -2445,7 +2520,7 @@ namespace GraveyardKeeperCoop.UI
                 statusObj.transform.localScale = Vector3.one;
                 var statusLabel = statusObj.AddComponent<UILabel>();
                 statusLabel.bitmapFont = gameFont;
-                statusLabel.text = server.Status;
+                statusLabel.text = server.StatusText;
                 statusLabel.color = GetStatusColor(server);
                 statusLabel.fontSize = 11;
                 statusLabel.pivot = UIWidget.Pivot.Left;
@@ -2509,7 +2584,7 @@ namespace GraveyardKeeperCoop.UI
 
                 var nameLabel = rowObj.AddComponent<UILabel>();
                 nameLabel.bitmapFont = gameFont;
-                nameLabel.text = $"{server.ServerName}  [{server.PlayersString}]  {server.Status}";
+                nameLabel.text = $"{server.ServerName}  [{server.PlayersString}]  {server.StatusText}";
                 nameLabel.fontSize = 14;
                 nameLabel.color = TEXT_COLOR;
                 nameLabel.alignment = NGUIText.Alignment.Center;
@@ -2695,6 +2770,46 @@ namespace GraveyardKeeperCoop.UI
             return true;
         }
 
+        /// <summary>
+        /// Explicit shared-ID path. Unlike a discovered row, this has no cached
+        /// host metadata; the lobby manager checks it at authoritative admission.
+        /// </summary>
+        public bool TryJoinLobbyId(string input)
+        {
+            var lobby = SteamLobbyManager.Instance;
+            if (isJoinInProgress || pendingPresenceJoinServer != null)
+                return false;
+            string failure = "Steam lobby services are unavailable.";
+            if (lobby == null)
+            {
+                GUIElements.me?.dialog?.OpenOK(failure);
+                return false;
+            }
+            isJoinInProgress = true;
+            joinStartTime = Time.unscaledTime;
+            ShowJoinDialog("shared lobby");
+            if (lobby.TryJoinLobbyId(input, out failure))
+                return true;
+            ResetJoinState(failure);
+            GUIElements.me?.dialog?.OpenOK(failure);
+            return false;
+        }
+
+        /// <summary>
+        /// Cancel only pending participation, never the newly admitted lobby when
+        /// this browser is hidden by the successful lobby transition.
+        /// </summary>
+        public void CancelPendingJoin()
+        {
+            SteamP2PManager.CancelPendingLobbyLookup();
+            pendingPresenceJoinServer = null;
+            var lobby = SteamLobbyManager.Instance;
+            if (lobby != null && lobby.IsJoining)
+                lobby.LeaveLobby();
+            isJoinInProgress = false;
+            HideJoinDialog();
+        }
+
         public GamepadNavigationItem[] GetTabNavigationItems()
         {
             var result = new List<GamepadNavigationItem>();
@@ -2738,6 +2853,8 @@ namespace GraveyardKeeperCoop.UI
 
         public void OnServerRowDoubleClicked(ServerEntry server)
         {
+            if (server == null || (GUIElements.me?.dialog?.is_shown == true && !joinDialogOpen))
+                return;
             if (server.IsOffline)
             {
                 if (!TryResolveServerFromPresence(server, out ServerEntry onlineServer))
@@ -2767,10 +2884,14 @@ namespace GraveyardKeeperCoop.UI
             CoopMod.Logger.LogInfo($"[ServerBrowser] DLCRequirements: '{server.DLCRequirements}'");
             CoopMod.Logger.LogInfo($"[ServerBrowser] ModVersion: '{server.ModVersion}'");
             CoopMod.Logger.LogInfo($"[ServerBrowser] ProtocolRevision: '{server.ProtocolRevision}'");
+            CoopMod.Logger.LogInfo($"[ServerBrowser] GameBuild: '{server.GameBuild}'");
+            CoopMod.Logger.LogInfo($"[ServerBrowser] AuthorityConfig: '{server.AuthorityConfig}'");
 
             if (!SteamLobbyManager.TryValidateHostCompatibility(
                     server.ModVersion,
                     server.ProtocolRevision,
+                    server.GameBuild,
+                    server.AuthorityConfig,
                     out string compatibilityRejectMessage))
             {
                 CoopMod.Logger.LogWarning(
@@ -2814,6 +2935,15 @@ namespace GraveyardKeeperCoop.UI
             if (!joinDialogOpen)
                 ShowJoinDialog(server.ServerName);
 
+            // A discovered lobby is the direct, presence-independent target.
+            // Favorites and rich-presence-only entries use individual host IDs
+            // in ServerID, so numeric parsing alone is not sufficient here.
+            if (SteamLobbyJoinTarget.TryParseLobbyId(server.ServerID, out CSteamID discoveredLobbyId))
+            {
+                SteamLobbyManager.Instance.JoinLobby(discoveredLobbyId);
+                return;
+            }
+
             // Try connect via Rich Presence token first
             if (!string.IsNullOrEmpty(server.ConnectToken) && server.HostSteamID != CSteamID.Nil)
             {
@@ -2831,25 +2961,6 @@ namespace GraveyardKeeperCoop.UI
             else
             {
                 CoopMod.Logger.LogInfo($"[ServerBrowser] No Rich Presence token (ConnectToken empty={string.IsNullOrEmpty(server.ConnectToken)}, HostSteamID={server.HostSteamID})");
-            }
-
-            // Fallback: join via Steam lobby ID (from lobby search results)
-            CoopMod.Logger.LogInfo($"[ServerBrowser] Attempting lobby ID join with ServerID='{server.ServerID}'...");
-            ulong lobbyIDValue;
-            if (ulong.TryParse(server.ServerID, out lobbyIDValue))
-            {
-                CSteamID lobbyID = new CSteamID(lobbyIDValue);
-                CoopMod.Logger.LogInfo($"[ServerBrowser] Parsed lobby ID: {lobbyID} (isNil={lobbyID == CSteamID.Nil})");
-                if (lobbyID != CSteamID.Nil)
-                {
-                    CoopMod.Logger.LogInfo($"[ServerBrowser] ✓ Joining via lobby ID {lobbyID}...");
-                    SteamLobbyManager.Instance.JoinLobby(lobbyID);
-                    return;
-                }
-            }
-            else
-            {
-                CoopMod.Logger.LogWarning($"[ServerBrowser] Failed to parse ServerID '{server.ServerID}' as ulong!");
             }
 
             CoopMod.Logger.LogWarning($"[ServerBrowser] ✗ No valid connect method for {server.ServerName}");
@@ -2969,8 +3080,10 @@ namespace GraveyardKeeperCoop.UI
         private void ShowServerUnavailable(string serverName)
         {
             string message = string.IsNullOrEmpty(serverName)
-                ? "That server is no longer available."
-                : $"{serverName} is offline or no longer hosting.";
+                ? "That lobby was not found."
+                : $"{serverName}'s lobby was not found.";
+            message += "\nThe host may be Invisible on Steam. Ask for their Lobby Code and use Join by Code, " +
+                       "or ask for a Steam invite for a Private lobby.";
             HideJoinDialog();
             isJoinInProgress = false;
             CoopMod.Logger.LogInfo($"[ServerBrowser] {message}");
@@ -3065,6 +3178,21 @@ namespace GraveyardKeeperCoop.UI
         }
 
         /// <summary>
+        /// Keeps the join dialog visible while the client prefetches the host's
+        /// save list, so the lobby never opens on an empty save panel.
+        /// </summary>
+        internal void ShowHostSaveListWaitStatus(string hostName)
+        {
+            if (!joinDialogOpen) return;
+            var dialog = GUIElements.me?.dialog;
+            if (dialog?.label_1 == null || !dialog.is_shown) return;
+            string name = string.IsNullOrEmpty(hostName) ? "the host" : hostName;
+            dialog.label_1.text = LocalizedLabel.ColorizeTags(
+                $"Joining {name}... Receiving the host's save list...",
+                LocalizedLabel.TextColor.Tutorial);
+        }
+
+        /// <summary>
         /// Hide the join dialog if it is currently shown.
         /// </summary>
         private void HideJoinDialog()
@@ -3091,6 +3219,7 @@ namespace GraveyardKeeperCoop.UI
         /// </summary>
         private void OnJoinDialogCancelled()
         {
+            SteamP2PManager.CancelPendingLobbyLookup();
             CoopMod.Logger.LogInfo("[ServerBrowser] User cancelled join via dialog");
             joinDialogOpen = false; // dialog already auto-hides on button click
             pendingPresenceJoinServer = null;
@@ -3128,6 +3257,15 @@ namespace GraveyardKeeperCoop.UI
 
         private void Update()
         {
+            // First, so the listener is bound before this frame's periodic probe
+            // and nothing below can keep the resume from running.
+            if (lanSearchResumePending)
+            {
+                lanSearchResumePending = false;
+                if (currentTab == BrowserTab.LAN)
+                    StartLanServerSearch();
+            }
+
             ProcessPendingPingProbes();
             HideFavoriteMenuOnOutsideClick();
 
@@ -3147,6 +3285,7 @@ namespace GraveyardKeeperCoop.UI
             if (isJoinInProgress && Time.unscaledTime - joinStartTime > JOIN_TIMEOUT)
             {
                 CoopMod.Logger.LogWarning("[ServerBrowser] Join timed out after 10 seconds, resetting state");
+                CancelPendingJoin();
                 ResetJoinState("Connection timed out. Try again.");
             }
 
@@ -3225,25 +3364,46 @@ namespace GraveyardKeeperCoop.UI
             return mouse.x >= minX && mouse.x <= maxX && mouse.y >= minY && mouse.y <= maxY;
         }
 
+        private void OnEnable()
+        {
+            // The LAN tab listens only while the browser is shown on it. Showing
+            // the browser again on that tab resumes the search OnDisable stopped,
+            // on the next frame: a caller that refreshes the list right after
+            // showing the browser (JoinGameGUI.Open) then searches once, and a
+            // browser shown and hidden within one frame binds nothing through
+            // this resume.
+            // AddComponent runs this before Initialize, on the default tab and
+            // with no label yet, so a new browser does nothing here.
+            if (currentTab == BrowserTab.LAN && noServersLabel != null)
+                lanSearchResumePending = true;
+        }
+
         private void OnDisable()
         {
-            pendingPresenceJoinServer = null;
+            CancelPendingJoin();
             HideFavoriteMenu();
+            lanSearchResumePending = false;
+            // A hidden browser drops its claim on the discovery listener, which
+            // then stops unless advertising a hosted lobby still needs it.
+            if (currentTab == BrowserTab.LAN)
+            {
+                LanDiscoveryService.Instance.StopListening();
+                lastLanSnapshotFingerprint = "";
+            }
         }
 
         private void OnDestroy()
         {
-            // Unsubscribe from lobby search events
-            if (SteamManager.Initialized)
+            // Unsubscribe from lobby search events. The lobby manager exists
+            // without Steam too, and then answers a search at once: a destroyed
+            // browser left subscribed would run inside the next browser's setup.
+            var lobbyMgr = SteamLobbyManager.Instance;
+            if (lobbyMgr != null)
             {
-                var lobbyMgr = SteamLobbyManager.Instance;
-                if (lobbyMgr != null)
-                {
-                    lobbyMgr.OnLobbySearchCompleted -= OnFriendLobbySearchResults;
-                    lobbyMgr.OnLobbySearchCompleted -= OnPublicLobbySearchResults;
-                    lobbyMgr.OnLobbySearchCompleted -= OnFavoriteLobbySearchResults;
-                    lobbyMgr.OnLobbyJoined -= OnLobbyJoinedHandler;
-                }
+                lobbyMgr.OnLobbySearchCompleted -= OnFriendLobbySearchResults;
+                lobbyMgr.OnLobbySearchCompleted -= OnPublicLobbySearchResults;
+                lobbyMgr.OnLobbySearchCompleted -= OnFavoriteLobbySearchResults;
+                lobbyMgr.OnLobbyJoined -= OnLobbyJoinedHandler;
             }
             LanDiscoveryService.Instance.StopListening();
             friendPresenceUpdateCallback?.Dispose();
@@ -3276,6 +3436,11 @@ namespace GraveyardKeeperCoop.UI
         {
             if (server != null && server.IsOffline)
                 return DIM_TEXT_COLOR;
+            if (server != null &&
+                server.Compatibility != AdvertisedCompatibility.Compatible)
+            {
+                return INCOMPATIBLE_COLOR;
+            }
 
             return server != null && server.IsRunningGame ? RUNNING_GAME_COLOR : ONLINE_COLOR;
         }

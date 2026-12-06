@@ -16,6 +16,8 @@ namespace GraveyardKeeperCoop.UI
         private bool isForSaving; // true = saving mode, false = loading mode
         private List<SaveSlotData> currentSlots;
 
+        public bool IsForSaving => isForSaving;
+
         public static void Create()
         {
             if (_instance != null)

@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 6,
+  "catalogId": "dlc.breaking-dead.zombie-notice-and-gunter-reveal",
+  "campaign": "BreakingDead",
+  "chapter": "GerryZombieNoticeThroughGunterReveal",
+  "playerParameters": [
+    {"key": "need_to_introduce_zombie_in_mortuary", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
+  "quests": [],
+  "taskMilestones": [
+    {
+      "milestoneId": "breaking_dead_zombie_hit_requested",
+      "npcId": "zombie_in_mortuary",
+      "taskId": "zombie_hit",
+      "activeStates": ["Visible"],
+      "playerParamRepairs": [],
+      "playerParamMinimums": [],
+      "taskStateMinimums": [
+        { "npcId": "npc_cultist", "taskId": "snake_key", "state": "Complete" },
+        { "npcId": "npc_cultist", "taskId": "snake_blood", "state": "Visible" }
+      ],
+      "unlockedTechs": [],
+      "unlockedPhrases": [],
+      "blacklistedPhrases": [],
+      "unlockedCrafts": [],
+      "completedOneTimeCrafts": [],
+      "wgoParamMinimums": [
+        { "objectId": "crafting_skull_3", "key": "introduced_zombie_in_mortuary", "value": 1.0 },
+        { "objectId": "npc_cultist", "key": "introduce_zombie_from_snake", "value": 1.0 }
+      ],
+      "personalItemGrants": []
+    }
+  ],
+  "cutscenes": [
+    {
+      "cutsceneId": "breaking_dead_gerry_zombie_notice",
+      "linkedQuestIds": [],
+      "triggerScripts": ["crafting_skull_3:introduce_the_zombie"],
+      "actors": ["initiating_player", "crafting_skull_3"],
+      "observerPolicy": "all_loaded_party_members",
+      "lateJoinPolicy": "join_live_checkpoint_or_observe",
+      "remoteExecutionPolicy": "live_observation",
+      "executionOwnerPolicy": "any_player",
+      "dialogueOwnerPolicy": "initiating_player",
+      "formationPolicy": "initiator_with_observer_follow",
+      "cleanupRequirements": [
+        "require_BreakingDead_day_greater_than_20_and_all_earlier_mortuary_Gerry_branches_to_be_clear",
+        "present_skull_zombie_1_through_skull_zombie_7_in_serialized_order",
+        "set_crafting_skull_3_introduced_zombie_in_mortuary_once",
+        "arm_need_to_introduce_zombie_in_mortuary_only_for_the_live_Snake_handoff",
+        "never_repair_the_consumed_need_to_introduce_zombie_in_mortuary_latch",
+        "restore_player_control_and_return_to_normal_Gerry_interaction"
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:introduce_the_zombie", "route": "open"}
+        ]
+      }
+    },
+    {
+      "cutsceneId": "breaking_dead_gunter_reveal",
+      "linkedQuestIds": ["player_die_after_in_cultist_quest"],
+      "triggerScripts": ["zombie_in_mortuary"],
+      "actors": [
+        "initiating_player",
+        "npc_cultist",
+        "zombie_in_mortuary",
+        "dungeon_grille_236"
+      ],
+      "observerPolicy": "all_loaded_party_members",
+      "lateJoinPolicy": "join_live_checkpoint_or_observe",
+      "remoteExecutionPolicy": "live_observation",
+      "executionOwnerPolicy": "any_player",
+      "dialogueOwnerPolicy": "initiating_player",
+      "formationPolicy": "initiator_with_observer_follow",
+      "cleanupRequirements": [
+        "bind_cutscene_ownership_only_to_the_nested_zombie_in_mortuary_script",
+        "preserve_the_Snake_handoff_dialogue_then_the_zombie_intro_dialogue_order",
+        "replace_dungeon_grille_236_with_dungeon_grille_opened_once",
+        "show_zombie_in_mortuary_zombie_hit_before_setting_zombie_asked_to_hit_him",
+        "never_register_npc_cultist_start_talk_2_or_zombie_in_mortuary_on_damage_zombie_as_duplicate_cutscene_owners",
+        "never_repair_need_to_introduce_zombie_in_mortuary_or_zombie_asked_to_hit_him_from_later_task_state",
+        "restore_player_control_on_every_exit"
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "breaking_dead_gunter_reveal",
+        "triggers": [
+          {"trigger": "zombie_in_mortuary", "route": "mixed"}
+        ]
+      }
+    }
+  ],
+  "storySteps": [
+    {
+      "stepId": "hear_gerrys_breaking_dead_zombie_notice",
+      "title": "Hear Gerry's report about the chained corpse after day twenty",
+      "linkedQuestIds": [],
+      "linkedTaskMilestoneIds": ["breaking_dead_zombie_hit_requested"],
+      "triggerScripts": [
+        "on_enter_mortuary_gd_zone",
+        "crafting_skull_3:introduce_the_zombie"
+      ],
+      "triggerKeys": [
+        "BreakingDead",
+        "day>20",
+        "introduced_zombie_in_mortuary",
+        "need_to_introduce_zombie_in_mortuary",
+        "skull_zombie_1..skull_zombie_7"
+      ],
+      "expectedEffects": [
+        { "kind": "dialogue_sequence", "id": "skull_zombie_1..skull_zombie_7", "operation": "present_in_serialized_order", "amount": 7.0, "ownership": "live_presentation" },
+        { "kind": "world_param", "id": "crafting_skull_3:introduced_zombie_in_mortuary", "operation": "set_after_the_notice", "amount": 1.0, "ownership": "shared_world" },
+        { "kind": "player_param", "id": "need_to_introduce_zombie_in_mortuary", "operation": "arm_for_the_live_Snake_handoff", "amount": 1.0, "ownership": "shared_campaign" }
+      ],
+      "safeguards": [
+        "run_only_after_all_higher_priority_mortuary_Gerry_branches_are_clear",
+        "require_BreakingDead_introduced_zombie_in_mortuary_equals_zero_and_current_day_greater_than_twenty",
+        "never_replay_Gerrys_notice_for_an_observer_reconnect_or_late_join",
+        "treat_need_to_introduce_zombie_in_mortuary_as_an_ephemeral_latch_that_Snake_consumes_to_zero",
+        "do_not_infer_Gunters_reveal_from_introduced_zombie_in_mortuary_alone"
+      ]
+    },
+    {
+      "stepId": "meet_gunter_and_accept_the_hit_request",
+      "title": "Follow Snake through the opened gate and meet Gunter",
+      "linkedQuestIds": ["player_die_after_in_cultist_quest"],
+      "linkedTaskMilestoneIds": ["breaking_dead_zombie_hit_requested"],
+      "triggerScripts": [
+        "npc_cultist:@snake_give_key",
+        "npc_cultist:start_talk_2",
+        "zombie_in_mortuary"
+      ],
+      "triggerKeys": [
+        "need_to_introduce_zombie_in_mortuary",
+        "npc_cultist:introduce_zombie_from_snake",
+        "dungeon_grille_236",
+        "dungeon_grille_opened",
+        "zombie_hit",
+        "zombie_asked_to_hit_him"
+      ],
+      "expectedEffects": [
+        { "kind": "player_param", "id": "need_to_introduce_zombie_in_mortuary", "operation": "consume_before_arming_Snake", "amount": 0.0, "ownership": "shared_campaign" },
+        { "kind": "world_param", "id": "npc_cultist:introduce_zombie_from_snake", "operation": "set_for_the_durable_handoff", "amount": 1.0, "ownership": "shared_world" },
+        { "kind": "world_object", "id": "dungeon_grille_236", "operation": "replace_with_dungeon_grille_opened_once", "amount": 1.0, "ownership": "shared_world" },
+        { "kind": "npc_task", "id": "zombie_in_mortuary:zombie_hit", "operation": "show_after_the_intro_dialogue", "amount": 1.0, "ownership": "shared_campaign" },
+        { "kind": "world_param", "id": "zombie_in_mortuary:zombie_asked_to_hit_him", "operation": "set_after_restoring_player_control", "amount": 1.0, "ownership": "shared_world" }
+      ],
+      "safeguards": [
+        "consume_the_ephemeral_player_latch_only_in_the_live_Snake_handoff",
+        "preserve_snake_key_completion_snake_blood_visibility_and_pail_blood_unlock_from_the_parent_Snake_route",
+        "run_one_nested_zombie_in_mortuary_sequence_for_all_observers",
+        "never_repair_need_to_introduce_zombie_in_mortuary_or_zombie_asked_to_hit_him_from_later_task_state",
+        "do_not_strike_Gunter_or_start_the_followup_interview_during_his_reveal"
+      ]
+    }
+  ]
+}

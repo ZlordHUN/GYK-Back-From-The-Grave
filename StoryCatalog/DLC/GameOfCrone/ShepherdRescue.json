@@ -1,8 +1,19 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.shepherd-rescue",
   "campaign": "GameOfCrone",
   "chapter": "ShepherdWifeThroughQuagmireGolems",
+  "playerParameters": [
+    {"key": "ev_27_1_guards_come", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ev_27_1_started", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ev_27_2_clouds_count", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "ev_28_combat_end", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ev_28_golem_alive", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "gd_zone_s29_2_is_active", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_citybuilder_fin_2_completed", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "memory_potion_mode", "ownership": "shared_campaign", "valueDomain": "integer_enumeration", "minimum": 0, "maximum": 16},
+    {"key": "refugee_s25_reached", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_s28",
@@ -141,7 +152,7 @@
       "activeStates": ["Visible", "Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "is_citybuilder_fin_2_completed", "value": 1.0 }
+        { "key": "is_citybuilder_fin_2_completed", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_marquis_teodoro_jr", "taskId": "s_ev_25_teodoro_ask", "state": "Complete" }
@@ -255,7 +266,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "ev_28_combat_end", "value": 1.0 }
+        { "key": "ev_28_combat_end", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [
         { "npcId": "npc_ghost_priest", "taskId": "s_ev_28_leg_return", "state": "Visible" }
@@ -301,7 +312,13 @@
         "blacklist_refugees_s24_2_at_entry_then_play_refugees_s24_2_1_through_9_once",
         "treat_this_as_an_optional_independent_aside_with_no_task_param_item_or_main_path_effect",
         "restore_player_control_without_waiting_for_or_advancing_the_Shepherd_scene"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:@refugees_s24_2", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_meet_shepherds_wife",
@@ -324,7 +341,13 @@
         "spawn_one_non_copy_wife_move_her_through_the_three_scene_points_then_destroy_only_that_transient_actor",
         "move_the_live_Shepherd_to_gd_shepherd_finish_then_continue_directly_into_refugee_ev_s25",
         "treat_the_early_task_completion_as_a_scene_prefix_and_resume_the_live_scene_after_interruption_instead_of_skipping_to_the_s25_tail"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_shepherd:@refugees_s24_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_witness_shepherd_memory",
@@ -348,7 +371,13 @@
         "run_ev_s26_1and3_check_and_unlock_only_after_refugee_s25_reached_is_one",
         "never_repair_ev_27_1_guards_come_from_the_persistent_s25_tasks_because_sleep_later_clears_it_before_spawning_the_one_guard_raid",
         "resume_an_interrupted_scene_until_the_composite_tail_exists_instead_of_treating_the_early_Shepherd_task_as_terminal"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s25", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_question_clotho_about_the_past",
@@ -365,7 +394,13 @@
         "blacklist_refugee_s26_2_and_complete_npc_witch_s_ev_25_clotho_ask_at_entry",
         "play_refugee_s26_2_1_through_20_once_with_the_sinister_wind_and_playlist_pause_restored",
         "keep_this_report_independent_of_Teodoros_city_gate_and_the_delayed_guard_raid"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_witch:@refugee_s26_2", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_question_teodoro_and_enter_quagmire",
@@ -391,7 +426,15 @@
         "the_direct_already_owned_eye_route_must_not_invent_ready_phrase_history_or_complete_s_ev_26_3_teodoro_ask",
         "if_the_eye_is_present_or_the_ready_answer_finishes_continue_once_into_refugee_ev_s27_2",
         "resume_the_quagmire_launch_after_an_interruption_at_an_early_phrase_or_task_prefix"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro:@refugee_s26_3", "route": "open"},
+          {"trigger": "npc_teodoro:@refugees_s26_1", "route": "open"},
+          {"trigger": "npc_teodoro:@refugees_s26_1_ready", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_delayed_guard_raid",
@@ -431,7 +474,15 @@
         "destroy_the_trigger_and_all_eight_guards_and_special_scene_actors_then_restore_music_camera_and_control",
         "show_npc_marquis_teodoro_jr_s_ev_27_1_tell_and_unlock_refugee_city_3_1_only_at_the_durable_tail",
         "keep_this_delayed_raid_parallel_to_and_independent_of_the_quagmire_route"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "sleep:ev_27_1_guards_come", "route": "unknown"},
+          {"trigger": "on_enter_refugee_s27_1_gd_zone", "route": "named"},
+          {"trigger": "refugee_ev_s27_1", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_enter_quagmire_memory",
@@ -453,7 +504,13 @@
         "spawn_one_non_copy_quagmire_Teodoro_play_refugee_s27_2_1_through_4_spawn_exactly_three_initial_clouds_then_play_refugee_s27_2_8",
         "treat_the_end_of_the_setup_script_as_an_interactive_checkpoint_not_as_completion_of_the_quagmire_story",
         "restore_lock_tp_invulnerability_HUD_time_weather_pseudotime_environment_music_and_control_on_interrupt_or_final_departure"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_s27_2", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_trace_quagmire_clouds",
@@ -496,7 +553,19 @@
         "track_spawned_secured_and_consumed_as_distinct_party_wide_states_and_never_reconstruct_a_consumed_leg",
         "record_spawn_receipts_separately_from_the_additive_cloud_counter_and_never_replay_or_minimum_repair_the_counter",
         "both_equal_three_and_greater_than_three_reach_the_unguarded_cloud_four_spawn_so_deduplicate_before_the_compare"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "refugee_purple_cloud:interaction", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_ev_27_2_1", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_ev_27_2_2", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_ev_27_2_3", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_ev_27_2_4", "route": "open"},
+          {"trigger": "refugee_purple_cloud:refugee_purple_cloud_ev_27_2_5", "route": "open"},
+          {"trigger": "pile_on_ground_quagmire_digged", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_confront_quagmire_teodoro",
@@ -520,7 +589,13 @@
         "play_refugee_s27_2_24_through_47_once_and_preserve_the_healthy_to_afflicted_Teodoro_swap",
         "unload_the_subscene_destroy_both_transient_piles_and_restore_every_environment_and_player_state",
         "launch_refugee_ev_s28_once_after_normal_cleanup_and_never_use_the_trailer_branch_in_campaign_play"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_teodoro_quagmire:interaction", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_quagmire_golem_battle",
@@ -560,7 +635,18 @@
         "if_ev_28_combat_end_is_already_one_but_either_evidence_task_is_missing_finish_the_committed_end_transaction_without_replaying_combat",
         "never_infer_primary_death_three_secondary_kills_or_the_achievement_checkpoint_from_ev_28_combat_end",
         "never_rearm_gd_zone_s29_2_is_active_from_the_visible_tasks_after_the_leg_return_scene_consumes_it"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "refugee_ev_s28", "route": "named"},
+          {"trigger": "on_kill_golem_ev_28", "route": "named"},
+          {"trigger": "on_kill_other_golem_ev_28", "route": "named"},
+          {"trigger": "on_exit_refugee_s28_trigger_zone", "route": "unknown"},
+          {"trigger": "player_ressurection:ev_s28_end_combat", "route": "unknown"},
+          {"trigger": "ev_s28_end_combat", "route": "unknown"}
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_question_teodoro_about_golems",
@@ -589,7 +675,21 @@
         "after_both_q1_and_q2_unlock_q3_and_q4_then_after_both_q3_and_q4_unlock_q5_through_q8",
         "after_four_unique_late_topics_blacklist_refugee_s28_16",
         "recover_unlocks_from_the_set_of_blacklisted_unique_topics_after_interruption_and_never_replay_or_minimum_repair_any_additive_WGO_counter"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "unknown",
+        "triggers": [
+          {"trigger": "npc_teodoro:ask_multianswer_ev_28", "route": "unknown"},
+          {"trigger": "npc_teodoro:@refugee_s28_q1_1", "route": "open"},
+          {"trigger": "npc_teodoro:@refugee_s28_q2_1", "route": "open"},
+          {"trigger": "npc_teodoro:@refugee_s28_q3_1", "route": "open"},
+          {"trigger": "npc_teodoro:@refugee_s28_q4_1", "route": "open"},
+          {"trigger": "npc_teodoro:@refugee_s28_q5_1", "route": "open"},
+          {"trigger": "npc_teodoro:@refugee_s28_q6_1", "route": "open"},
+          {"trigger": "npc_teodoro:@refugee_s28_q7_1", "route": "open"},
+          {"trigger": "npc_teodoro:@refugee_s28_q8_1", "route": "open"}
+        ]
+      }
     }
   ],
   "storySteps": [

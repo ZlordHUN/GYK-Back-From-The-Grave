@@ -999,6 +999,18 @@ namespace GraveyardKeeperCoop.Patches
                 
                 CoopMod.Logger.LogInfo($"Removed player indicator for {playerId}");
             }
+
+            // The cached avatar served only the indicator removed above. Kept,
+            // one texture per departed Steam identity would stay allocated
+            // until the map indicators are next cleaned up. A peer that comes
+            // back gets a fresh one through the avatar retry.
+            if (ulong.TryParse(playerId, out ulong steamId) &&
+                circularAvatarTextures.TryGetValue(steamId, out Texture2D avatar))
+            {
+                circularAvatarTextures.Remove(steamId);
+                if (avatar != null)
+                    Object.Destroy(avatar);
+            }
         }
 
         /// <summary>

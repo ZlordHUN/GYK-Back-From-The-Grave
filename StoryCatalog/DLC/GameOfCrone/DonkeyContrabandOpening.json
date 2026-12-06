@@ -1,8 +1,11 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.game-of-crone.donkey-contraband-opening",
   "campaign": "GameOfCrone",
   "chapter": "DonkeyStrikeThroughFirstContrabandFulfillment",
+  "playerParameters": [
+
+  ],
   "quests": [
     {
       "questId": "dlc_refugees_d1",
@@ -234,8 +237,10 @@
         "dlc_refugees_d1"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d1_arm",
-        "gykmp_story_dispatch_game_of_crone_d1_scene"
+        "refugee_ev_d1_E",
+        "refugee_ev_d1_N",
+        "refugee_ev_d1_W",
+        "refugee_ev_d1"
       ],
       "actors": [
         "initiating_player",
@@ -272,7 +277,36 @@
         "keep_all_four_craft_unlocks_and_the_completed-one-time_recipe_marker_out_of_every_early_Visible_task_milestone_and_reconcile_them_only_as_phase-scoped_one-shot_transition_repairs_from_the_recorded_reveal_and_terminal_phases",
         "commit_the_terminal_D1_opening_phase_only_after_the_box_spawn_tasks_Donkey_flags_achievement_receipts_reveal_callback_four_craft_unlocks_camera_and_control_cleanup_are_all_reconciled",
         "do_not_infer_scene_completion_from_is_d_1_started_any_consumable_Donkey_latch_any_visible_task_the_achievement_check_or_the_early_completed-one-time_recipe_marker"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "refugee_ev_d1_E", "route": "named"},
+          {"trigger": "refugee_ev_d1_N", "route": "named"},
+          {"trigger": "refugee_ev_d1_W", "route": "named"},
+          {"trigger": "refugee_ev_d1", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_CheckKeyQuest",
+          "Flow_GoTo",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_UnlockCraft"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "refugee_ev_d1",
+          "refugee_ev_d1_E",
+          "refugee_ev_d1_N",
+          "refugee_ev_d1_W"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_complete_donkeys_contraband_box",
@@ -280,7 +314,7 @@
         "dlc_refugees_d1"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d1_box_build_completion"
+        "on_contraband_box_build"
       ],
       "actors": [
         "initiating_player",
@@ -299,7 +333,25 @@
         "after_the_task_write_set_exactly_donkey_check_contraband_box_one_and_commit_the_terminal_build_phase_without_running_the_callback_once_per_observer",
         "resolve_the_exact_canonical_Donkey_before_the_strict_source_write_and_reconcile_a_missing_actor_without_redirecting_the_param_to_the_builder_or_a_null_owner",
         "treat_the_Complete_task_as_an_early_prefix_to_the_check_contraband_box_write_and_resume_the_unconditional_suffix_from_the_synthetic_build_receipt"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "on_contraband_box_build", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_contraband_box_build"
+        ]
+      }
     },
     {
       "cutsceneId": "game_of_crone_fulfill_donkeys_first_contraband_requests",
@@ -307,9 +359,9 @@
         "dlc_refugees_d1"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d1_cookbook_deposit",
-        "gykmp_story_dispatch_game_of_crone_d1_apples_deposit",
-        "gykmp_story_dispatch_game_of_crone_d1_contraband_collection"
+        "on_event_d1_items_sent",
+        "on_event_d2_items_sent",
+        "check_contraband_box"
       ],
       "actors": [
         "initiating_player",
@@ -340,7 +392,80 @@
         "treat_npc_donkeys_Flow_RunScript_check_contraband_box_Out_as_immediate_and_never_join_the_arrival_continuation_to_collection_completion",
         "commit_the_D1_fulfillment_terminal_phase_after_both_relation_and_counter_receipts_and_both_durable_timers_exist_but_before_delivering_unlock_event_d3",
         "keep_Donkey_navigation_box_inventory_counter_relation_and_event_scheduling_host_authoritative_while_remote_players_retain_their_real_initiating_interaction_identity_selected_source_allocations_and_live_observation_and_treat_the_initiator_as_intent_owner_not_necessarily_the_owner_of_every_debited_item"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "mixed",
+        "lanes": ["named", "open"],
+        "copyKey": "game_of_crone_fulfill_donkeys_first_contraband_requests",
+        "triggers": [
+          {"trigger": "on_event_d1_items_sent", "route": "open"},
+          {"trigger": "on_event_d2_items_sent", "route": "open"},
+          {"trigger": "check_contraband_box", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "unresolved",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_CampMusic",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DropItem",
+          "Flow_LockCraft",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveItemFromInventory",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [
+          "trigger check_contraband_box names 8 cutscenes"
+        ],
+        "reachGraphs": [
+          "check_and_set_refugee_tanner_4_1_start",
+          "check_city_1_2_start",
+          "check_city_1_3_start",
+          "check_city_2_2_start",
+          "check_city_2_3_start",
+          "check_city_2_fin_start",
+          "check_contraband_box",
+          "check_d_1_to_unlock",
+          "check_euric_room_complete",
+          "check_ev_d10_start",
+          "check_ev_d16_start",
+          "check_ev_d3_start",
+          "check_ev_d6_start",
+          "check_ev_s51_start",
+          "close_15_2_event",
+          "ev_d16_check_start",
+          "ev_d16_set_flags",
+          "ev_d17_check_start",
+          "ev_d17_set_flags",
+          "ev_d1_check_start",
+          "ev_d1_set_flags",
+          "ev_s22_check_start",
+          "ev_s22_set_flags",
+          "ev_s26_1and3_check_and_unlock",
+          "ev_s28_end_combat",
+          "ev_s30_check_start",
+          "ev_s30_set_flags",
+          "ev_s6_check_macro",
+          "ev_s6_set_macro",
+          "ev_s8_check_start",
+          "on_event_d1_items_sent",
+          "on_event_d2_items_sent",
+          "on_refugee_tent_build",
+          "refugee_ev_s8",
+          "set_memory_potion_mode",
+          "set_refugee_camp_music_theme",
+          "try_donkey_force_come",
+          "unlock_sin"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -351,9 +476,7 @@
         "dlc_refugees_d1"
       ],
       "linkedTaskMilestoneIds": [],
-      "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d1_arm"
-      ],
+      "triggerScripts": [],
       "triggerKeys": [
         "check_d_1_to_unlock",
         "donkey_start",
@@ -475,7 +598,10 @@
         "game_of_crone_donkey_apples_requested"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d1_scene"
+        "refugee_ev_d1_E",
+        "refugee_ev_d1_N",
+        "refugee_ev_d1_W",
+        "refugee_ev_d1"
       ],
       "triggerKeys": [
         "on_enter_gd_zone_s22_E",
@@ -736,7 +862,7 @@
         "game_of_crone_donkey_contraband_box_completed"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d1_box_build_completion"
+        "on_contraband_box_build"
       ],
       "triggerKeys": [
         "contraband_box_place",
@@ -801,8 +927,8 @@
         "game_of_crone_donkey_apples_fulfilled"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d1_cookbook_deposit",
-        "gykmp_story_dispatch_game_of_crone_d1_apples_deposit"
+        "on_event_d1_items_sent",
+        "on_event_d2_items_sent"
       ],
       "triggerKeys": [
         "desk",
@@ -927,7 +1053,7 @@
         "game_of_crone_donkey_apples_fulfilled"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_game_of_crone_d1_contraband_collection"
+        "check_contraband_box"
       ],
       "triggerKeys": [
         "check_contraband_box",

@@ -491,24 +491,33 @@ namespace GraveyardKeeperCoop.UI
 
         private void Update()
         {
-            if (!Input.GetMouseButtonDown(0) || uiCamera == null || hitWidget == null)
+            // Hidden under the loading screen during a party reload: no clicks.
+            if (GraveyardKeeperCoop.Network.PartyReload.VeilsLobby)
                 return;
-
-            Vector3 mousePos = Input.mousePosition;
-            Vector3[] corners = hitWidget.worldCorners;
-            Vector2 min = uiCamera.WorldToScreenPoint(corners[0]);
-            Vector2 max = uiCamera.WorldToScreenPoint(corners[2]);
-
-            float minX = Mathf.Min(min.x, max.x);
-            float maxX = Mathf.Max(min.x, max.x);
-            float minY = Mathf.Min(min.y, max.y);
-            float maxY = Mathf.Max(min.y, max.y);
-
-            if (mousePos.x >= minX && mousePos.x <= maxX &&
-                mousePos.y >= minY && mousePos.y <= maxY)
+            long __hotSection = GraveyardKeeperCoop.Utils.FrameProfiler.BeginSection();
+            try
             {
-                onClicked?.Invoke(steamID);
+                if (!Input.GetMouseButtonDown(0) || uiCamera == null || hitWidget == null)
+                    return;
+    
+                Vector3 mousePos = Input.mousePosition;
+                Vector3[] corners = hitWidget.worldCorners;
+                Vector2 min = uiCamera.WorldToScreenPoint(corners[0]);
+                Vector2 max = uiCamera.WorldToScreenPoint(corners[2]);
+    
+                float minX = Mathf.Min(min.x, max.x);
+                float maxX = Mathf.Max(min.x, max.x);
+                float minY = Mathf.Min(min.y, max.y);
+                float maxY = Mathf.Max(min.y, max.y);
+    
+                if (mousePos.x >= minX && mousePos.x <= maxX &&
+                    mousePos.y >= minY && mousePos.y <= maxY)
+                {
+                    onClicked?.Invoke(steamID);
+                }
+            
             }
+            finally { GraveyardKeeperCoop.Utils.FrameProfiler.EndSection("Hot.PlayerListPanelOld", __hotSection); }
         }
     }
 }

@@ -4,6 +4,7 @@ using System.Globalization;
 using GraveyardKeeperCoop.Network;
 using GraveyardKeeperCoopMod.Utils;
 using Steamworks;
+using GraveyardKeeperCoop.Multiplayer.Characters;
 
 namespace GraveyardKeeperCoop.Multiplayer
 {
@@ -16,8 +17,30 @@ namespace GraveyardKeeperCoop.Multiplayer
     {
         private static readonly string[] CommandNames =
         {
-            "give", "help", "spawn", "test", "time", "tp", "weather"
+            "give", "help", "kill", "lobbyid", "morguecount", "retention", "spawn", "test", "time", "tp", "weather"
         };
+
+        // The host checkpoint command exists only while its setting is on. With the
+        // setting off every list and lookup below is the one it always was.
+        private static readonly string[] CommandNamesWithCheckpoint =
+            BuildCommandNamesWithCheckpoint();
+
+        private static string[] BuildCommandNamesWithCheckpoint()
+        {
+            var names = new List<string>(CommandNames) { "checkpoint" };
+            names.Sort(StringComparer.Ordinal);
+            return names.ToArray();
+        }
+
+        private static string[] ActiveCommandNames()
+        {
+            return IsCheckpointCommandAvailable() ? CommandNamesWithCheckpoint : CommandNames;
+        }
+
+        private static bool IsCheckpointCommand(string command)
+        {
+            return IsWord(command, "checkpoint") && IsCheckpointCommandAvailable();
+        }
 
         public static bool TryExecute(string text, Action<string> respond)
         {
@@ -32,10 +55,17 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return false;
 
             string command = NormalizeCommand(args[0]);
-            if (!IsKnownCommand(command))
+            if (!IsKnownCommand(command) && !IsCheckpointCommand(command))
                 return false;
 
             respond = respond ?? (_ => { });
+
+            // Sharing an existing lobby is a local host action, not a cheat.
+            if (command == "lobbyid")
+            {
+                ExecuteLobbyIdCommand(args, respond);
+                return true;
+            }
 
             // /help only reads command metadata and remains available outside a game.
             if (command == "help")
@@ -44,7 +74,24 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return true;
             }
 
-            if (!ModConfig.EnableCheats.Value && !IsHost())
+            // Bare /retention is a read-only review. Its explicit host-only
+            // prune-empty subcommand performs bounded cleanup in the active
+            // campaign session after the command's save/load and store checks.
+            if (command == "retention")
+            {
+                ExecuteRetentionCommand(args, respond);
+                return true;
+            }
+
+            // The host checkpoint command is known only while its setting is on, and
+            // the command itself restricts it to the host. It is not a cheat.
+            if (command == "checkpoint")
+            {
+                ExecuteCheckpointCommand(args, respond);
+                return true;
+            }
+
+            if (!SessionAuthorityConfig.EnableCheats && !IsHost())
             {
                 respond("Cheats are disabled. Enable them in Multiplayer Settings.");
                 return true;
@@ -62,6 +109,12 @@ namespace GraveyardKeeperCoop.Multiplayer
                 {
                     case "give":
                         ExecuteGiveCommand(args, respond);
+                        break;
+                    case "kill":
+                        ExecuteKillCommand(args, respond);
+                        break;
+                    case "morguecount":
+                        ExecuteMorgueCountCommand(args, respond);
                         break;
                     case "spawn":
                         ExecuteSpawnCommand(args, respond);
@@ -101,47 +154,22 @@ namespace GraveyardKeeperCoop.Multiplayer
             return false;
         }
 
-        private static WorldGameObject FindPlayerByName(string name)
+        internal static bool TryResolveCommandLocalPlayer(
+            out WorldGameObject player)
         {
-            if (string.IsNullOrEmpty(name))
-                return null;
-
-            string lower = name.ToLowerInvariant();
-            WorldGameObject localPlayer = MainGame.me?.player;
-            if (localPlayer != null)
+            player = null;
+            OnlineCoopManager online = OnlineCoopManager.Instance;
+            if (online != null && online.IsOnlineCoopEnabled)
             {
-                string localName = SteamHelper.GetLocalPlayerName()?.ToLowerInvariant();
-                if (localName == lower)
-                    return localPlayer;
-
-                string localTag = localPlayer.obj_id?.ToLowerInvariant();
-                if (localTag == lower)
-                    return localPlayer;
+                return SteamIdCharacterResolver
+                    .TryResolveCurrentLocalWorldObject(
+                        out SteamIdCharacterHandle _,
+                        out player,
+                        out CharacterHandleFailure _);
             }
 
-            List<KeyValuePair<CSteamID, PlayerComponent>> remotes =
-                OnlineCoopManager.Instance?.GetRemotePlayersSnapshot();
-            if (remotes != null)
-            {
-                for (int i = 0; i < remotes.Count; i++)
-                {
-                    WorldGameObject remotePlayer = remotes[i].Value?.wgo;
-                    if (remotePlayer == null)
-                        continue;
-
-                    string remoteName = SteamFriends
-                        .GetFriendPersonaName(remotes[i].Key)
-                        ?.ToLowerInvariant();
-                    if (remoteName == lower)
-                        return remotePlayer;
-
-                    string remoteTag = remotePlayer.obj_id?.ToLowerInvariant();
-                    if (remoteTag == lower)
-                        return remotePlayer;
-                }
-            }
-
-            return null;
+            player = MainGame.me?.player;
+            return player?.data != null;
         }
 
         private static bool IsHost()
@@ -359,12 +387,16 @@ namespace GraveyardKeeperCoop.Multiplayer
             string command = NormalizeCommand(args[0]);
 
             if (context.ArgumentIndex == 0)
-                return MatchPrefix(command, CommandNames);
+                return MatchPrefix(command, ActiveCommandNames());
 
             if (command == "help" && context.ArgumentIndex == 1)
-                return MatchPrefix(context.Partial, CommandNames);
+                return MatchPrefix(context.Partial, ActiveCommandNames());
             if (command == "give")
                 return CompleteGiveCommand(context);
+            if (command == "kill")
+                return CompleteKillCommand(context);
+            if (command == "morguecount")
+                return CompleteMorgueCountCommand(context);
             if (command == "spawn")
                 return CompleteSpawnCommand(context);
             if (command == "test")
@@ -491,27 +523,7 @@ namespace GraveyardKeeperCoop.Multiplayer
 
         private static string[] GetOnlinePlayerNames()
         {
-            var names = new List<string>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            string local = SteamHelper.GetLocalPlayerName();
-            if (IsSupportedCompletionValue(local) && seen.Add(local))
-                names.Add(local);
-
-            List<KeyValuePair<CSteamID, PlayerComponent>> remotes =
-                OnlineCoopManager.Instance?.GetRemotePlayersSnapshot();
-            if (remotes != null)
-            {
-                for (int i = 0; i < remotes.Count; i++)
-                {
-                    string remote =
-                        SteamFriends.GetFriendPersonaName(remotes[i].Key);
-                    if (IsSupportedCompletionValue(remote) && seen.Add(remote))
-                        names.Add(remote);
-                }
-            }
-
-            return names.ToArray();
+            return DebugCommandTargeting.GetCompletionSelectors();
         }
 
         private static bool IsSupportedCompletionValue(string value)

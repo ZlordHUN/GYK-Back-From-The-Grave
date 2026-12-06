@@ -1,8 +1,15 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.stranger-sins.tavern-operations",
   "campaign": "StrangerSins",
   "chapter": "BartenderPlacementThroughZombieGreeterCrossover",
+  "playerParameters": [
+    {"key": "allow_place_zombie_greeter", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "do_tavern_sellings", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "tavern_selling_started", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "tavern_shuffle_started", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "zombie_greeter_placed", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "interact_tavern_rack_in_player_tavern",
@@ -85,7 +92,7 @@
           "globalScripts": [],
           "playerParamRepairs": [],
           "playerParamMinimums": [
-            { "key": "allow_place_zombie_greeter", "value": 1.0 }
+            { "key": "allow_place_zombie_greeter", "value": 1.0, "ownership": "shared_campaign" }
           ],
           "taskStateMinimums": [],
           "unlockedTechs": [],
@@ -112,6 +119,8 @@
     },
     {
       "questId": "dlc_stories_tavern_q_20",
+      "definitionKind": "AchievementDefinition",
+      "counter": 1,
       "title": "Reach 20 Tavern quality",
       "vanilla": {
         "startTrigger": "",
@@ -151,6 +160,8 @@
     },
     {
       "questId": "dlc_stories_tavern_q_40",
+      "definitionKind": "AchievementDefinition",
+      "counter": 1,
       "title": "Reach 40 Tavern quality",
       "vanilla": {
         "startTrigger": "",
@@ -190,6 +201,8 @@
     },
     {
       "questId": "dlc_stories_tavern_q_80",
+      "definitionKind": "AchievementDefinition",
+      "counter": 1,
       "title": "Reach 80 Tavern quality",
       "vanilla": {
         "startTrigger": "",
@@ -229,6 +242,8 @@
     },
     {
       "questId": "dlc_stories_barman",
+      "definitionKind": "AchievementDefinition",
+      "counter": 1,
       "title": "Install the tavern bartender",
       "vanilla": {
         "startTrigger": "",
@@ -291,9 +306,9 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "tavern_shuffle_started", "value": 1.0 },
-        { "key": "tavern_selling_started", "value": 1.0 },
-        { "key": "do_tavern_sellings", "value": 1.0 }
+        { "key": "tavern_shuffle_started", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "tavern_selling_started", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "do_tavern_sellings", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -311,9 +326,9 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "tavern_shuffle_started", "value": 1.0 },
-        { "key": "tavern_selling_started", "value": 1.0 },
-        { "key": "do_tavern_sellings", "value": 1.0 }
+        { "key": "tavern_shuffle_started", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "tavern_selling_started", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "do_tavern_sellings", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -347,7 +362,7 @@
       "activeStates": ["Visible"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "allow_place_zombie_greeter", "value": 1.0 }
+        { "key": "allow_place_zombie_greeter", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -365,8 +380,8 @@
       "activeStates": ["Complete"],
       "playerParamRepairs": [],
       "playerParamMinimums": [
-        { "key": "allow_place_zombie_greeter", "value": 1.0 },
-        { "key": "zombie_greeter_placed", "value": 1.0 }
+        { "key": "allow_place_zombie_greeter", "value": 1.0, "ownership": "shared_campaign" },
+        { "key": "zombie_greeter_placed", "value": 1.0, "ownership": "shared_campaign" }
       ],
       "taskStateMinimums": [],
       "unlockedTechs": [],
@@ -399,7 +414,13 @@
         "run_ghost_to_barman_on_bar_barmens_place_then_destroy_the_separate_npc_ghost_actor_before_spawning_the_barman",
         "destroy_only_the_temporary_skull_and_bar_barmens_place_owned_by_this_live_sequence",
         "spawn_tavern_skull_then_lock_bartender_doll_and_bartender_doll_2_before_restoring_player_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "on_barman_placed", "route": "named"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_barman_introduction",
@@ -418,7 +439,13 @@
         "unlock_about_machine_1_before_attaching_after_first_barman_talk_to_the_cellar_teleport",
         "unlock_barman_alcohol_tutorial_after_the_cellar_interaction_event_is_attached",
         "restore_player_control_without_entering_the_disconnected_barman_intro_15_answer_residue"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern_barman:intro", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_barman_after_pallets",
@@ -436,7 +463,13 @@
         "preserve_all_seventeen_serialized_dialogue_lines_through_barman_after_pallets_18",
         "unlock_barman_tavern_tutorial_only_after_the_final_line",
         "return_to_start_talk_through_the_callers_continuation"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern_barman:@barman_after_pallets_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_barman_alcohol_tutorial",
@@ -453,7 +486,13 @@
         "present_barman_intro_new_8_through_barman_intro_new_12_without_durable_mutations",
         "leave_barman_alcohol_tutorial_unblacklisted_and_repeatable",
         "return_to_start_talk_through_the_callers_continuation"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern_barman:@barman_alcohol_tutorial", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_barman_tavern_tutorial",
@@ -470,7 +509,13 @@
         "start_with_barman_tavern_tutorial_2_then_preserve_barman_after_pallets_6_through_barman_after_pallets_18",
         "leave_barman_tavern_tutorial_unblacklisted_and_repeatable",
         "return_to_start_talk_through_the_callers_continuation"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern_barman:@barman_tavern_tutorial", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_zombie_greeter_briefing",
@@ -489,7 +534,13 @@
         "show_npc_ghost_dlc_stories_put_zombie_greeter_once",
         "attach_place_zombie_event_to_tavern_outside_zombie_fence_once",
         "restore_player_control_and_return_to_normal_barman_interaction"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern_barman:about_zombie_greeter", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_zombie_greeter_placement",
@@ -515,7 +566,13 @@
         "set_zombie_greeter_placed_unlock_barman_greeter_placed_1_and_complete_the_task_once",
         "never_duplicate_or_replace_the_worker_for_observers_or_late_joiners",
         "restore_player_control_and_camera_on_every_exit"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "tavern_outside_zombie_fence:place_zombie_event", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_zombie_greeter_praise",
@@ -534,7 +591,166 @@
         "present_barman_greeter_placed_2_and_barman_greeter_placed_3_once",
         "return_to_start_talk_through_the_callers_continuation",
         "do_not_replay_the_worker_placement_or_task_completion"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_tavern_barman:@barman_greeter_placed_1", "route": "open"}
+        ]
+      }
+    },
+    {
+      "cutsceneId": "stranger_sins_tavern_alcofest_event",
+      "linkedQuestIds": [],
+      "triggerScripts": [
+        "tavern_alcofest"
+      ],
+      "actors": [
+        "initiating_player",
+        "players_tavern_builddesk",
+        "npc_event_visitor",
+        "tavern_visitor_drunk_pair"
+      ],
+      "observerPolicy": "all_loaded_party_members",
+      "lateJoinPolicy": "join_live_checkpoint_or_observe",
+      "remoteExecutionPolicy": "live_observation",
+      "executionOwnerPolicy": "lobby_host",
+      "dialogueOwnerPolicy": "initiating_player",
+      "formationPolicy": "initiator_with_observer_follow",
+      "cleanupRequirements": [
+        "apply_tavern_visitor_removal_and_spawn_once_on_the_host_through_the_visitor_lanes",
+        "apply_the_alcofest_counter_and_the_event_report_once_on_the_host",
+        "keep_camera_fade_fly_music_and_direction_on_the_initiating_player_only"
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "tavern_alcofest", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddWGOParam",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOsListIfNotNull",
+          "Flow_DisableGDPoint",
+          "Flow_SetWGOParam",
+          "Flow_SpawnWGO",
+          "Flow_TavernEngineRemoveVisitors",
+          "Flow_TavernEventReport",
+          "Flow_TavernEventSpawnVisitors"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "tavern_alcofest"
+        ]
+      }
+    },
+    {
+      "cutsceneId": "stranger_sins_tavern_sharmel_song_event",
+      "linkedQuestIds": [],
+      "triggerScripts": [
+        "tavern_sharmel_song"
+      ],
+      "actors": [
+        "initiating_player",
+        "players_tavern_builddesk",
+        "npc_event_visitor",
+        "tavern_visitor_loved_pair"
+      ],
+      "observerPolicy": "all_loaded_party_members",
+      "lateJoinPolicy": "join_live_checkpoint_or_observe",
+      "remoteExecutionPolicy": "live_observation",
+      "executionOwnerPolicy": "lobby_host",
+      "dialogueOwnerPolicy": "initiating_player",
+      "formationPolicy": "initiator_with_observer_follow",
+      "cleanupRequirements": [
+        "apply_tavern_visitor_removal_and_spawn_once_on_the_host_through_the_visitor_lanes",
+        "apply_the_sharmel_song_counter_and_the_event_report_once_on_the_host",
+        "keep_environment_preset_playlist_and_camera_on_the_initiating_player_only"
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "tavern_sharmel_song", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddWGOParam",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DestroyWGOsListIfNotNull",
+          "Flow_DisableGDPoint",
+          "Flow_GoTo",
+          "Flow_SetEnvironmentPreset",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnWGO",
+          "Flow_TavernEngineRemoveVisitors",
+          "Flow_TavernEventReport",
+          "Flow_TavernEventSpawnVisitors"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "tavern_sharmel_song"
+        ]
+      }
+    },
+    {
+      "cutsceneId": "stranger_sins_tavern_rat_race_event",
+      "linkedQuestIds": [],
+      "triggerScripts": [
+        "tavern_rat_race"
+      ],
+      "actors": [
+        "initiating_player",
+        "players_tavern_builddesk",
+        "npc_event_visitor",
+        "npc_cultist"
+      ],
+      "observerPolicy": "all_loaded_party_members",
+      "lateJoinPolicy": "join_live_checkpoint_or_observe",
+      "remoteExecutionPolicy": "live_observation",
+      "executionOwnerPolicy": "lobby_host",
+      "dialogueOwnerPolicy": "initiating_player",
+      "formationPolicy": "initiator_with_observer_follow",
+      "cleanupRequirements": [
+        "apply_tavern_visitor_removal_and_spawn_once_on_the_host_through_the_visitor_lanes",
+        "apply_the_rat_race_counter_and_the_event_report_once_on_the_host",
+        "keep_camera_fly_sounds_and_direction_on_the_initiating_player_only"
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "tavern_rat_race", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddWGOParam",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGOsListIfNotNull",
+          "Flow_DisableGDPoint",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_TavernEngineRemoveVisitors",
+          "Flow_TavernEventReport",
+          "Flow_TavernEventSpawnVisitors",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "tavern_rat_race"
+        ]
+      }
     }
   ],
   "storySteps": [

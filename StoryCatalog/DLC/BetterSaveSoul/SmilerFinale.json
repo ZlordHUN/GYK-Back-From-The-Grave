@@ -1,8 +1,17 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.better-save-soul.smiler-finale",
   "campaign": "BetterSaveSoul",
   "chapter": "SmilerS42InvestigationThroughPortalFarewell",
+  "playerParameters": [
+    {"key": "done_sauce_for_meal", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "euric_ready_to_destroy", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ev_s_s17_ready_start", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "ev_s_s27_ready_start", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "is_s_s15_done", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "soul_max", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000},
+    {"key": "soul_min", "ownership": "shared_campaign", "valueDomain": "integer_counter", "minimum": 0, "maximum": 1000000}
+  ],
   "quests": [
     {
       "questId": "dlc_souls_s_s_46",
@@ -60,33 +69,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -188,33 +197,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -323,33 +332,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -459,33 +468,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -601,33 +610,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -744,33 +753,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -892,33 +901,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1040,33 +1049,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1194,33 +1203,33 @@
       "playerParamRepairs": [
         {
           "key": "euric_ready_to_destroy",
-          "value": 0
+          "value": 0, "ownership": "shared_campaign"
         }
       ],
       "playerParamMinimums": [
         {
           "key": "soul_min",
-          "value": 3
+          "value": 3, "ownership": "shared_campaign"
         },
         {
           "key": "soul_max",
-          "value": 4
+          "value": 4, "ownership": "shared_campaign"
         },
         {
           "key": "is_s_s15_done",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s17_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "ev_s_s27_ready_start",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         },
         {
           "key": "done_sauce_for_meal",
-          "value": 1
+          "value": 1, "ownership": "shared_campaign"
         }
       ],
       "taskStateMinimums": [
@@ -1345,7 +1354,6 @@
       "cutsceneId": "better_save_soul_begin_smiler_investigation",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s42_event",
         "npc_smiler:ev_s_42_talk"
       ],
       "actors": [
@@ -1364,13 +1372,40 @@
         "bind-the-real-Smiler-interactor_then-disable-only-that-player-and-present-souls_s_s42_1-through-15-in-source-speaker-order",
         "join-the-line-four-and-ten-smile-timers_with-their-dialogue-lines_and-reconcile-the-unjoined-line-fifteen-smile-tail",
         "show-npc_cultist-dlc_souls_s42_unlock-required-S43-and-optional-S42_topics_then-enter-Smilers-menu-without-prematurely-enabling-the-initiator"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_smiler:ev_s_42_talk", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_smiler"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_ask_smiler_about_euric",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s42_optional",
         "npc_smiler:@souls_s_s42_ask"
       ],
       "actors": [
@@ -1388,13 +1423,40 @@
         "bind-menu-answer-seven-to-the-real-selector_and-do-not-coalesce-it-with-S46-despite-the-shared-serialized-return-port-UUID",
         "present-thirteen-lines_join-line-six-with-the-Right-facing-wait_then-face-the-initiator-Up-from-line-sevens-immediate-edge",
         "restore-only-the-initiators-acquired-control_after-line-thirteen"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_smiler:@souls_s_s42_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_smiler"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_question_snake_about_book",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s43_ask",
         "npc_cultist:@souls_s_s43_ask"
       ],
       "actors": [
@@ -1412,13 +1474,58 @@
         "treat-npc_cultist-dlc_souls_s42-Complete-on-line-eighteens-immediate-edge-as-an-early-prefix",
         "continue-through-two-player-thought-lines_then-show-player-dlc_souls_s43_unlock-S44-and-return-to-Snakes-menu",
         "restore-control-through-the-real-menu-tail_not-by-enabling-every-observer"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_cultist:@souls_s_s43_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_AddWGOParam",
+          "Flow_ChangeEnvironment",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_DestroyWGO",
+          "Flow_DisableGDPoint",
+          "Flow_DisablePlayerAnimation",
+          "Flow_DoDamageToWGO",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveInteractionEvent",
+          "Flow_RemoveItemFromInventory",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SetWeatherGlobalState",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_StopAnyMovement",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_TimeEnable",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "final_ritual",
+          "lock_donkey_coming",
+          "npc_cultist",
+          "zombie_after_hit_sword_cutscene",
+          "zombie_in_mortuary"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_recover_lost_book_page",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s44_ask",
         "crafting_skull_3:@souls_s_s44_ask"
       ],
       "actors": [
@@ -1439,13 +1546,45 @@
         "apply-animator-state-110_wait-two_state-zero_and-any-TryDropOverheadItem-only-to-the-actual-selector",
         "prepare-then-create-or-adopt-exactly-one-transferable-lost_book_part-world-token_aimed-ToPlayer-without-a-personal-grant",
         "after-two-thought-lines-show-S44_enable-the-S45-zone_and-restore-only-the-initiator_unless-stronger-S45-evidence-proves-the-token-and-zone-were-consumed"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:@souls_s_s44_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_AddInteractionEvent",
+          "Flow_AddItemToWGO",
+          "Flow_AddLocalWeatherState",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_DisableGDPoint",
+          "Flow_DisablePlayerAnimation",
+          "Flow_DropItem",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_SetPlayerAnimatorState",
+          "Flow_SetTaskState",
+          "Flow_SetWGOParam",
+          "Flow_SpawnNPC",
+          "Flow_SpawnNPCFromStock",
+          "Flow_SpawnWGO",
+          "Flow_UnlockPhrase",
+          "Flow_UnlockTech"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "crafting_skull_3"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_prepare_smiler_portal",
       "linkedQuestIds": [],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s45_zone",
         "on_enter_ev_s_s45_gd_zone"
       ],
       "actors": [
@@ -1467,7 +1606,28 @@
         "treat-player-dlc_souls_s44-Complete-on-line-eights-immediate-edge-as-an-early-prefix",
         "after-line-twenty-three-show-npc_smiler-dlc_souls_s45_unlock-S46_restore-the-bound-initiator-and-EndScript",
         "recover-debit_trigger_dialogue_task_topic_control-and-terminal-as-separate-suffixes_without-reminting-or-redebiting-the-page"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "on_enter_ev_s_s45_gd_zone", "route": "named"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "Flow_DisableGDPoint",
+          "Flow_GoTo",
+          "Flow_RemoveItemFromInventory",
+          "Flow_SetTaskState",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "on_enter_ev_s_s45_gd_zone"
+        ]
+      }
     },
     {
       "cutsceneId": "better_save_soul_bid_smiler_farewell",
@@ -1475,7 +1635,6 @@
         "dlc_souls_s_s_46"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s46_ask",
         "npc_smiler:@souls_s_s46_ask"
       ],
       "actors": [
@@ -1501,7 +1660,35 @@
         "move-Smiler-to-S46_7_play-send_and-return-him-without-puff-to-default_destroy_point_then-route-the-initiator-and-play-portal-start_wait-three-point-five_stop",
         "after-Gerrys-line-fourteen_run-the-final-fade-and-at-Middle-return-Gerry-to-stock_disable-cinematic_remove-Smilers-known-NPC-record_convert-the-opened-box-in-place_and-restore-only-the-initiator",
         "commit-terminal-only-after-final-fade_Gerry-stock_Smiler-absence_abandoned-box_cinematic-off_control-and-lease-release-converge"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_smiler:@souls_s_s46_ask", "route": "open"}
+        ]
+      },
+      "sharedWriteCoverage": {
+        "status": "covered",
+        "sharedWriteKinds": [
+          "FLow_RemoveNPCFromKnownNPCList",
+          "Flow_AddPhraseToBlacklist",
+          "Flow_ChangeWGO",
+          "Flow_CheckKeyQuest",
+          "Flow_GoTo",
+          "Flow_RemoveNPCToStock",
+          "Flow_RevealCrafth",
+          "Flow_SetTaskState",
+          "Flow_SpawnNPCFromStock",
+          "Flow_TeleportWGOToGDPoint",
+          "Flow_UnlockCraft",
+          "Flow_UnlockPhrase"
+        ],
+        "uncoveredKinds": [],
+        "unresolved": [],
+        "reachGraphs": [
+          "npc_smiler"
+        ]
+      }
     }
   ],
   "storySteps": [
@@ -1513,7 +1700,6 @@
         "better_save_soul_smiler_investigation_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s42_event",
         "npc_smiler:ev_s_42_talk"
       ],
       "triggerKeys": [
@@ -1607,7 +1793,6 @@
         "better_save_soul_smiler_investigation_opened"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s42_optional",
         "npc_smiler:@souls_s_s42_ask"
       ],
       "triggerKeys": [
@@ -1669,7 +1854,6 @@
         "better_save_soul_gerry_search_visible"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s43_ask",
         "npc_cultist:@souls_s_s43_ask"
       ],
       "triggerKeys": [
@@ -1745,7 +1929,6 @@
         "better_save_soul_lost_book_page_ready"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s44_ask",
         "crafting_skull_3:@souls_s_s44_ask"
       ],
       "triggerKeys": [
@@ -1861,7 +2044,6 @@
         "better_save_soul_portal_farewell_visible"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s45_zone",
         "on_enter_ev_s_s45_gd_zone"
       ],
       "triggerKeys": [
@@ -1987,7 +2169,6 @@
         "better_save_soul_portal_farewell_entered"
       ],
       "triggerScripts": [
-        "gykmp_story_dispatch_better_save_soul_s46_ask",
         "npc_smiler:@souls_s_s46_ask"
       ],
       "triggerKeys": [

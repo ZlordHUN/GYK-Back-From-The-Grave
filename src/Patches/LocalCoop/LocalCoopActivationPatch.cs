@@ -14,14 +14,6 @@ namespace GraveyardKeeperCoop.Patches
     public class LocalCoopActivationPatch
     {
         private static bool hasActivated = false;
-        private static bool isWaitingForHotReloadSpawn;
-        private static PlayerComponent playerBeforeHotReload;
-
-        /// <summary>
-        /// True while an in-game save replacement is downloading/loading and the old
-        /// local player must not be used to reactivate online co-op.
-        /// </summary>
-        public static bool IsWaitingForHotReloadSpawn => isWaitingForHotReloadSpawn;
 
         /// <summary>
         /// After PlayerComponent.SpawnPlayer is called, activate appropriate co-op mode
@@ -32,31 +24,54 @@ namespace GraveyardKeeperCoop.Patches
         public static void ActivateCoopOnSpawn_Postfix(bool is_local_player, PlayerComponent __result)
         {
             CoopMod.Logger.LogInfo($"[CoopActivation] ActivateCoopOnSpawn_Postfix called, is_local={is_local_player}");
-            
-            // Only activate for local player spawn
+
+            // SpawnPlayer can synchronously create remote peers while the
+            // original local startup frame is still active. Those callbacks
+            // are not candidates for the exact local received-startup activation receipt.
+            // Keep this no-op ahead of receipt lookup so a remote result can
+            // never retire the local player's pending activation.
             if (!is_local_player)
             {
                 CoopMod.Logger.LogInfo("[CoopActivation] Non-local player spawned, ignoring");
                 return;
             }
 
-            if (isWaitingForHotReloadSpawn)
+            JoinerProfileManager startupOwner = null;
+            object startupReceipt = null;
+            object receivedActivationToken = null;
+            object typedHostActivationToken = null;
+            bool receivedActivationRequired = false;
+            bool receivedActivationCompleted = false;
+            bool typedHostActivationRequired = false;
+            bool typedHostActivationCompleted = false;
+            if (NativeStartupRuntimeCoordinator.HasActiveFrame)
             {
-                if (object.ReferenceEquals(__result, playerBeforeHotReload))
+                if (!NativeStartupRuntimeCoordinator.TryGetCurrent(
+                        out startupOwner, out startupReceipt, out _))
+                    return;
+                receivedActivationRequired =
+                    startupOwner.RequiresNativeReceivedClientActivation(startupReceipt);
+                typedHostActivationRequired =
+                    startupOwner.RequiresNativeTypedHostActivation(startupReceipt);
+                if (receivedActivationRequired &&
+                    !startupOwner.IsNativeReceivedClientActivationCurrent(
+                        startupReceipt, __result, OnlineCoopManager.Instance))
                 {
-                    CoopMod.Logger.LogWarning(
-                        "[CoopActivation] Ignoring local spawn from the pre-reload player");
+                    startupOwner.RetireNativeStartupReceipt(startupReceipt);
                     return;
                 }
-
-                isWaitingForHotReloadSpawn = false;
-                playerBeforeHotReload = null;
-                CoopMod.Logger.LogInfo(
-                    "[CoopActivation] Fresh post-reload local player spawned; reactivation unblocked");
+                if (typedHostActivationRequired &&
+                    !startupOwner.IsNativeTypedHostActivationCurrent(
+                        startupReceipt, __result, OnlineCoopManager.Instance))
+                {
+                    startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                    return;
+                }
             }
 
             // Only activate once per game session
-            if (hasActivated)
+            if (hasActivated && !receivedActivationRequired &&
+                !typedHostActivationRequired)
             {
                 CoopMod.Logger.LogInfo("[CoopActivation] Already activated, skipping");
                 return;
@@ -76,11 +91,98 @@ namespace GraveyardKeeperCoop.Patches
                 {
                     var lobbyManager = SteamLobbyManager.Instance;
                     int memberCount = lobbyManager.GetLobbyMemberCount();
+
+                    if (typedHostActivationRequired)
+                    {
+                        if (startupOwner.IsSoloNativeTypedHostInstall(
+                                startupReceipt))
+                        {
+                            // The solo host owns this world alone: its
+                            // roster-bound own-character install already
+                            // completed at spawn promotion, and there is no
+                            // nonlocal peer to enable online co-op for. This
+                            // must not be reinterpreted as a host enable
+                            // request with a zero peer.
+                            typedHostActivationCompleted = true;
+                            hasActivated = true;
+                            return;
+                        }
+                        ulong peerSteamId = 0UL;
+                        if (memberCount < 2 ||
+                            !startupOwner.TryBeginNativeTypedHostActivation(
+                                startupReceipt, __result, onlineManager,
+                                out typedHostActivationToken,
+                                out peerSteamId))
+                        {
+                            startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                            return;
+                        }
+
+                        bool hostActivated;
+                        try
+                        {
+                            hostActivated = onlineManager.EnableAsHostForNativeStartup(
+                                new CSteamID(peerSteamId), __result,
+                                typedHostActivationToken,
+                                () => startupOwner.IsNativeTypedHostActivationCurrent(
+                                    startupReceipt, __result, onlineManager),
+                                () => startupOwner
+                                    .TryEnterNativeTypedHostActivationInProgress(
+                                        typedHostActivationToken));
+                        }
+                        catch
+                        {
+                            startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                            throw;
+                        }
+
+                        if (!hostActivated)
+                        {
+                            startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                            return;
+                        }
+                        bool hostActivationCompleted;
+                        try
+                        {
+                            hostActivationCompleted =
+                                startupOwner.TryCompleteNativeTypedHostActivation(
+                                    typedHostActivationToken);
+                        }
+                        catch
+                        {
+                            startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                            throw;
+                        }
+                        if (!hostActivationCompleted)
+                        {
+                            startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                            return;
+                        }
+                        typedHostActivationCompleted = true;
+                        hasActivated = true;
+                        return;
+                    }
                     
                     if (memberCount > 1)
                     {
+                        if (receivedActivationRequired &&
+                            !startupOwner.IsNativeReceivedClientActivationCurrent(
+                                startupReceipt, __result, onlineManager))
+                        {
+                            startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                            return;
+                        }
+
                         CSteamID myID = SteamUser.GetSteamID();
+                        if (receivedActivationRequired &&
+                            !startupOwner.IsNativeReceivedClientActivationCurrent(
+                                startupReceipt, __result, onlineManager))
+                        {
+                            startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                            return;
+                        }
                         bool isHost = lobbyManager.IsHost;
+                        bool onlineActivated = false;
                         
                         if (isHost)
                         {
@@ -90,9 +192,19 @@ namespace GraveyardKeeperCoop.Patches
                                 CSteamID memberID = SteamMatchmaking.GetLobbyMemberByIndex(lobbyManager.CurrentLobbyID, i);
                                 if (memberID != myID)
                                 {
+                                    if (receivedActivationRequired &&
+                                        !startupOwner.IsNativeReceivedClientActivationCurrent(
+                                            startupReceipt, __result, onlineManager))
+                                    {
+                                        startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                                        return;
+                                    }
                                     CoopMod.Logger.LogInfo($"[CoopActivation] Host enabling online coop with client {memberID}");
-                                    onlineManager.EnableAsHost(memberID);
-                                    break;
+                                    if (onlineManager.EnableAsHost(memberID))
+                                    {
+                                        onlineActivated = true;
+                                        break;
+                                    }
                                 }
                             }
                         }
@@ -101,15 +213,74 @@ namespace GraveyardKeeperCoop.Patches
                             // Get the host's ID
                             CSteamID hostID = SteamMatchmaking.GetLobbyOwner(lobbyManager.CurrentLobbyID);
                             CoopMod.Logger.LogInfo($"[CoopActivation] Client enabling online coop with host {hostID}");
-                            onlineManager.EnableAsClient(hostID);
+                            if (receivedActivationRequired &&
+                                !startupOwner.TryBeginNativeReceivedClientActivation(
+                                    startupReceipt, __result, onlineManager,
+                                    hostID.m_SteamID, out receivedActivationToken))
+                            {
+                                startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                                return;
+                            }
+
+                            try
+                            {
+                                onlineActivated = onlineManager.EnableAsClient(hostID);
+                            }
+                            catch
+                            {
+                                if (receivedActivationToken != null)
+                                    startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                                throw;
+                            }
+
+                            if (receivedActivationToken != null &&
+                                (!onlineActivated ||
+                                 !startupOwner.TryCompleteNativeReceivedClientActivation(
+                                     receivedActivationToken)))
+                            {
+                                startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                                return;
+                            }
+                            if (receivedActivationToken != null)
+                                receivedActivationCompleted = true;
                         }
                         
                         // Position sync is blocked until MainGame.game_started is true
                         // This keeps P2 next to P1 during the intro cutscene
+                        if (onlineActivated)
+                            hasActivated = true;
                     }
                 }
-                
-                hasActivated = true;
+
+                if (receivedActivationRequired && !receivedActivationCompleted)
+                {
+                    startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                    return;
+                }
+
+                if (typedHostActivationRequired &&
+                    !typedHostActivationCompleted)
+                {
+                    startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                    return;
+                }
+
+                return;
+            }
+
+            if (typedHostActivationRequired)
+            {
+                // A typed host receipt is authorized only for its exact
+                // authenticated lobby-host activation. If that lobby
+                // disappears after receipt validation, never reinterpret the
+                // same startup as an offline local-coop spawn.
+                startupOwner.RetireNativeStartupReceipt(startupReceipt);
+                return;
+            }
+
+            if (receivedActivationRequired)
+            {
+                startupOwner.RetireNativeStartupReceipt(startupReceipt);
                 return;
             }
 
@@ -148,8 +319,6 @@ namespace GraveyardKeeperCoop.Patches
         public static void MainMenuOpen_Postfix()
         {
             hasActivated = false;
-            isWaitingForHotReloadSpawn = false;
-            playerBeforeHotReload = null;
             CoopMod.Logger.LogInfo("[CoopActivation] Reset activation flag (returned to main menu)");
             
             // Also reset GameLoadSync
@@ -159,21 +328,5 @@ namespace GraveyardKeeperCoop.Patches
             }
         }
 
-        /// <summary>
-        /// Begin an in-game save replacement. The old world remains alive while a client
-        /// downloads the host save, so clearing only <see cref="hasActivated"/> would let
-        /// OnlineCoopManager's frame update immediately reactivate against the old player.
-        /// Keep auto-activation blocked until SpawnPlayer reports a different local player.
-        /// </summary>
-        public static void BeginHotReload()
-        {
-            playerBeforeHotReload = MainGame.me?.player != null
-                ? MainGame.me.player.GetComponent<PlayerComponent>()
-                : null;
-            isWaitingForHotReloadSpawn = true;
-            hasActivated = false;
-            CoopMod.Logger.LogInfo(
-                $"[CoopActivation] Hot-reload gate armed (old player captured={playerBeforeHotReload != null})");
-        }
     }
 }

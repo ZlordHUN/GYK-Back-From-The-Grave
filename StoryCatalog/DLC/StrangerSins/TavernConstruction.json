@@ -1,11 +1,18 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "catalogId": "dlc.stranger-sins.tavern-construction",
   "campaign": "StrangerSins",
   "chapter": "CoryHireThroughBartenderDollLead",
+  "playerParameters": [
+    {"key": "corridor_to_tavern_built", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "gerry_first_spawn_in_tavern", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1},
+    {"key": "tavern_built", "ownership": "shared_campaign", "valueDomain": "signed_flag", "minimum": -1, "maximum": 1}
+  ],
   "quests": [
     {
       "questId": "dlc_stories_build_tavern",
+      "definitionKind": "AchievementDefinition",
+      "counter": 1,
       "title": "Build the Talking Skull tavern",
       "vanilla": {
         "startTrigger": "",
@@ -42,8 +49,8 @@
         }
       },
       "completionChecks": [
-        { "source": "player_param", "key": "tavern_built", "comparison": ">=", "value": 1.0 },
-        { "source": "player_param", "key": "corridor_to_tavern_built", "comparison": ">=", "value": 1.0 }
+        { "source": "player_param", "key": "tavern_built", "comparison": ">=", "value": 1.0, "ownership": "shared_campaign" },
+        { "source": "player_param", "key": "corridor_to_tavern_built", "comparison": ">=", "value": 1.0, "ownership": "shared_campaign" }
       ]
     }
   ],
@@ -277,7 +284,7 @@
       "taskId": "dlc_stories_goal_wooden_doll",
       "activeStates": ["Visible"],
       "playerParamRepairs": [
-        { "key": "gerry_first_spawn_in_tavern", "value": 0.0 }
+        { "key": "gerry_first_spawn_in_tavern", "value": 0.0, "ownership": "shared_campaign" }
       ],
       "playerParamMinimums": [],
       "taskStateMinimums": [
@@ -310,7 +317,13 @@
         "preserve_the_nested_pay_materials_and_decline_answer_wiring",
         "charge_only_the_selected_paid_answer_and_never_the_material_or_decline_answers",
         "restore_player_control_or_return_to_Corys_answer_menu"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_engineer:@cory_tavern_building_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_cory_tavern_contract_retry",
@@ -328,7 +341,13 @@
         "preserve_the_same_paid_material_and_decline_branches_as_the_initial_contract",
         "never_repeat_a_completed_payment_or_material_handoff",
         "restore_player_control_or_return_to_Corys_answer_menu"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_engineer:@cory_tavern_building_1_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_cory_iron_delivery",
@@ -346,7 +365,13 @@
         "increment_npc_engineer_tavern_supply_count_once",
         "run_the_all_three_supplies_handoff_when_the_counter_is_at_least_three",
         "restore_player_control_or_return_to_Corys_answer_menu"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_engineer:@cory_iron_parts_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_cory_plank_delivery",
@@ -364,7 +389,13 @@
         "increment_npc_engineer_tavern_supply_count_once",
         "run_the_all_three_supplies_handoff_when_the_counter_is_at_least_three",
         "restore_player_control_or_return_to_Corys_answer_menu"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_engineer:@cory_wooden_planks_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_cory_nail_delivery",
@@ -382,7 +413,13 @@
         "increment_npc_engineer_tavern_supply_count_once",
         "run_the_all_three_supplies_handoff_when_the_counter_is_at_least_three",
         "restore_player_control_or_return_to_Corys_answer_menu"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_engineer:@cory_nails_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_cory_next_day_decision",
@@ -400,7 +437,13 @@
         "charge_only_cory_tavern_talking_4a",
         "open_the_deferred_fee_task_only_on_cory_tavern_talking_4b",
         "restore_player_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_engineer:@cory_tavern_talking_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_cory_deferred_payment",
@@ -418,7 +461,13 @@
         "preserve_the_separate_serialized_200_money_credit_to_npc_engineer",
         "set_the_build_sleep_latch_before_completing_Corys_hire_task",
         "restore_player_control"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "npc_engineer:@cory_tavern_talking_4b_2_d", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_tavern_ready_referral",
@@ -436,7 +485,13 @@
         "complete_the_finished_tavern_task_before_showing_the_tavern_meeting_task",
         "do_not_reveal_or_unlock_the_bartender_doll_crafts_here",
         "restore_player_control_and_camera"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "open",
+        "triggers": [
+          {"trigger": "crafting_skull_3:@gerry_tavern_ready_1", "route": "open"}
+        ]
+      }
     },
     {
       "cutsceneId": "stranger_sins_gerry_first_tavern_handoff",
@@ -456,7 +511,13 @@
         "destroy_only_the_temporary_talking_skull_in_tavern_after_the_dialogue",
         "unlock_bartender_doll_and_bartender_doll_2_after_the_temporary_actor_is_destroyed",
         "restore_player_control_and_camera"
-      ]
+      ],
+      "startRoutes": {
+        "summary": "named",
+        "triggers": [
+          {"trigger": "talking_skull_in_tavern_first", "route": "named"}
+        ]
+      }
     }
   ],
   "storySteps": [

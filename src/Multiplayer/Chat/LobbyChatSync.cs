@@ -17,6 +17,8 @@ namespace GraveyardKeeperCoop.Multiplayer
         public const string MSG_CHAT_HISTORY_REQUEST = "CHAT_HISTORY_REQ";
         public const string MSG_CHAT_HISTORY_RESPONSE = "CHAT_HISTORY:";
         public const string MSG_CHAT_MESSAGE = "CHAT:";
+        // The host's system lines (who saved, a death): shown in the chat, never as a bubble.
+        public const string MSG_SYSTEM_LINE = "CHAT_SYSTEM:";
         
         // Channel for chat messages (different from invite channel 0)
         public const int CHAT_CHANNEL = 1;
@@ -128,6 +130,12 @@ namespace GraveyardKeeperCoop.Multiplayer
                 return true;
             }
             
+            if (message.StartsWith(MSG_SYSTEM_LINE))
+            {
+                HandleHostSystemLine(senderID, message.Substring(MSG_SYSTEM_LINE.Length));
+                return true;
+            }
+
             if (message.StartsWith(MSG_CHAT_MESSAGE))
             {
                 string chatContent = message.Substring(MSG_CHAT_MESSAGE.Length);
@@ -137,22 +145,27 @@ namespace GraveyardKeeperCoop.Multiplayer
                     return true;
                 }
                 CoopMod.Logger.LogInfo($"[ChatSync] Received chat message: {chatContent}");
-                ChatManager.AddMessage(chatContent);
-                
+                // Retain the transport sender with the line. The name inside the
+                // text ("Name: message") is only that sender's claim and is
+                // split by LobbyChatLine for presentation, never for identity.
+                ChatMessageRecord record = ChatManager.AddPlayerLine(senderID.m_SteamID, chatContent);
+
                 // Also forward to ChatOverlay (history accumulates even when hidden so it's
                 // already populated the moment the player opens the overlay back up).
                 if (UI.ChatOverlay.Instance != null)
                 {
-                    // Extract sender name from message (format is "Name: message")
-                    int colonIndex = chatContent.IndexOf(':');
-                    if (colonIndex > 0)
+                    if (record.Kind == ChatMessageKind.Player && record.HasSenderName)
                     {
-                        string senderName = chatContent.Substring(0, colonIndex).Trim();
-                        string text = chatContent.Substring(colonIndex + 1).Trim();
                         UI.ChatOverlay.Instance.ReceiveMessage(
-                            senderName,
-                            text,
+                            record.SenderName,
+                            record.Body,
                             senderID);
+                    }
+                    else if (record.Kind == ChatMessageKind.Player)
+                    {
+                        // A line without a name is still a player's text:
+                        // neutralise it so it cannot inject overlay formatting.
+                        UI.ChatOverlay.Instance.AddLine(UI.ChatHistoryEntry.Literal(chatContent));
                     }
                     else
                     {
@@ -221,6 +234,51 @@ namespace GraveyardKeeperCoop.Multiplayer
         }
 
         /// <summary>
+        /// The host's one system line, such as who saved the game, to each of the given lobby members
+        /// (not to everyone). It has its own framing: sent as the host's chat message, each player's
+        /// game showed it as something the host typed, in a speech bubble over the host's character.
+        /// </summary>
+        internal static void SendSystemLineTo(System.Collections.Generic.IReadOnlyList<ulong> members,
+            string line)
+        {
+            if (members == null || string.IsNullOrWhiteSpace(line)) return;
+            if (line.Length > MaxChatMessageCharacters)
+            {
+                CoopMod.Logger.LogWarning("[ChatSync] Refusing an oversized system line");
+                return;
+            }
+            var lobbyManager = SteamLobbyManager.Instance;
+            if (lobbyManager == null || !lobbyManager.IsInLobby || !SteamManager.Initialized) return;
+            CSteamID localID = SteamUser.GetSteamID();
+            for (int i = 0; i < members.Count; i++)
+            {
+                if (members[i] == 0UL || members[i] == localID.m_SteamID) continue;
+                SendChatP2PMessage(new CSteamID(members[i]), MSG_SYSTEM_LINE + line);
+            }
+        }
+
+        /// <summary>
+        /// A system line from the host goes into the chat as a system line, as the host's own copy
+        /// does, with no bubble: no player typed it. Only the lobby owner may send one.
+        /// </summary>
+        private static void HandleHostSystemLine(CSteamID senderID, string line)
+        {
+            var lobbyManager = SteamLobbyManager.Instance;
+            if (lobbyManager == null || lobbyManager.IsHost || senderID != lobbyManager.GetLobbyOwner())
+            {
+                CoopMod.Logger.LogWarning($"[ChatSync] Ignored a system line from non-host {senderID}");
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(line) || line.Length > MaxChatMessageCharacters)
+            {
+                CoopMod.Logger.LogWarning($"[ChatSync] Ignored an empty or oversized system line from {senderID}");
+                return;
+            }
+            CoopMod.Logger.LogInfo($"[ChatSync] Received system line: {line}");
+            ChatManager.AddMessage(ChatMessageRecord.SystemPrefix + " " + line);
+        }
+
+        /// <summary>
         /// Send a P2P message on the chat channel
         /// </summary>
         private static bool SendChatP2PMessage(CSteamID recipientID, string message)
@@ -284,14 +342,14 @@ namespace GraveyardKeeperCoop.Multiplayer
                 
                 if (SteamNetworking.ReadP2PPacket(data, msgSize, out bytesRead, out senderID, CHAT_CHANNEL))
                 {
+                    SteamP2PManager.Instance.RecordNativeLobbyWireRead(senderID, data, (int)bytesRead);
                     if (bytesRead == 0 || bytesRead > MaxLobbyMessageBytes)
                     {
-                        CoopMod.Logger.LogWarning(
-                            $"[ChatSync] Dropped invalid native lobby message ({bytesRead} bytes) from {senderID}");
+                        SteamP2PManager.Instance.WarnInvalidLobbyLaneRead(senderID, bytesRead);
                     }
                     else
                     {
-                        SteamP2PManager.Instance.DispatchNativeLobbyLaneMessage(
+                        SteamP2PManager.Instance.DispatchNativeLobbyLaneMessageContained(
                             senderID,
                             data,
                             (int)bytesRead);

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using GraveyardKeeperCoop.Multiplayer.Ownership;
 
 namespace GraveyardKeeperCoop.Multiplayer
 {
@@ -11,6 +12,12 @@ namespace GraveyardKeeperCoop.Multiplayer
     internal sealed class FishingPresentationState
     {
         public uint Sequence;
+        // Pose stamp (protocol revision 66, payload version 2). The sender incarnation is not
+        // carried: the receiver takes it from its transport. ActionSequence is the movement
+        // action the pose was captured under (zero while the sender has none yet).
+        public uint PoseSequence;
+        public uint ActionSequence;
+        public byte OwnerKind;
         public bool Active;
         public byte Phase;
         public bool FacingRight;
@@ -30,11 +37,14 @@ namespace GraveyardKeeperCoop.Multiplayer
 
     internal static class FishingPresentationCodec
     {
-        internal const byte PayloadVersion = 1;
+        internal const byte PayloadVersion = 2;
+        // PresentationOwner.Fishing. Every fishing frame is owned by fishing; a frame with any other
+        // owner kind is refused. The arbiter's enum is not linked here, so the value is pinned by a test.
+        internal const byte OwnerKindFishing = 2;
         internal const int MaxPayloadBytes = 512;
         internal const int MaxFishItemChars = 128;
         internal const int MaxFishItemBytes = 384;
-        private const int FixedPayloadBytes = 42;
+        private const int FixedPayloadBytes = 51;
         private const byte ActiveFlag = 1;
         private const byte FacingRightFlag = 2;
         private const byte CanTakeOutFlag = 4;
@@ -42,10 +52,13 @@ namespace GraveyardKeeperCoop.Multiplayer
         private const byte KnownFlags = ActiveFlag | FacingRightFlag | CanTakeOutFlag | SuccessFlag;
         private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
 
+        internal static bool EnsureWireFieldCoverage() =>
+            FishingPresentationWireProtocolVocabulary.EnsureRecordTypeCoverage(typeof(FishingPresentationState));
+
         /// <summary>Returns null instead of emitting an invalid presentation.</summary>
         internal static byte[] Serialize(FishingPresentationState state)
         {
-            if (!IsValid(state))
+            if (!EnsureWireFieldCoverage() || !IsValid(state))
                 return null;
 
             byte[] fishItemBytes;
@@ -65,6 +78,9 @@ namespace GraveyardKeeperCoop.Multiplayer
             {
                 writer.Write(PayloadVersion);
                 writer.Write(state.Sequence);
+                writer.Write(state.PoseSequence);
+                writer.Write(state.ActionSequence);
+                writer.Write(state.OwnerKind);
                 byte flags = (byte)((state.Active ? ActiveFlag : 0) |
                     (state.FacingRight ? FacingRightFlag : 0) |
                     (state.CanTakeOut ? CanTakeOutFlag : 0) |
@@ -90,7 +106,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         internal static bool TryDeserialize(byte[] payload, out FishingPresentationState state)
         {
             state = null;
-            if (payload == null || payload.Length < FixedPayloadBytes ||
+            if (!EnsureWireFieldCoverage() || payload == null || payload.Length < FixedPayloadBytes ||
                 payload.Length > MaxPayloadBytes)
                 return false;
 
@@ -103,6 +119,9 @@ namespace GraveyardKeeperCoop.Multiplayer
                         return false;
 
                     uint sequence = reader.ReadUInt32();
+                    uint poseSequence = reader.ReadUInt32();
+                    uint actionSequence = reader.ReadUInt32();
+                    byte ownerKind = reader.ReadByte();
                     byte flags = reader.ReadByte();
                     if ((flags & ~KnownFlags) != 0)
                         return false;
@@ -110,6 +129,9 @@ namespace GraveyardKeeperCoop.Multiplayer
                     var candidate = new FishingPresentationState
                     {
                         Sequence = sequence,
+                        PoseSequence = poseSequence,
+                        ActionSequence = actionSequence,
+                        OwnerKind = ownerKind,
                         Active = (flags & ActiveFlag) != 0,
                         FacingRight = (flags & FacingRightFlag) != 0,
                         CanTakeOut = (flags & CanTakeOutFlag) != 0,
@@ -156,6 +178,7 @@ namespace GraveyardKeeperCoop.Multiplayer
         private static bool IsValid(FishingPresentationState state)
         {
             return state != null &&
+                state.PoseSequence != 0U && state.OwnerKind == OwnerKindFishing &&
                 (state.Active ? state.Phase >= 1 && state.Phase <= 6 : state.Phase == 0) &&
                 state.Distance <= 3 &&
                 state.FishItemId != null && state.FishItemId.Length <= MaxFishItemChars &&

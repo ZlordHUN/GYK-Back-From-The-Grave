@@ -6,14 +6,43 @@ namespace GraveyardKeeperCoop.Patches
     [HarmonyPatch]
     internal static class DungeonSyncPatches
     {
-        [HarmonyPatch(typeof(MainGame), "TeleportToDungeonLevel", typeof(int))]
-        [HarmonyPrefix]
-        internal static void TeleportToDungeonLevel_Prefix(int level)
+        // Covers ordinary and custom teleports when their actual generation
+        // completes, including the native delayed transition callback.
+        [HarmonyPatch(typeof(TextureDrawer), "DrawTexture")]
+        [HarmonyPostfix]
+        internal static void DrawTexture_Postfix()
         {
             if (!IsSyncEnabled()) return;
             var sync = GraveyardKeeperCoop.Multiplayer.DungeonSync.Instance;
             if (sync == null) return;
-            sync.SendDungeonEnter(level);
+            sync.MarkRegistryDirty();
+        }
+
+        [HarmonyPatch(typeof(TextureDrawer), "DestroyTiles")]
+        [HarmonyPostfix]
+        internal static void DestroyTiles_Postfix()
+        {
+            if (IsSyncEnabled())
+                GraveyardKeeperCoop.Multiplayer.DungeonSync.Instance?.MarkRegistryDirty();
+        }
+
+        [HarmonyPatch(typeof(SaveSlotsMenuGUI), "PrepareScene")]
+        [HarmonyPrefix]
+        internal static void PrepareScene_Prefix()
+        {
+            GraveyardKeeperCoop.Multiplayer.DungeonSync.Instance?.InvalidateWorld();
+        }
+
+        // Every save of a floor (the picker, the stairs in MainGame.TeleportToDungeonLevel, the
+        // save-and-exit flow and the you-lost path) reaches TrySaveDungeon. A guest's leave goes out
+        // before the save runs. A leave the picker already sent is not sent again.
+        [HarmonyPatch(typeof(TextureDrawer), "TrySaveDungeon")]
+        [HarmonyPrefix]
+        internal static void TrySaveDungeon_Prefix(TextureDrawer __instance)
+        {
+            if (!IsSyncEnabled()) return;
+            if (__instance?.cur_dungeon_preset == null) return;
+            GraveyardKeeperCoop.Multiplayer.DungeonEntryRelay.NoteSaving(__instance.cur_dungeon_preset.dungeon_level);
         }
 
         [HarmonyPatch(typeof(TextureDrawer), "TrySaveDungeon")]
@@ -23,6 +52,8 @@ namespace GraveyardKeeperCoop.Patches
             if (!IsSyncEnabled()) return;
             if (!__result) return;
             if (__instance?.cur_dungeon_preset == null) return;
+            // A holder's saved row goes to the host. Only a pending leave sends it.
+            GraveyardKeeperCoop.Multiplayer.DungeonEntryRelay.NoteSaved(__instance.cur_dungeon_preset.dungeon_level);
             var sync = GraveyardKeeperCoop.Multiplayer.DungeonSync.Instance;
             if (sync == null) return;
             sync.SendDungeonLevelState(__instance.cur_dungeon_preset.dungeon_level);
