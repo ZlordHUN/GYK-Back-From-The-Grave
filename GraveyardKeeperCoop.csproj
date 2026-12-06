@@ -5,7 +5,7 @@
     <RootNamespace>GraveyardKeeperCoop</RootNamespace>
     <ModGuid>com.zlord.graveyardkeeper.coop</ModGuid>
     <ModName>GYK Back From The Grave</ModName>
-    <ModVersion Condition="'$(ModVersion)' == ''">1.3.0-beta.1</ModVersion>
+    <ModVersion Condition="'$(ModVersion)' == ''">1.3.0</ModVersion>
     <BepInExPluginVersion Condition="'$(BepInExPluginVersion)' == ''">1.3.0</BepInExPluginVersion>
     <ModAuthor>Your Name</ModAuthor>
     <ModDescription>A cooperative multiplayer mod for Graveyard Keeper, enabling players to work together in managing their graveyard and resources.</ModDescription>
