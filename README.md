@@ -4,7 +4,7 @@ Back From The Grave is an unofficial cooperative multiplayer mod for Graveyard K
 
 The mod is in beta. Keep backups of important saves and please save regularly!
 
-Current release: **1.3.0**
+Current release: **1.3.1**
 
 While this mod is far from complete, if you like what it does so far feel free to follow this repo as well: https://github.com/ZlordHUN/GYK2-Tomb-Many-Keepers/
 As the name suggests that repo will contain the code for the multiplayer mod of the sequel. Same features as this one and more and of course, completely open source.
