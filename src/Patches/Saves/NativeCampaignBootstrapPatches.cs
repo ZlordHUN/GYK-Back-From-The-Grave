@@ -69,6 +69,12 @@ namespace GraveyardKeeperCoop.Patches
             internal string[] After { get; }
         }
 
+        /// <summary>
+        /// Player-facing notice for a refused host new game, set by the main menu.
+        /// The refusal has already returned the host to the title screen.
+        /// </summary>
+        internal static Action HostNewGameRefused { get; set; }
+
         private static IEnumerable<MethodBase> TargetMethods()
         {
             if (TryResolveShapes(out var native, out _))
@@ -101,6 +107,12 @@ namespace GraveyardKeeperCoop.Patches
                 if (!string.IsNullOrEmpty(error))
                     CoopMod.Logger.LogError("[NativeBootstrap] Refused host new-game entry: " +
                         error);
+                try { HostNewGameRefused?.Invoke(); }
+                catch (Exception exception)
+                {
+                    CoopMod.Logger.LogWarning("[NativeBootstrap] The refusal notice failed: " +
+                        exception.Message);
+                }
                 return false;
             }
             return true;

@@ -76,6 +76,7 @@ namespace GraveyardKeeperCoop.Patches
             internal bool OnlineEnabledAtCapture;
             internal bool OnlineHostAtCapture;
             internal bool ParametersCaptured;
+            internal bool SavedBeforePlayerExists;
         }
         
         /// <summary>
@@ -102,6 +103,21 @@ namespace GraveyardKeeperCoop.Patches
             __state = state;
             try
             {
+                // Vanilla OnNewGame clears MainGame.me.player and saves the new
+                // campaign before the keeper exists. Offline there is then no
+                // character and so no carried item: the save runs unchanged, as
+                // in 1.2.0, instead of being refused (live 2026-12-07: every
+                // single-player New Game stopped at this first save). The
+                // reservation is still held until the finalizer.
+                MainGame game = MainGame.me;
+                if (IsOfflineSaveBeforePlayerExists(game, __instance))
+                {
+                    state.Game = game;
+                    state.Save = __instance;
+                    state.SavedBeforePlayerExists = true;
+                    return true;
+                }
+
                 if (!TryCaptureNativeRoots(__instance, state))
                     return RefuseBeforeSerialization(state);
 
@@ -202,7 +218,13 @@ namespace GraveyardKeeperCoop.Patches
             if (state == null) return __exception;
 
             bool rootsCurrent = false;
-            try { rootsCurrent = AreCapturedRootsCurrent(state); }
+            try
+            {
+                rootsCurrent = state.SavedBeforePlayerExists
+                    ? ReferenceEquals(MainGame.me, state.Game) &&
+                      IsOfflineSaveBeforePlayerExists(state.Game, state.Save)
+                    : AreCapturedRootsCurrent(state);
+            }
             catch (Exception exception)
             {
                 LogErrorSafely("[OverheadSave] Could not revalidate captured save roots: " + exception.Message);
@@ -218,6 +240,20 @@ namespace GraveyardKeeperCoop.Patches
 
             return OverheadItemSaveMutation.FinalizerResult(__exception, rootsCurrent, cleaned);
         }
+
+        /// <summary>
+        /// The native new-game save of a single-player game: the campaign is the
+        /// current one, the game has not started, no player exists yet, and no
+        /// lobby, online session, character session or load wait is active.
+        /// </summary>
+        private static bool IsOfflineSaveBeforePlayerExists(MainGame game, GameSave save) =>
+            game != null && save != null && game.player == null &&
+            !MainGame.game_started &&
+            ReferenceEquals(game.save, save) &&
+            OnlineCoopManager.Instance?.IsOnlineCoopEnabled != true &&
+            SteamLobbyManager.Instance?.IsInLobby != true &&
+            !SteamIdCharacterResolver.IsSessionActive &&
+            GameLoadSync.Instance?.IsWaitingForSync != true;
 
         private static bool TryCaptureNativeRoots(GameSave instance, SaveCallState state)
         {

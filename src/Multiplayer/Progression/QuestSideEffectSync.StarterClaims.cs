@@ -365,6 +365,16 @@ namespace GraveyardKeeperCoop.Multiplayer
             foreach (var item in personal.inventory)
                 if (item?.id == itemId)
                 {
+                    // An item whose durability drops by itself is never equipped here. The only
+                    // equippable one in the shipped data is the blacksmith's broken_sword: it loses
+                    // all its durability within a fraction of a second and stays unusable until the
+                    // grindstone turns it into sword_0. Vanilla drops it at the player's feet, where
+                    // it breaks before the pickup, and the pickup's equip (WorldGameObject.EquipItem)
+                    // refuses a broken item. This delivered copy is still whole; it breaks in the bag
+                    // a moment later.
+                    ItemDefinition definition = item.definition;
+                    if (definition != null && definition.has_durability && definition.durability_decrease > 0f)
+                        return;
                     try { player.TryEquipPickupedDrop(item, false); }
                     catch (Exception ex) { CoopMod.Logger.LogWarning("[QuestSideEffectSync] Could not equip received tool: " + ex.GetType().Name); }
                     return;
