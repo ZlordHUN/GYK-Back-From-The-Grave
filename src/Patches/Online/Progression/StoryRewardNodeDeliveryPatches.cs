@@ -1117,8 +1117,12 @@ namespace GraveyardKeeperCoop.Patches
                 using (scope)
                 {
                     // The same two calls the native pickup makes after a full add: the tool equips itself when its slot is
-                    // empty (single-slot items only) and the pickup popup shows the item.
-                    if (item.definition != null && item.definition.item_size == 1)
+                    // empty (single-slot items only) and the pickup popup shows the item. An item whose durability
+                    // drops by itself (the blacksmith's broken_sword) is already broken by the time a native pickup
+                    // sees it, so the native equip refuses it; this fresh copy is still whole, so it is not equipped.
+                    ItemDefinition definition = item.definition;
+                    if (definition != null && definition.item_size == 1 &&
+                        !(definition.has_durability && definition.durability_decrease > 0f))
                         authority.Player.TryEquipPickupedDrop(item, true);
                     DropCollectGUI.OnDropCollected(item);
                 }

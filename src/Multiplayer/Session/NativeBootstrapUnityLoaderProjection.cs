@@ -457,6 +457,46 @@ namespace GraveyardKeeperCoop.Multiplayer
             "8255B28902886085C578B9E427D3073C97002DB85176D2090CDEDA90EF14CE70";
         private static readonly Guid BepInExMvid525 = new Guid(
             "D1B92069-86C2-41DC-AD96-BB21EEE55A97");
+        // 5.4.23.6 (official BepInEx_win_x64_5.4.23.6.zip, sha256 6c57a714...0a0755).
+        // Its changes since 5.4.23.5 are preloader logging and macOS fixes; the
+        // Chainloader entrypoint the preloader injects into UnityEngine.CoreModule
+        // is unchanged (GitHub issue 29: every host new game was refused on it).
+        private const string PreloaderSha256526 =
+            "80ABC22C8D77622F1AF422686749F572A8EE6606B922B8346FE110C0F628817C";
+        private static readonly Guid PreloaderMvid526 = new Guid(
+            "DF4576AE-44F4-48BD-B445-2F19439D284C");
+        private const string BepInExSha256526 =
+            "780F175821781C14FDC349BF214603B7BAB594AC556AECB1F6679B80248133F0";
+        private static readonly Guid BepInExMvid526 = new Guid(
+            "83313E36-E388-498E-A597-9931CF0D08BB");
+
+        /// <summary>The BepInEx releases with a reviewed loader pair, for players.</summary>
+        internal const string ReviewedLoaderVersions = "5.4.23.2, 5.4.23.5 or 5.4.23.6";
+
+        /// <summary>
+        /// Whether the loaded BepInEx is one of the reviewed releases, by the same
+        /// name and version selection the bootstrap uses. Read-only: it admits no
+        /// custody, so a reviewed version can still be refused later on its files.
+        /// </summary>
+        internal static bool IsLoadedLoaderVersionReviewed(out string loadedVersion)
+        {
+            loadedVersion = null;
+            Assembly[] loaded = AppDomain.CurrentDomain.GetAssemblies();
+            for (int index = 0; index < loaded.Length; index++)
+            {
+                Assembly candidate = loaded[index];
+                if (candidate == null || candidate.IsDynamic) continue;
+                try
+                {
+                    if (LoadedAssemblyNames.SimpleName(candidate) == "BepInEx")
+                        loadedVersion = candidate.GetName().Version?.ToString();
+                }
+                catch (Exception) { }
+            }
+            return TrySelectLoaderPair(loaded, null, null, out _, out _, out _,
+                out _, out _);
+        }
+
         private static readonly string[] WatchedTypes =
         {
             "UnityEngine.ISerializationCallbackReceiver",
@@ -641,6 +681,15 @@ namespace GraveyardKeeperCoop.Multiplayer
                 bepinexHash = BepInExSha256525;
                 return true;
             }
+            if (preloaderVersion == new Version(5, 4, 23, 6))
+            {
+                version = preloaderVersion;
+                preloaderMvid = PreloaderMvid526;
+                preloaderHash = PreloaderSha256526;
+                bepinexMvid = BepInExMvid526;
+                bepinexHash = BepInExSha256526;
+                return true;
+            }
             return false;
         }
 
@@ -692,6 +741,13 @@ namespace GraveyardKeeperCoop.Multiplayer
                 bepinexMvid = BepInExMvid525;
                 expectedPreloaderHash = PreloaderSha256525;
                 expectedBepinexHash = BepInExSha256525;
+            }
+            else if (version == new Version(5, 4, 23, 6))
+            {
+                preloaderMvid = PreloaderMvid526;
+                bepinexMvid = BepInExMvid526;
+                expectedPreloaderHash = PreloaderSha256526;
+                expectedBepinexHash = BepInExSha256526;
             }
             else return false;
 

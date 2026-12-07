@@ -123,6 +123,9 @@ namespace GraveyardKeeperCoop.Patches
                 return false;
             }
             menuOpenStartedTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+            // Before the slot list is filtered: a mode left over from a co-op game would
+            // list only co-op saves in single-player Play.
+            MainMenuPatches.ClearMultiplayerSaveModeOutsideSession("save menu");
             NoteLegacyMenuOpened(__instance);
             CoopMod.Logger.LogInfo($"[SaveSlotsMenuPatch] Open_Prefix called - IsModsMode={MainMenuPatches.IsModsMode}, IsLoadGameMode={MainMenuPatches.IsLoadGameMode}");
             

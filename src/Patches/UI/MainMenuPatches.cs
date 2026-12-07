@@ -377,6 +377,44 @@ namespace GraveyardKeeperCoop.Patches
         }
 
         /// <summary>
+        /// A refused host new game returns the host to the title screen with only a
+        /// log line. When the cause is a BepInEx release without a reviewed loader
+        /// pair, say which releases work (GitHub issue 29: BepInEx 5.4.23.6, before
+        /// it was reviewed, refused every host new game). Other causes stay log-only.
+        /// </summary>
+        private static void ShowHostNewGameRefusal()
+        {
+            if (GraveyardKeeperCoop.Multiplayer.NativeBootstrapUnityLoaderProjectionSnapshot
+                    .IsLoadedLoaderVersionReviewed(out string loadedVersion))
+                return;
+            string message = "Hosting a new co-op game needs BepInEx " +
+                GraveyardKeeperCoop.Multiplayer.NativeBootstrapUnityLoaderProjectionSnapshot
+                    .ReviewedLoaderVersions +
+                ". This game runs BepInEx " + (loadedVersion ?? "of an unknown version") +
+                ". Install one of those versions and try again.";
+            CoopMod.Logger.LogWarning("[MainMenu] " + message);
+            if (GUIElements.me != null && GUIElements.me.dialog != null)
+                GUIElements.me.dialog.OpenOK(message);
+        }
+
+        /// <summary>
+        /// IsMultiplayerSaveMode is set by the lobby host start and belongs to that
+        /// session; leaving the session does not clear it. Every place that sets it on
+        /// purpose does so inside a multiplayer context, so outside one it is left over
+        /// from the last co-op game. Menus that open outside a session clear it here, so
+        /// Play lists the single-player saves and a new single-player game gets a
+        /// single-player file name (live 2026-12-07: after the host left a co-op game,
+        /// Play listed only co-op saves and a new single-player game was saved as coop_23).
+        /// </summary>
+        internal static void ClearMultiplayerSaveModeOutsideSession(string menu)
+        {
+            if (!IsMultiplayerSaveMode || IsMultiplayerSaveContextActive()) return;
+            IsMultiplayerSaveMode = false;
+            CoopMod.Logger.LogInfo("[MainMenu] Cleared the multiplayer save mode left over from the last co-op " +
+                "session (" + menu + " opened outside a multiplayer session)");
+        }
+
+        /// <summary>
         /// The user-facing Load menu is host-only in an online lobby. Prefer the Steam
         /// lobby role because it is authoritative even before OnlineCoopManager activates
         /// (notably for a one-person hosted lobby). Lower-level host-delivered client load
@@ -894,6 +932,8 @@ namespace GraveyardKeeperCoop.Patches
             {
                 if (!MainGame.game_started)
                     ChatOverlay.Instance?.EndSession();
+                ClearMultiplayerSaveModeOutsideSession("main menu");
+                NativeCampaignBootstrapPatches.HostNewGameRefused = ShowHostNewGameRefusal;
 
                 // If button exists, make sure the text is still "MULTIPLAYER"
                 if (multiplayerButton != null)
